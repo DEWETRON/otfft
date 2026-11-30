@@ -1,0 +1,10 @@
+r2c N=1048576 limit=none plan  13.7 s, median run    4.98 ms
+r2c N=1048576 limit=10s  plan  10.0 s, median run    7.47 ms
+r2c N=1000000 limit=none plan  17.4 s, median run    4.42 ms
+r2c N=1000000 limit=10s  plan  10.0 s, median run    5.54 ms
+r2c N=4194304 limit=none plan  56.6 s, median run   24.96 ms
+r2c N=4194304 limit=10s  plan  10.0 s, median run   36.64 ms
+c2c N=4194304 limit=none plan  15.8 s, median run   55.66 ms
+c2c N=4194304 limit=10s  plan  10.4 s, median run   80.93 ms
+dct N=4194304 limit=none plan  47.8 s, median run   74.06 ms
+dct N=4194304 limit=10s  plan  10.5 s, median run  258.67 ms

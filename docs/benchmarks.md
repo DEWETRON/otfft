@@ -5,6 +5,15 @@ How fast OTFFT is next to FFTW, PocketFFT and KissFFT, measured on one machine
 on 2026-11-23. Roadmap item R1.1. The numbers are indicative, not a
 certificate: read "Caveats" before quoting them.
 
+**The harness changed on 2026-11-30 (D37).** All tables on this page except those of the last section,
+"Input handling, FFTW planning limit and wisdom (D37)", were made with the old harness, which had three
+flaws:
+only OTFFT's input was rewritten before each run (this can distort every comparison with several threads),
+FFTW's planning was limited to 10 s (some large cases make FFTW look slower than it is, among them the
+real FFT from N = 1,000,000 and the 4,194,304 rows) and the `FFTW-estimate` columns reused the plans of
+`FFTW-measure`. Do not quote the threaded ratios, the large cases or the `FFTW-estimate` columns of the old
+tables; use the last section.
+
 Summary
 -------
 
@@ -61,15 +70,18 @@ Method
 
 *   **What is timed:** one forward, unnormalised transform of a given input
     with the plan already built. OTFFT is called through `fwd0`.
-*   **Copying:** OTFFT complex and DCT transforms work in place, so each
-    timed run includes copying the input into the work buffer. The other
-    libraries (and OTFFT real) work out of place and do not copy.
-    Since 2026-11-26 the CSV file has a column `copy_ns` with the time of that copy (measured
-    the same way, 0 where there is none) and `benchmarks/report.py --no-copy` takes it off the
-    time of OTFFT. Measured on the Ryzen 9 9950X with one core: 13 us for N = 65,536, 49 us for
+*   **Input (since 2026-11-30, D37):** the same for every library, in two modes (CSV column `input`).
+    `fresh`: before each run the calling thread copies the input into the buffer the library reads; the time
+    includes the copy, the column `copy_ns` has the time of the copy alone, and `benchmarks/report.py --no-copy`
+    takes it off every library. `resident`: the input is not written between runs; OTFFT's complex and DCT
+    transforms work in place and are refilled once every 64 runs.
+*   **Input (before 2026-11-30):** only OTFFT's complex and DCT transforms copied the input before each run;
+    the other libraries (and OTFFT real) did not. CSV files from 2026-11-26 on have `copy_ns` for that copy,
+    older ones have no such column. Measured on the Ryzen 9 9950X with one core: 13 us for N = 65,536, 49 us for
     262,144, 339 us for 1,048,576 and 3,077 us for 4,194,304 (16 bytes per point). That is 6%
-    of the one-thread time at N = 1,048,576 and 10% to 17% of the 16-thread times from
-    N = 65,536; older CSV files have no such column.
+    of the one-thread time at N = 1,048,576 and 10% to 17% of the 16-thread times from N = 65,536.
+*   **FFTW planning (since 2026-11-30):** no time limit (`--fftw-time-limit SECONDS` sets one), and the wisdom is
+    cleared before each plan. Before, the limit was 10 s and the wisdom was kept.
 *   **Flops:** MFLOPS are "equivalent": 5 N log2(N) for complex and 2.5 N log2(N)
     for real and DCT, divided by the measured time (the benchFFT convention).
     Higher is better. They are for comparing libraries, not real operation counts.
@@ -2237,6 +2249,9 @@ Problems found
 5.  **DCT scale.** OTFFT's DCT-II output is 0.5 times FFTW's and PocketFFT's
     (they compute 2 * sum, OTFFT computes sum). Not a bug, but callers moving
     between libraries need to know.
+6.  **Real FFT and DCT of length 2** (found on 2026-11-30). `createRealFFT(2)` and `createDCT(2)` crash with a
+    segmentation fault in the first forward transform (`RFFT::fwd0`; the half-length complex FFT has length 1
+    and no object for it, by reading the code). Length 4 and 8 work. **Not fixed.**
 
 Caveats
 -------
@@ -2245,9 +2260,8 @@ Caveats
     are memory-bound and vary by up to 30% between runs (FFTW-estimate at
     N=4,194,304 gave 2,054 to 4,976 MFLOPS in separate one-thread runs). Treat
     differences under 30% there as noise.
-*   FFTW's planning was limited to 10 s, so `FFTW_MEASURE` plans for N >=
-    1,048,576 may be worse than an unlimited search. At N=4,194,304 it even
-    measured slower than `FFTW_ESTIMATE`.
+*   In the runs before 2026-11-30 FFTW's planning was limited to 10 s. At N = 4,194,304 the plans were worse
+    than without a limit, and the `FFTW_ESTIMATE` plans were not estimates (D37).
 *   One machine, one compiler, one run per setting. No ARM64 or AVX-512 numbers
     yet (roadmap R2.1 and R2.2).
 *   PocketFFT is called through its high-level API, which looks up its plan cache
@@ -2274,7 +2288,9 @@ upstream OTFFT release, configure with `-DOTFFT_UPSTREAM_DIR=<path to otfft-11.6
 and run `otfft_bench_upstream` with the same options; `benchmarks/compare_upstream.py`
 turns pairs of CSV files into the ratio tables above. `--min-n N` skips
 smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
-`--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`.
+`--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
+`--input fresh,resident`, `--fftw-time-limit SECONDS`. `--kinds real` or `dct` together with
+`--sizes pow2all` stops at N = 2 (see "Problems found"); add `--min-n 4`.
 
 The raw results and logs of this run are in
 `docs/benchmark-data/2026-11-23/`; the upstream comparison is in
@@ -2910,3 +2926,102 @@ threads FFTW is still faster at most lengths (prototype: 1.0x to 2.1x of FFTW's 
 two tiles of up to 2^13 complex values (256 KB) allocated with the plan, and `ffttune --threads T` is the way to
 check the choice for T threads. The benchmark runs of the SSE2 and AVX backends were interrupted (the machine was
 needed for builds).
+
+
+Input handling, FFTW planning limit and wisdom (D37)
+----------------------------------------------------
+
+The first run of the harness of D37, which treats the input of every library the same way, plans FFTW without
+a time limit and clears its wisdom before each plan. Measured on 2026-11-30 on the Ryzen 9 3900X of "Setup"
+(Linux 7.0, GCC 15.2.0, Release, `schedutil` governor), OTFFT at `4188cd4` with the built-in algorithm tables.
+FFTW is the Ubuntu package 3.3.10, which has **SSE2 and AVX code but no AVX2 and no FMA**; OTFFT uses both. The
+tables of "Results" above were made with a self-built FFTW with AVX2, so do not compare them with these
+directly. `otfft_bench --threads 1` and `--threads 12`, one run each (11 samples per case). The desktop was left
+idle; its programs used a median of 0.8 and at most 1.4 of the 24 CPUs in the samples taken once a minute
+(`load.txt`).
+
+**Noise.** `OTFFT` (automatic backend) and `OTFFT-avx2` run the same code on this CPU and are timed separately
+(51 cases per mode and thread count). They differ by a median of 1% to 2%, and 90% of the cases by less than 5%.
+Single cases differ by up to 20% with 1 thread (complex 256, `fresh`) and 69% with 12 threads (complex 16,
+`fresh`).
+
+**Reading the tables.** Each cell is OTFFT's time over the time of the faster of `FFTW-measure` and
+`FFTW-estimate`, **fresh / resident**; below 1.00 OTFFT is faster. The `fresh` times include the copy in both
+libraries, which pulls the ratio towards 1 (`tables-no-copy.md` has the speeds with the copy taken off).
+
+**Powers of two**
+
+| N | Complex, 1 thr | Complex, 12 thr | Real, 1 thr | Real, 12 thr | DCT, 1 thr | DCT, 12 thr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 0.70 / 0.76 | 1.22 / 0.77 | 1.10 / 1.10 | 1.11 / 1.10 | 0.78 / 0.71 | 0.79 / 0.71 |
+| 64 | 0.90 / 0.88 | 0.53 / 0.65 | 0.90 / 0.95 | 0.80 / 0.93 | 0.60 / 0.61 | 0.61 / 0.60 |
+| 256 | 1.07 / 1.06 | 0.06 / 0.06 | 1.12 / 1.13 | 0.71 / 0.71 | 0.49 / 0.48 | 0.06 / 0.06 |
+| 1,024 | 1.03 / 1.08 | 0.21 / 0.19 | 1.19 / 1.22 | 0.32 / 0.32 | 0.53 / 0.52 | 0.18 / 0.18 |
+| 4,096 | 0.99 / 0.99 | 0.28 / 0.52 | 1.17 / 1.19 | 0.37 / 0.63 | 0.52 / 0.51 | 0.31 / 0.29 |
+| 16,384 | 0.74 / 0.71 | 0.38 / 0.97 | 1.11 / 1.14 | 0.58 / 1.15 | 0.45 / 0.44 | 0.44 / 0.42 |
+| 65,536 | 0.75 / 0.73 | 0.92 / 1.99 | 0.91 / 0.97 | 0.72 / 1.64 | 0.39 / 0.39 | 0.50 / 0.48 |
+| 262,144 | 1.06 / 1.13 | 0.72 / 1.06 | 1.11 / 1.15 | 1.69 / 3.95 | 0.50 / 0.46 | 1.08 / 0.96 |
+| 1,048,576 | 1.17 / 1.23 | 0.91 / 0.80 | 1.59 / 1.65 | 1.05 / 1.58 | 0.90 / 0.92 | 0.92 / 0.88 |
+| 4,194,304 | 1.45 / 1.45 | 0.74 / 0.73 | 1.78 / 1.85 | 1.34 / 1.46 | 0.77 / 0.78 | 0.72 / 0.67 |
+
+**Smooth lengths**
+
+| N | Complex, 1 thr | Complex, 12 thr | Real, 1 thr | Real, 12 thr | DCT, 1 thr | DCT, 12 thr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 480 | 1.19 / 1.32 | 0.14 / 0.16 | 1.58 / 1.63 | 0.19 / 0.18 | 0.62 / 0.61 | 0.12 / 0.11 |
+| 1,000 | 1.23 / 1.30 | 0.22 / 0.29 | 1.31 / 1.32 | 0.24 / 0.28 | 0.58 / 0.58 | 0.15 / 0.15 |
+| 3,000 | 1.30 / 1.29 | 0.41 / 0.65 | 1.34 / 1.36 | 0.37 / 0.55 | 0.59 / 0.57 | 0.32 / 0.31 |
+| 10,080 | 1.14 / 1.14 | 0.56 / 1.13 | 1.29 / 1.34 | 0.67 / 1.20 | 0.53 / 0.52 | 0.48 / 0.47 |
+| 100,000 | 1.04 / 1.05 | 0.96 / 2.55 | 1.22 / 1.25 | 0.92 / 1.66 | 0.48 / 0.48 | 0.61 / 0.62 |
+| 1,000,000 | 1.29 / 1.41 | 1.89 / 2.62 | 1.67 / 1.68 | 1.98 / 2.92 | 0.92 / 0.96 | 1.50 / 1.54 |
+
+**Prime lengths, complex FFT** (both libraries use another algorithm than for smooth lengths)
+
+| N | 1 thread | 12 threads |
+| ---: | ---: | ---: |
+| 1,009 | 0.93 / 0.93 | 0.40 / 0.40 |
+| 10,007 | 1.81 / 1.84 | 1.89 / 1.92 |
+| 100,003 | 2.43 / 2.48 | 1.40 / 1.41 |
+
+With 12 threads FFTW is slower than with one thread at small N (it is told to use 12 threads at every length),
+so ratios far below 1.00 there (up to about N = 4,096) say little about a caller who uses one thread for them.
+
+What this shows:
+
+*   **One thread, powers of two.** Complex: OTFFT is faster than or level with FFTW up to N = 65,536 (0.70 to
+    1.08) and 1.06x to 1.49x slower from 262,144, 1.45x at 4,194,304 (the old table showed OTFFT ahead there).
+    The built-in table is not the best one for this CPU from 2^17 (see "Algorithm selection baseline"); this run
+    did not use a tuning file.
+*   **One thread, other complex lengths.** 1.04x to 1.41x slower for the six smooth lengths, 1.8x to 2.5x for the
+    primes 10,007 and 100,003 (0.93x at 1,009).
+*   **One thread, real FFT.** 1.1x to 1.2x slower for most powers of two up to 262,144 and **1.6x to 1.85x at
+    1,048,576 and 4,194,304**; 1.2x to 1.6x for the smooth lengths up to 100,000 and about 1.7x at 1,000,000.
+    The old harness showed 1.0x to 1.1x at 1,048,576; its FFTW plan there was limited by time (see below).
+*   **One thread, DCT.** OTFFT is faster at every length that was run (0.39 to 0.96).
+*   **12 threads, complex powers of two.** The input mode decides the result at 65,536 and 262,144: `fresh` 0.92
+    and 0.72, `resident` 1.99 and 1.06. From 1,048,576 OTFFT is ahead in both (0.73 to 0.91).
+*   **Why the modes differ.** Time with a fresh input (copy taken off) over the resident time, 12 threads: FFTW
+    3.0x at 65,536 and 262,144 and 1.3x at 1,048,576; OTFFT 1.4x, 1.9x and 1.4x. So a write of the input by one
+    thread costs both libraries more than the copy itself, and at the two smaller lengths FFTW more. The cause (the
+    data moving between the caches of the cores) was not measured in this run.
+*   **12 threads, where OTFFT is behind in both modes:** complex 1,000,000 (1.9x and 2.6x), real 262,144 (1.7x and
+    4.0x), 1,000,000 (2.0x and 2.9x) and 4,194,304 (about 1.4x), DCT 1,000,000 (1.5x), primes 10,007 and 100,003.
+*   **OTFFT's real FFT hardly gains from a resident input** at 65,536 and 262,144 (`fresh` over `resident`: 1.00
+    and 1.01; FFTW: 2.3x). A likely reason, **not tested**: `RFFT::fwd0` copies the input into its work array on
+    one thread before the half-length FFT, so that FFT always gets data written by one thread.
+*   **The planning limit.** The same five cases planned by a small program (`planning-limit.c`, one thread, median
+    of 21 runs, output in `planning-limit.txt`), run time without a limit and with the old 10 s limit:
+
+| Case | No limit | 10 s limit |
+| --- | ---: | ---: |
+| Real, 2^20 | 4.98 ms | 7.47 ms |
+| Real, 1,000,000 | 4.42 ms | 5.54 ms |
+| Real, 2^22 | 24.96 ms | 36.64 ms |
+| Complex, 2^22 | 55.66 ms | 80.93 ms |
+| DCT, 2^22 | 74.06 ms | 258.67 ms |
+
+Not measured: a tuning file, the SSE2 and AVX backends on their own (they are in the CSV files, not discussed),
+`roundtrip` and `pow2all`, an FFTW with AVX2, other CPUs, and a repeat of the full run.
+
+Raw results: `docs/benchmark-data/2026-11-30-ryzen3900x-linux/input-handling/` (`bench-t1.csv` and
+`bench-t12.csv` with their logs, `tables.md`, `tables-no-copy.md`, `load.txt`, `planning-limit.c` and `.txt`).
