@@ -692,3 +692,35 @@ D36: the MSVC job runs after a merge and on request, not on pull requests
     `master` has to be fixed by a follow-up pull request.
 *   **Revisit when:** MSVC builds get much faster, an MSVC-only break reaches `master` more than once (then run it on pull
     requests again), or a required-checks rule is added to the repository (it would need the job name to be listed).
+
+D37: the benchmark treats the input of every library the same way and does not limit FFTW's planning
+---------------------------------------------------------------------------------------------------
+*   **What:** `otfft_bench` has two input modes and measures both by default (`--input`, CSV column `input`). `fresh`:
+    before each run the calling thread copies the input into the buffer that the library reads, for every library; the
+    time includes the copy, `copy_ns` is its own time, and `report.py --no-copy` takes it off every library.
+    `resident`: the input is not written between runs; a transform in place (OTFFT complex and DCT) is refilled once
+    every 64 runs. FFTW plans without a time limit (`--fftw-time-limit` sets one) and each plan starts from an empty
+    wisdom. The harness stops with an error if values overflow between two refills or if a library that is not marked as
+    in place changes its input.
+*   **Why:** three flaws of the harness before, found on 2026-11-30 on a Ryzen 9 3900X. (1) Only OTFFT's input was
+    rewritten before each run. With 12 threads a write of the input by one thread slows an FFT by more than the time
+    of the copy, and FFTW suffers from it too: with a fresh input (copy taken off) FFTW needed 3.0x its resident time at
+    N = 65,536 and 262,144, OTFFT 1.4x and 1.9x. (2) With the 10 s limit FFTW chose slower plans for some large cases
+    (real 2^20: 7.5 ms against 5.0 ms; complex 2^22: 81 ms against 56 ms; DCT 2^22: 259 ms against 74 ms), which made
+    OTFFT look better than it is. (3) Wisdom was never cleared, so `FFTW-estimate`, planned after `FFTW-measure`, got
+    the measured plan (checked for N = 1,024, 65,536, 262,144 and 100,000): that column did not show estimate mode.
+    Data: `docs/benchmarks.md`, "Input handling, FFTW planning limit and wisdom (D37)".
+*   **Rejected:** one mode only (`fresh` is what a caller sees whose data is new for each transform, `resident` shows
+    the transform itself; with threads they rank the libraries differently); a copy by all threads in `fresh` (a
+    parallel copy before OTFFT's complex FFT helped only in part, and who writes the data depends on the caller);
+    `resident` for transforms in place through `fwdu`, which is unitary and could repeat for ever (it times another
+    function than the `fresh` mode does, and there is no unitary DCT); a forward and inverse pair (that is the
+    `roundtrip` kind); keeping a higher time limit (any limit can bind on another machine or length; the option is
+    there for a quick run).
+*   **Limit:** the results are not comparable with CSV files from before, in either mode: `fresh` is closest to the
+    old method for OTFFT, but now the other libraries copy too. In `resident` mode a transform in place pays up to 1/64
+    of a copy per run, and its data is not the same from run to run. With no time limit the run takes longer
+    (planning one case took up to 57 s at 2^22 on this machine), more with threads or at 2^24; the full run with the
+    default sizes took 7.4 minutes with 1 thread and 7.3 with 12.
+*   **Revisit when:** a caller's real data flow is known and differs from both modes (for example data written by
+    several threads), or planning without a limit makes runs impractical.
