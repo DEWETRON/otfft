@@ -2,7 +2,7 @@ otfft-tuning 1
 # Machine-specific profile; load with OTFFT::loadTuningFile.
 # Intel Core Ultra 7 268V, Windows, MSVC 19.44, AVX2 backend.
 # Serial table measured with 1 thread; threaded table measured with 8 threads.
-# At threaded 2^16, DIF8 and DIF16 winners varied between runs; DIF8 retained.
+# Threaded 2^16 uses DIF16 after repeated forward and round-trip comparisons.
 # Does not modify the built-in dispatch tables or other backends.
 avx2 serial 14 DIF8
 avx2 serial 15 DIF8
@@ -16,7 +16,7 @@ avx2 serial 22 DIF8
 avx2 serial 23 DIF8
 avx2 serial 24 DIF8
 avx2 threaded 15 DIF8
-avx2 threaded 16 DIF8
+avx2 threaded 16 DIF16
 avx2 threaded 17 DIF8
 avx2 threaded 18 DIF8
 avx2 threaded 19 DIF8

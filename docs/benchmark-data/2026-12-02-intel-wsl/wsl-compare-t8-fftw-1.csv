@@ -1,0 +1,5 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status
+FFTW-measure,complex,pow2,65536,8,134221.0,104519.6,39061.5,3756281.0,4.23e-16,1,ok
+FFTW-measure,complex,pow2,262144,8,3145465.6,539940.4,7500.6,9388868.1,4.8e-16,1,ok
+FFTW-measure,complex,pow2,1048576,8,4705778.0,3492895.7,22282.7,4076168.7,4.63e-16,1,ok
+FFTW-measure,complex,pow2,4194304,8,43853577.0,38811777.0,10520.8,10213420.7,5.09e-16,1,ok

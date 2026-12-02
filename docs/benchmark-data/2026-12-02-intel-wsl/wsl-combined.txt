@@ -1,0 +1,19 @@
+otfft-tuning 1
+# GCC 15.2 WSL2 exploratory profile, 1 and 8 threads; timings may be noisy.
+avx2 serial 14 DIF8
+avx2 serial 15 DIF8
+avx2 serial 16 DIF4
+avx2 serial 17 DIT8   # tie within 5%
+avx2 serial 18 DIF16   # tie within 5%
+avx2 serial 19 DIF16
+avx2 serial 20 DIF8
+avx2 serial 21 DIF8
+avx2 serial 22 DIF16
+avx2 threaded 15 DIT8
+avx2 threaded 16 DIF16
+avx2 threaded 17 DIF8
+avx2 threaded 18 DIT8   # tie within 5%
+avx2 threaded 19 DIF16
+avx2 threaded 20 DIF16   # tie within 5%
+avx2 threaded 21 DIT8
+avx2 threaded 22 DIF16   # tie within 5%

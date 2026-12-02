@@ -2704,3 +2704,87 @@ known to be good on others** (4 KB aliasing exists on Intel CPUs too, but the of
 the CPU); the cause was not isolated; the real FFT, DCT and Bluestein were not scanned for their own best
 distance, they only got the one of the complex FFT.
 
+Local AVX2 dispatch profile on Core Ultra 7 268V
+------------------------------------------------
+
+On 2026-12-02, the Windows MSVC Release build was measured with `otfft_bench`,
+explicitly selecting `OTFFT-avx2`. Three alternating default/profile rounds at
+one and eight threads covered 2^15 to 2^24, with nine samples and a 10 ms
+target batch. The benchmark times one forward complex transform **including
+the input copy** and checks it against PocketFFT. FFTW was not available in
+this build. MSVC does not define `__OPTIMIZE__`, so the benchmark's "optimised
+build: NO" message is misleading here; the Release project enables MaxSpeed.
+
+The following are medians of the three per-run median times; individual paired
+ratios are included because the laptop was noisy. The profile used for this
+sweep selected DIF8 at every listed length.
+
+| Threads | log2 N | Default (us) | Profile (us) | Default / profile | Per-round ratios |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 16 | 413 | 378 | 1.09x | 0.97, 1.00, 1.10 |
+| 1 | 22 | 69,841 | 52,292 | 1.34x | 1.45, 1.32, 1.44 |
+| 1 | 23 | 140,175 | 97,475 | 1.44x | 1.34, 1.37, 2.08 |
+| 8 | 15 | 235 | 171 | 1.37x | 0.69, 1.34, 1.38 |
+| 8 | 16 | 610 | 496 | 1.23x | 0.70, 1.23, 0.99 |
+| 8 | 17 | 1,636 | 652 | 2.51x | 1.37, 2.51, 2.87 |
+| 8 | 18 | 1,421 | 1,153 | 1.23x | 1.00, 1.11, 1.37 |
+| 8 | 19 | 4,146 | 2,544 | 1.63x | 1.20, 1.83, 1.64 |
+| 8 | 20 | 6,842 | 5,541 | 1.23x | 0.86, 1.36, 1.36 |
+| 8 | 21 | 14,701 | 10,913 | 1.35x | 0.72, 1.37, 1.41 |
+| 8 | 22 | 30,098 | 28,184 | 1.07x | 0.84, 1.12, 1.19 |
+| 8 | 23 | 69,079 | 57,985 | 1.19x | 0.76, 1.22, 1.19 |
+| 8 | 24 | 128,864 | 115,582 | 1.11x | 1.08, 1.21, 1.09 |
+
+At eight threads and 2^16, five further alternating pairs compared DIF8 with
+DIF16, using 15 samples and a 20 ms target batch. DIF16 was faster in every
+pair: DIF8 / DIF16 time ratios were 1.11-1.41 for a forward transform and
+1.21-1.37 for a round trip. The local profile now selects DIF16 there. Earlier
+direct tuner runs had mixed winners, so the magnitude remains workload- and
+environment-dependent. Neither these results nor the profile establish a
+portable default or an FFTW comparison.
+
+Core Ultra 7 268V: OTFFT and FFTW on WSL2
+-----------------------------------------
+
+On 2026-12-02, Ubuntu 26.04 under WSL2, GCC 15.2 Release, FFTW 3.3.10
+(`sse2-avx`, OpenMP) and the explicitly selected OTFFT AVX2 backend were
+compared on the same laptop. `ffttune` was run separately on GCC for 2^14-2^22
+with one thread and 2^15-2^22 with eight threads, nine batches of about 20 ms.
+Its picks were combined into an exploratory WSL profile; several were ties and
+the threaded tuning showed very large outliers. This is not the Windows/MSVC
+profile.
+
+`otfft_bench --kinds complex --sizes pow2 --min-n 65536 --samples 9
+--target-ms 10` was run in three alternating rounds each for default OTFFT,
+the WSL profile and `FFTW-measure`, at one and eight threads. A second
+eight-thread comparison set `OMP_WAIT_POLICY=PASSIVE` for all three variants;
+the profile was not retuned for this policy. Times below are microseconds,
+medians of the three run medians. Ratios divide those medians, not the paired
+ratios.
+
+| Threads / wait | log2 N | Default OTFFT | Tuned OTFFT | FFTW | Tuned / FFTW | Per-round tuned / FFTW |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 / default | 16 | 429 | 403 | 291 | 1.38x | 1.66, 1.41, 1.03 |
+| 1 / default | 18 | 2,412 | 1,881 | 1,224 | 1.54x | 1.39, 1.58, 1.69 |
+| 1 / default | 20 | 11,194 | 11,518 | 8,469 | 1.36x | 1.13, 1.35, 1.38 |
+| 1 / default | 22 | 69,790 | 55,421 | 127,261 | 0.44x | 0.36, 0.43, 0.52 |
+| 8 / default | 16 | 592 | 215 | 134 | 1.60x | 80.82, 1.40, 1.62 |
+| 8 / default | 18 | 12,832 | 8,127 | 783 | 10.38x | 4.56, 1.45, 10.40 |
+| 8 / default | 20 | 13,187 | 19,155 | 4,303 | 4.45x | 4.07, 5.56, 4.53 |
+| 8 / default | 22 | 28,272 | 33,014 | 43,854 | 0.75x | 0.58, 0.85, 0.82 |
+| 8 / passive | 16 | 475 | 692 | 489 | 1.42x | 1.53, 1.34, 1.42 |
+| 8 / passive | 18 | 1,851 | 1,774 | 887 | 2.00x | 1.49, 2.71, 2.05 |
+| 8 / passive | 20 | 8,078 | 6,307 | 4,129 | 1.53x | 1.20, 1.59, 1.60 |
+| 8 / passive | 22 | 37,668 | 20,792 | 38,897 | 0.53x | 0.60, 0.68, 0.41 |
+
+These are exploratory results, not stable rankings: default-wait threaded
+outliers and the variation between rounds are especially large. The 2^22 FFTW
+plans reached the benchmark's 10-second planning limit, so their times need not
+represent FFTW's best plan. OTFFT's timed forward transform includes an input
+copy; FFTW's out-of-place transform does not. Each result was checked against
+PocketFFT. No affinity, host isolation or CPU frequency control was applied.
+The benchmark does not establish a cause for the WSL timing variance.
+
+Raw CSVs, tuning files and tuner logs:
+`docs/benchmark-data/2026-12-02-intel-wsl/`.
+
