@@ -5,6 +5,15 @@ How fast OTFFT is next to FFTW, PocketFFT and KissFFT, measured on one machine
 on 2026-11-23. Roadmap item R1.1. The numbers are indicative, not a
 certificate: read "Caveats" before quoting them.
 
+**The harness changed on 2026-11-30 (D37).** All tables on this page except those of the last section,
+"Input handling, FFTW planning limit and wisdom (D37)", were made with the old harness, which had three
+flaws:
+only OTFFT's input was rewritten before each run (this can distort every comparison with several threads),
+FFTW's planning was limited to 10 s (some large cases make FFTW look slower than it is, among them the
+real FFT from N = 1,000,000 and the 4,194,304 rows) and the `FFTW-estimate` columns reused the plans of
+`FFTW-measure`. Do not quote the threaded ratios, the large cases or the `FFTW-estimate` columns of the old
+tables; use the last section.
+
 Summary
 -------
 
@@ -61,9 +70,18 @@ Method
 
 *   **What is timed:** one forward, unnormalised transform of a given input
     with the plan already built. OTFFT is called through `fwd0`.
-*   **Copying:** OTFFT complex and DCT transforms work in place, so each
-    timed run includes copying the input into the work buffer. The other
-    libraries (and OTFFT real) work out of place and do not copy.
+*   **Input (since 2026-11-30, D37):** the same for every library, in two modes (CSV column `input`).
+    `fresh`: before each run the calling thread copies the input into the buffer the library reads; the time
+    includes the copy, the column `copy_ns` has the time of the copy alone, and `benchmarks/report.py --no-copy`
+    takes it off every library. `resident`: the input is not written between runs; OTFFT's complex and DCT
+    transforms work in place and are refilled once every 64 runs.
+*   **Input (before 2026-11-30):** only OTFFT's complex and DCT transforms copied the input before each run;
+    the other libraries (and OTFFT real) did not. CSV files from 2026-11-26 on have `copy_ns` for that copy,
+    older ones have no such column. Measured on the Ryzen 9 9950X with one core: 13 us for N = 65,536, 49 us for
+    262,144, 339 us for 1,048,576 and 3,077 us for 4,194,304 (16 bytes per point). That is 6%
+    of the one-thread time at N = 1,048,576 and 10% to 17% of the 16-thread times from N = 65,536.
+*   **FFTW planning (since 2026-11-30):** no time limit (`--fftw-time-limit SECONDS` sets one), and the wisdom is
+    cleared before each plan. Before, the limit was 10 s and the wisdom was kept.
 *   **Flops:** MFLOPS are "equivalent": 5 N log2(N) for complex and 2.5 N log2(N)
     for real and DCT, divided by the measured time (the benchFFT convention).
     Higher is better. They are for comparing libraries, not real operation counts.
@@ -2231,6 +2249,9 @@ Problems found
 5.  **DCT scale.** OTFFT's DCT-II output is 0.5 times FFTW's and PocketFFT's
     (they compute 2 * sum, OTFFT computes sum). Not a bug, but callers moving
     between libraries need to know.
+6.  **Real FFT and DCT of length 2** (found on 2026-11-30). `createRealFFT(2)` and `createDCT(2)` crash with a
+    segmentation fault in the first forward transform (`RFFT::fwd0`; the half-length complex FFT has length 1
+    and no object for it, by reading the code). Length 4 and 8 work. **Not fixed.**
 
 Caveats
 -------
@@ -2239,9 +2260,8 @@ Caveats
     are memory-bound and vary by up to 30% between runs (FFTW-estimate at
     N=4,194,304 gave 2,054 to 4,976 MFLOPS in separate one-thread runs). Treat
     differences under 30% there as noise.
-*   FFTW's planning was limited to 10 s, so `FFTW_MEASURE` plans for N >=
-    1,048,576 may be worse than an unlimited search. At N=4,194,304 it even
-    measured slower than `FFTW_ESTIMATE`.
+*   In the runs before 2026-11-30 FFTW's planning was limited to 10 s. At N = 4,194,304 the plans were worse
+    than without a limit, and the `FFTW_ESTIMATE` plans were not estimates (D37).
 *   One machine, one compiler, one run per setting. No ARM64 or AVX-512 numbers
     yet (roadmap R2.1 and R2.2).
 *   PocketFFT is called through its high-level API, which looks up its plan cache
@@ -2268,7 +2288,9 @@ upstream OTFFT release, configure with `-DOTFFT_UPSTREAM_DIR=<path to otfft-11.6
 and run `otfft_bench_upstream` with the same options; `benchmarks/compare_upstream.py`
 turns pairs of CSV files into the ratio tables above. `--min-n N` skips
 smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
-`--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`.
+`--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
+`--input fresh,resident`, `--fftw-time-limit SECONDS`. `--kinds real` or `dct` together with
+`--sizes pow2all` stops at N = 2 (see "Problems found"); add `--min-n 4`.
 
 The raw results and logs of this run are in
 `docs/benchmark-data/2026-11-23/`; the upstream comparison is in
@@ -2707,6 +2729,11 @@ distance, they only got the one of the complex FFT.
 Local AVX2 dispatch profile on Core Ultra 7 268V
 ------------------------------------------------
 
+The 2026-12-02 measurements in this and the following WSL sections used the
+library and benchmark before the TwoPhase algorithm (D35) and the benchmark
+input-handling changes (D37) were merged. They are not measurements of the
+current default dispatch or current benchmark input handling.
+
 On 2026-12-02, the Windows MSVC Release build was measured with `otfft_bench`,
 explicitly selecting `OTFFT-avx2`. Three alternating default/profile rounds at
 one and eight threads covered 2^15 to 2^24, with nine samples and a 10 ms
@@ -3005,3 +3032,300 @@ built with `-O3 -std=c++17 -fopenmp -mavx2 -mfma -frounding-math
 -fno-finite-math-only -fsignaling-nans`, `BUILD_X64`, `USE_AVX2` and
 `OTFFT_NAMESPACE=OTFFT_AVX2`, linking `fftw3_omp` and `fftw3`.
 
+AVX-512 backend on the Ryzen 9 9950X
+------------------------------------
+
+First run of the AVX-512 backend (D32, roadmap R2.1) on a CPU that has AVX-512. Data:
+`docs/benchmark-data/2026-11-26-ryzen9950x-linux/`.
+
+| | |
+|---|---|
+| CPU | AMD Ryzen 9 9950X, 16 cores / 32 threads, AVX2, FMA, AVX512F/DQ/VL/BW and more |
+| Software | Ubuntu 26.04, GCC 15.2, `-DOTFFT_WITH_AVX512=ON`, commit b45cfb0 |
+| Program | `tools/avx512_quick.sh --full`, then an ad-hoc program (not in the repository) that plans the same length with `OPTIMIZED_FFT_AVX2` and `OPTIMIZED_FFT_AVX512` and times `fwd0`, one thread, pinned to one core, best of 8 interleaved rounds of 0.3 s |
+
+Correctness: the AVX-512, backend and tuning tests pass (5 of 5 cases), and the whole suite passes (79 of 79 cases,
+30,082,563 assertions).
+
+Speed, one thread, complex FFT, microseconds, AVX-512 over AVX2 (`avx512-quick-result.txt`, a first single run):
+
+| N | AVX2 | AVX-512 | ratio |
+|---|---|---|---|
+| 256 | 0.2 | 0.2 | 0.94 |
+| 1,024 | 0.8 | 0.8 | 1.01 |
+| 4,096 | 4.1 | 4.1 | 1.00 |
+| 16,384 | 18.3 | 16.4 | 0.89 |
+| 65,536 | 132.7 | 129.3 | 0.97 |
+| 262,144 | 348.9 | 354.0 | 1.01 |
+| 1,048,576 | 1244.0 | 1239.3 | 1.00 |
+| 1,000 | 1.1 | 1.1 | 1.00 |
+| 10,000 | 15.8 | 15.4 | 0.97 |
+| 100,000 | 194.3 | 234.9 | 1.21 |
+
+Repeated run (`avx512-vs-avx2-repeat.txt`, best of 8 rounds):
+
+| N | AVX2 | AVX-512 | ratio |
+|---|---|---|---|
+| 100,000 | 222.8 | 186.8 | 0.84 |
+| 99,999 (Bluestein) | 2870.2 | 2339.9 | 0.82 |
+| 65,536 | 114.1 | 129.8 | 1.14 |
+| 131,072 | 259.9 | 226.4 | 0.87 |
+| 50,000 | 104.7 | 103.9 | 0.99 |
+| 200,000 | 394.1 | 379.4 | 0.96 |
+
+What this shows:
+
+*   **The backend is correct on AVX-512 hardware and about as fast as AVX2.** It has no 512-bit kernels; it is the
+    AVX2 code compiled with AVX-512 enabled, so no gain is expected.
+*   **N = 100,000 is not reliably slower.** The first run gave 1.21; two later runs of a separate program gave
+    0.97 and 0.84. The same length measured 194 to 235 us (AVX-512) and 187 to 224 us (AVX2) in different
+    processes. Run to run the ratio of one length can move by 20% or more; this fits the placement effect of
+    D31 (the buffers' addresses change with the process) but that was not checked.
+*   **Within one process the numbers are stable** (rounds of one length differ by about 1%), so the spread of
+    the ratios over lengths (0.82 to 1.14) is not timing noise inside a run. The cause was not traced.
+
+Limits: one CPU, one compiler (GCC), one thread, forward complex FFT and Bluestein only; the real FFT, DCT, the
+inverse and the OpenMP code were not timed; `otfft_bench` cannot select this backend yet, so there is no
+comparison with FFTW; the repeated run used a program that is not in the repository. `AUTO` must not choose
+the backend on this evidence (D32).
+
+AVX-512 backend against AVX2 and FFTW
+-------------------------------------
+
+The measurement that the section "AVX-512 backend on the Ryzen 9 9950X" lacked: `otfft_bench` now has the library
+`OTFFT-avx512` (built with `-DOTFFT_WITH_AVX512=ON`; skipped with a message on a CPU that cannot run it).
+Data: `docs/benchmark-data/2026-11-26-ryzen9950x-linux/avx512-bench/` (`summary.txt` is the output of `summarize.py`).
+
+| | |
+|---|---|
+| CPU | AMD Ryzen 9 9950X, `performance` governor, load average 1.0 to 2.8 at the start of each round (`load.txt`) |
+| Software | Ubuntu 26.04, GCC 15.2, commit a21e79e plus the benchmark change, FFTW 3.3.10 (distribution package, `FFTW_MEASURE`) |
+| One thread | `otfft_bench --kinds complex,real,dct --sizes pow2,smooth,prime --lib NAME --threads 1`, pinned to one core, `OTFFT-avx2`, `OTFFT-avx512` and `FFTW-measure` run one after the other, 3 rounds, median of the 3 medians |
+| 16 threads | `--kinds complex --sizes pow2 --min-n 65536 --threads 16`, not pinned, 3 rounds, the same way |
+
+One thread, 51 cases (complex, real, DCT; powers of two, smooth lengths, primes): time of AVX-512 over AVX2 has a
+median of 0.97 and ranges from 0.77 to 1.06; AVX-512 is more than 2% faster in 33 cases and more than 2% slower in
+2. The rounds of one case differ by 0 to 6% (one case, complex N = 100,000, by 18%). Sizes from 2^18 up and the
+Bluestein length gain most:
+
+| Case | AVX2 us | AVX-512 us | AVX-512 over AVX2 | FFTW us |
+|---|---|---|---|---|
+| complex 262,144 | 907 | 733 | 0.81 | 646 |
+| complex 1,048,576 | 5,288 | 4,458 | 0.84 | 5,455 |
+| complex 100,003 (prime) | 3,023 | 2,502 | 0.83 | 1,342 |
+| real 1,048,576 | 2,402 | 1,937 | 0.81 | 1,719 |
+| DCT 262,144 | 566 | 451 | 0.80 | 1,065 |
+| complex 4,096 | 4.8 | 4.5 | 0.93 | 4.5 |
+| complex 1,024 | 0.8 | 0.9 | 1.06 | 0.8 |
+
+Against FFTW, one thread: OTFFT time over FFTW has a median of 1.00 for AVX-512 and 1.06 for AVX2 over all 51 cases.
+The DCT is 0.2x to 0.7x of FFTW's time with both; the complex FFT is mostly 1.0x to 1.3x, 1.6x to 2.2x for the primes
+10,007 and 100,003.
+
+16 threads, complex, powers of two from 65,536: AVX-512 over AVX2 is 0.96 to 1.00, no difference. FFTW is 2.3x to 4.3x
+faster than both (N = 65,536: 148 against 35 us; 262,144: 430 against 189; 1,048,576: 2,008 against 588; 4,194,304:
+17,105 against 6,021).
+
+What this shows:
+
+*   **On one thread the AVX-512 backend is a little faster than AVX2, up to about 20% from N = 2^18, though it has no
+    512-bit kernels.** The earlier ad-hoc timing (section "AVX-512 backend on the Ryzen 9 9950X": ratios from 0.82 to 1.14,
+    unstable) was not pinned and used one round; with a pinned core and three rounds the ratios are steady. Why it is
+    faster was not checked; one possibility is that the compiler uses the 32 vector registers of AVX-512VL and spills
+    less, which would show most in the large passes.
+*   **With 16 threads the gain disappears**: the time there is set by memory and the threading, not by the kernels.
+*   **FFTW is far ahead with 16 threads** (2.3x to 4.3x), as in the comparison of 2026-11-26 with the AVX2 backend.
+
+Limits: one CPU and one compiler (GCC); AVX-512 here is the 256-bit AVX2 code compiled with AVX-512VL; whether the
+gain survives other CPUs (Intel clocks down under 512-bit load, but no 512-bit instructions are used here) is
+unknown; the 16-thread rounds were not pinned and the machine was not idle; the forward transform only. `AUTO` still
+must not choose the backend (D32): a 3% median gain on one CPU is not enough, and a decision needs Intel hardware.
+
+
+Two-phase FFT for several threads (R1.6, D35)
+---------------------------------------------
+
+Why FFTW is faster with many threads, and what OTFFT took from it. All on the Ryzen 9 9950X (16 cores, GCC 15.2,
+Ubuntu 26.04), 2026-11-26. Data in `docs/benchmark-data/2026-11-26-ryzen9950x-linux/two-phase/`.
+
+**What FFTW does.** `fftw_print_plan` (`prototype/fftw_plans.c`, FFTW 3.3.10, `FFTW_MEASURE`, 16 threads) shows the
+same shape for every length from 65,536 to 4,194,304: a Cooley-Tukey step N = R x M with R = 16 for N = 65,536 and
+R = 256 for N = 2^20 and 2^22. The R child transforms of size M run as a threaded loop; each thread does a whole child
+FFT on its own, with its working set in the L2 cache (N/16 = 4,096 points, 64 KB, for N = 65,536). One twiddle and
+butterfly pass over the columns follows, also split over the threads (small buffered strips, so the strided access
+stays cache friendly). That is two parallel phases and about two sweeps over memory. On one thread the plans use
+radix-32 and radix-64 codelets, so 3 passes for N = 4,096. The Ubuntu package uses plain AVX codelets (`t1fv_8_avx`),
+not AVX2 or FMA ones, so the gap is not wider instructions.
+
+**Where OTFFT lost.** (1) The OTFFT time in `otfft_bench` includes a copy of the input (13 us at 65,536, 339 us at
+2^20, 3,077 us at 2^22; `copy_ns`, section "Method"). (2) The six-step code has about ten barrier-separated loops
+and three explicit transposes. A barrier is cheap here (a parallel region 1.5 us, a barrier 0.6 us with 16 threads,
+measured), so the cost is the extra passes over memory: at N = 4,194,304 one full read-and-write sweep of 64 MB takes
+2.2 ms with 16 threads (61 GB/s, copying 64 MB to 64 MB); FFTW needed 6.0 ms (about 2.7 sweeps), OTFFT 14.5 ms without
+the copy (about 6.6 sweeps). This is an estimate from the bandwidth; `perf` counters were not available
+(`perf_event_paranoid` 4). (3) The threaded table (D25) was measured on the Ryzen 9 3900X and picks DIF4, which does
+not use threads below 2^18, at 2^16 and 2^17: `ffttune --threads 16` on the 9950X finds SixStep fastest from 2^16.
+
+**What was built.** The `TwoPhase` class (`src/otfft_twophase.h`, `src/otfft_algo_twophase.cpp`), algorithm number 8,
+for 2^16 to 2^22: N = R x M with M between 512 and 2,048; a work item of phase 1 is a strip of C = 4, 8 or 16 children,
+gathered into a tile of M x C values, transformed completely with the Stockham kernel of the DIF8 class (n = M, s = C),
+and stored to `y[k*R + r]`; a work item of phase 2 is a strip of C columns: twiddle factors (two small tables, one
+complex multiply per value), the kernel with n = R, s = C, and a store to `x[k + q*M]`. One parallel region, one
+barrier. Tiles of at most 2^13 values per thread. The scale factor of `fwd`, `fwdu`, `invu` and `invn` is folded into
+the twiddle table, so the kernels run unscaled. Shapes per length (log2 M, C): 2^16 (9, 16), 2^17 and 2^18 (9, 4),
+2^19 (10, 4), 2^20 (10, 8), 2^21 (10, 4), 2^22 (11, 4).
+
+**Prototype, 16 threads** (a scratch program, `prototype/twophase3.cpp`, which also holds the sweep of ten (M, C)
+shapes; only the program was kept, not its printed output). Forward transform in microseconds per call, median of at
+least 21 runs, best shape per length, rows of the work array padded by 8 values; "OTFFT now" is the library before
+this change without the input copy; FFTW varies by 15% or more between runs, so it is a range:
+
+| N | OTFFT now | Two-phase | FFTW |
+| ---: | ---: | ---: | ---: |
+| 65,536 | 134 | 64 | 31 |
+| 131,072 | 264 | 141 | 73 to 106 |
+| 262,144 | 361 | 247 | 158 to 200 |
+| 524,288 | 1,041 | 521 | 281 |
+| 1,048,576 | 1,464 | 793 | 586 to 617 |
+| 2,097,152 | 4,872 | 2,752 | 1,623 to 1,815 |
+| 4,194,304 | 14,915 | 7,282 | 6,114 to 7,301 |
+
+An ablation (child FFT, column FFT or twiddle step switched off in turn) showed that 190 us of the 2.1 ms of phase 1
+at N = 2,097,152 is compute; the rest is moving data, about twice the bandwidth bound. Huge pages made no difference.
+Padding the rows of the work array gave 3% to 15% (not in the library: its work buffer has N values). The sweep of the
+shapes moved the results by 10% to 15%; no shape wins everywhere. On one thread the prototype was 1.2x to 2.2x
+slower than the existing code, so TwoPhase is a threaded algorithm only.
+
+**In the library** (`otfft_bench --kinds complex --sizes pow2all --lib OTFFT-avx2 --threads T`, forward transform with
+the input copy, median of 3 runs, one run at a time, the default table against a tuning file that gives TwoPhase to
+2^16 to 2^22; `library/*.csv`, `library/force.txt`). Each cell is default time / TwoPhase time in microseconds
+= the ratio (below 1: TwoPhase is faster):
+
+| Threads | 2^16 | 2^17 | 2^18 | 2^19 | 2^20 | 2^21 | 2^22 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 149 / 188 = **1.26** | 328 / 387 = **1.18** | 1,015 / 795 = **0.78** | 2,141 / 1,576 = **0.74** | 4,946 / 3,537 = **0.72** | 14,339 / 11,888 = **0.83** | 33,373 / 26,306 = **0.79** |
+| 3 | 147 / 141 = **0.96** | 324 / 282 = **0.87** | 704 / 559 = **0.79** | 1,504 / 1,100 = **0.73** | 3,476 / 2,557 = **0.74** | 11,622 / 8,635 = **0.74** | 26,716 / 19,238 = **0.72** |
+| 4 | 147 / 131 = **0.89** | 326 / 359 = **1.10** | 547 / 426 = **0.78** | 1,169 / 966 = **0.83** | 2,758 / 2,193 = **0.79** | 10,221 / 7,504 = **0.73** | 23,743 / 17,214 = **0.73** |
+| 6 | 145 / 119 = **0.82** | 326 / 262 = **0.81** | 387 / 367 = **0.95** | 846 / 867 = **1.02** | 2,020 / 1,644 = **0.81** | 8,899 / 5,981 = **0.67** | 21,942 / 14,139 = **0.64** |
+| 8 | 151 / 114 = **0.76** | 325 / 217 = **0.67** | 481 / 403 = **0.84** | 912 / 766 = **0.84** | 2,001 / 1,464 = **0.73** | 8,369 / 6,121 = **0.73** | 20,634 / 14,054 = **0.68** |
+| 12 | 144 / 102 = **0.71** | 326 / 180 = **0.55** | 412 / 355 = **0.86** | 1,115 / 683 = **0.61** | 1,995 / 1,235 = **0.62** | 7,162 / 4,672 = **0.65** | 18,431 / 11,064 = **0.60** |
+| 16 | 144 / 120 = **0.83** | 326 / 191 = **0.59** | 443 / 357 = **0.81** | 1,219 / 730 = **0.60** | 2,045 / 1,466 = **0.72** | 6,020 / 4,693 = **0.78** | 17,723 / 11,473 = **0.65** |
+
+*   **From 2^20, TwoPhase needs 0.60 to 0.83 of the time with every thread count from 2 to 16.**
+*   **At 2^18 and 2^19 it wins with 2 or more threads (0.60 to 0.95), with one tie: 1.02 at 2^19 with 6 threads.**
+*   **At 2^16 and 2^17 it wins from 8 threads (0.55 to 0.83) and loses with 2 threads (1.26, 1.18) and at 2^17 with
+    4 threads (1.10).**
+
+The built-in table follows this (`selectAlgorithm` in `src/otfft_algo.cpp`): with the AVX2 and AVX-512 backends and
+more than one thread, TwoPhase from 2^18 to 2^22 and, with 8 or more threads, also at 2^16 and 2^17. A tuning file
+overrides it.
+
+Limits: **one CPU and one compiler.** The default rule comes from the AVX2 backend on the 9950X only; the SSE2 and AVX
+backends keep the old table (TwoPhase is available there through a tuning file and passes the tests, its speed there
+was not measured). The AVX-512 backend gets the AVX2 rule without a measurement. The Ryzen 9 3900X, the Intel notebook
+and CPUs with a different cache layout were not measured; the rule may be wrong there (`ffttune` finds the right
+choice on a machine). Only the forward complex transform with the input copy was timed in the library; the inverse,
+the real FFT and the DCT (which use the complex transform with N/2) were tested for results, not timed. With 16
+threads FFTW is still faster at most lengths (prototype: 1.0x to 2.1x of FFTW's time; the library was not compared with FFTW again after this change). Each thread holds
+two tiles of up to 2^13 complex values (256 KB) allocated with the plan, and `ffttune --threads T` is the way to
+check the choice for T threads. The benchmark runs of the SSE2 and AVX backends were interrupted (the machine was
+needed for builds).
+
+
+Input handling, FFTW planning limit and wisdom (D37)
+----------------------------------------------------
+
+The first run of the harness of D37, which treats the input of every library the same way, plans FFTW without
+a time limit and clears its wisdom before each plan. Measured on 2026-11-30 on the Ryzen 9 3900X of "Setup"
+(Linux 7.0, GCC 15.2.0, Release, `schedutil` governor), OTFFT at `4188cd4` with the built-in algorithm tables.
+FFTW is the Ubuntu package 3.3.10, which has **SSE2 and AVX code but no AVX2 and no FMA**; OTFFT uses both. The
+tables of "Results" above were made with a self-built FFTW with AVX2, so do not compare them with these
+directly. `otfft_bench --threads 1` and `--threads 12`, one run each (11 samples per case). The desktop was left
+idle; its programs used a median of 0.8 and at most 1.4 of the 24 CPUs in the samples taken once a minute
+(`load.txt`).
+
+**Noise.** `OTFFT` (automatic backend) and `OTFFT-avx2` run the same code on this CPU and are timed separately
+(51 cases per mode and thread count). They differ by a median of 1% to 2%, and 90% of the cases by less than 5%.
+Single cases differ by up to 20% with 1 thread (complex 256, `fresh`) and 69% with 12 threads (complex 16,
+`fresh`).
+
+**Reading the tables.** Each cell is OTFFT's time over the time of the faster of `FFTW-measure` and
+`FFTW-estimate`, **fresh / resident**; below 1.00 OTFFT is faster. The `fresh` times include the copy in both
+libraries, which pulls the ratio towards 1 (`tables-no-copy.md` has the speeds with the copy taken off).
+
+**Powers of two**
+
+| N | Complex, 1 thr | Complex, 12 thr | Real, 1 thr | Real, 12 thr | DCT, 1 thr | DCT, 12 thr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 0.70 / 0.76 | 1.22 / 0.77 | 1.10 / 1.10 | 1.11 / 1.10 | 0.78 / 0.71 | 0.79 / 0.71 |
+| 64 | 0.90 / 0.88 | 0.53 / 0.65 | 0.90 / 0.95 | 0.80 / 0.93 | 0.60 / 0.61 | 0.61 / 0.60 |
+| 256 | 1.07 / 1.06 | 0.06 / 0.06 | 1.12 / 1.13 | 0.71 / 0.71 | 0.49 / 0.48 | 0.06 / 0.06 |
+| 1,024 | 1.03 / 1.08 | 0.21 / 0.19 | 1.19 / 1.22 | 0.32 / 0.32 | 0.53 / 0.52 | 0.18 / 0.18 |
+| 4,096 | 0.99 / 0.99 | 0.28 / 0.52 | 1.17 / 1.19 | 0.37 / 0.63 | 0.52 / 0.51 | 0.31 / 0.29 |
+| 16,384 | 0.74 / 0.71 | 0.38 / 0.97 | 1.11 / 1.14 | 0.58 / 1.15 | 0.45 / 0.44 | 0.44 / 0.42 |
+| 65,536 | 0.75 / 0.73 | 0.92 / 1.99 | 0.91 / 0.97 | 0.72 / 1.64 | 0.39 / 0.39 | 0.50 / 0.48 |
+| 262,144 | 1.06 / 1.13 | 0.72 / 1.06 | 1.11 / 1.15 | 1.69 / 3.95 | 0.50 / 0.46 | 1.08 / 0.96 |
+| 1,048,576 | 1.17 / 1.23 | 0.91 / 0.80 | 1.59 / 1.65 | 1.05 / 1.58 | 0.90 / 0.92 | 0.92 / 0.88 |
+| 4,194,304 | 1.45 / 1.45 | 0.74 / 0.73 | 1.78 / 1.85 | 1.34 / 1.46 | 0.77 / 0.78 | 0.72 / 0.67 |
+
+**Smooth lengths**
+
+| N | Complex, 1 thr | Complex, 12 thr | Real, 1 thr | Real, 12 thr | DCT, 1 thr | DCT, 12 thr |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 480 | 1.19 / 1.32 | 0.14 / 0.16 | 1.58 / 1.63 | 0.19 / 0.18 | 0.62 / 0.61 | 0.12 / 0.11 |
+| 1,000 | 1.23 / 1.30 | 0.22 / 0.29 | 1.31 / 1.32 | 0.24 / 0.28 | 0.58 / 0.58 | 0.15 / 0.15 |
+| 3,000 | 1.30 / 1.29 | 0.41 / 0.65 | 1.34 / 1.36 | 0.37 / 0.55 | 0.59 / 0.57 | 0.32 / 0.31 |
+| 10,080 | 1.14 / 1.14 | 0.56 / 1.13 | 1.29 / 1.34 | 0.67 / 1.20 | 0.53 / 0.52 | 0.48 / 0.47 |
+| 100,000 | 1.04 / 1.05 | 0.96 / 2.55 | 1.22 / 1.25 | 0.92 / 1.66 | 0.48 / 0.48 | 0.61 / 0.62 |
+| 1,000,000 | 1.29 / 1.41 | 1.89 / 2.62 | 1.67 / 1.68 | 1.98 / 2.92 | 0.92 / 0.96 | 1.50 / 1.54 |
+
+**Prime lengths, complex FFT** (both libraries use another algorithm than for smooth lengths)
+
+| N | 1 thread | 12 threads |
+| ---: | ---: | ---: |
+| 1,009 | 0.93 / 0.93 | 0.40 / 0.40 |
+| 10,007 | 1.81 / 1.84 | 1.89 / 1.92 |
+| 100,003 | 2.43 / 2.48 | 1.40 / 1.41 |
+
+With 12 threads FFTW is slower than with one thread at small N (it is told to use 12 threads at every length),
+so ratios far below 1.00 there (up to about N = 4,096) say little about a caller who uses one thread for them.
+
+What this shows:
+
+*   **One thread, powers of two.** Complex: OTFFT is faster than or level with FFTW up to N = 65,536 (0.70 to
+    1.08) and 1.06x to 1.49x slower from 262,144, 1.45x at 4,194,304 (the old table showed OTFFT ahead there).
+    The built-in table is not the best one for this CPU from 2^17 (see "Algorithm selection baseline"); this run
+    did not use a tuning file.
+*   **One thread, other complex lengths.** 1.04x to 1.41x slower for the six smooth lengths, 1.8x to 2.5x for the
+    primes 10,007 and 100,003 (0.93x at 1,009).
+*   **One thread, real FFT.** 1.1x to 1.2x slower for most powers of two up to 262,144 and **1.6x to 1.85x at
+    1,048,576 and 4,194,304**; 1.2x to 1.6x for the smooth lengths up to 100,000 and about 1.7x at 1,000,000.
+    The old harness showed 1.0x to 1.1x at 1,048,576; its FFTW plan there was limited by time (see below).
+*   **One thread, DCT.** OTFFT is faster at every length that was run (0.39 to 0.96).
+*   **12 threads, complex powers of two.** The input mode decides the result at 65,536 and 262,144: `fresh` 0.92
+    and 0.72, `resident` 1.99 and 1.06. From 1,048,576 OTFFT is ahead in both (0.73 to 0.91).
+*   **Why the modes differ.** Time with a fresh input (copy taken off) over the resident time, 12 threads: FFTW
+    3.0x at 65,536 and 262,144 and 1.3x at 1,048,576; OTFFT 1.4x, 1.9x and 1.4x. So a write of the input by one
+    thread costs both libraries more than the copy itself, and at the two smaller lengths FFTW more. The cause (the
+    data moving between the caches of the cores) was not measured in this run.
+*   **12 threads, where OTFFT is behind in both modes:** complex 1,000,000 (1.9x and 2.6x), real 262,144 (1.7x and
+    4.0x), 1,000,000 (2.0x and 2.9x) and 4,194,304 (about 1.4x), DCT 1,000,000 (1.5x), primes 10,007 and 100,003.
+*   **OTFFT's real FFT hardly gains from a resident input** at 65,536 and 262,144 (`fresh` over `resident`: 1.00
+    and 1.01; FFTW: 2.3x). A likely reason, **not tested**: `RFFT::fwd0` copies the input into its work array on
+    one thread before the half-length FFT, so that FFT always gets data written by one thread.
+*   **The planning limit.** The same five cases planned by a small program (`planning-limit.c`, one thread, median
+    of 21 runs, output in `planning-limit.txt`), run time without a limit and with the old 10 s limit:
+
+| Case | No limit | 10 s limit |
+| --- | ---: | ---: |
+| Real, 2^20 | 4.98 ms | 7.47 ms |
+| Real, 1,000,000 | 4.42 ms | 5.54 ms |
+| Real, 2^22 | 24.96 ms | 36.64 ms |
+| Complex, 2^22 | 55.66 ms | 80.93 ms |
+| DCT, 2^22 | 74.06 ms | 258.67 ms |
+
+Not measured: a tuning file, the SSE2 and AVX backends on their own (they are in the CSV files, not discussed),
+`roundtrip` and `pow2all`, an FFTW with AVX2, other CPUs, and a repeat of the full run.
+
+Raw results: `docs/benchmark-data/2026-11-30-ryzen3900x-linux/input-handling/` (`bench-t1.csv` and
+`bench-t12.csv` with their logs, `tables.md`, `tables-no-copy.md`, `load.txt`, `planning-limit.c` and `.txt`).

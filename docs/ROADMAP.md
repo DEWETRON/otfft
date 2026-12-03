@@ -69,7 +69,9 @@ Milestone 1b: Fixes and speed found by the benchmarks
     library and show no loss (one length, Bluestein N = 32,771, 0.91x with 12 threads). Still open: the eight-step thresholds (only reachable from 2^15 through the
     factory, no loss seen), two threads at 2^18 (SixStep 0.83x), and a run on the Intel notebook
     and the 9950X. Scaling
-    above the break-even improved for the lengths where the table uses SixStep
+    above the break-even: the TwoPhase algorithm (D35, spec CFFT-17 to CFFT-19) needs 0.60 to 0.83 of the time from
+    2^20 with 2 to 16 threads on the 9950X (AVX2 backend), and from 2^18 or 2^16 as the table says. Not measured:
+    the SSE2 and AVX backends, other CPUs. Earlier, scaling improved for the lengths where the table uses SixStep
     (R1.10: SixStep 1.5x to 2.5x faster from 2^19, N = 4,194,304 with 8 threads
     1.19x complex, 1.82x real); the table still picks SixStep where DIF8 is
     faster on the Intel notebook (R1.8).
@@ -162,10 +164,13 @@ Milestone 2: Platforms
     (the AVX2 code compiled for AVX512F, DQ and VL), run-time detection including the operating
     system state, `OPTIMIZED_FFT_AVX512` (explicit only, never `AUTO`), the `avx512` name in tuning
     files, and tests; built and tested with GCC on a CPU **without** AVX-512. Still open: the 512-bit
-    kernels (upstream 11.6e has none, only helper functions in `otfft_misc.h`), a run on AVX-512
-    hardware (the Ryzen 9 9950X; the test of FAC-15 has never run), a benchmark against AVX2,
-    the decision whether `AUTO` may choose it (frequency effects on some Intel CPUs), the Clang and
-    MSVC builds, and `ffttune` and `otfft_bench` support for the backend.
+    kernels (upstream 11.6e has none, only helper functions in `otfft_misc.h`), the decision whether `AUTO` may choose it (frequency effects on some Intel CPUs), the Clang and
+    MSVC builds, and `ffttune` support for the backend.
+    Run on the Ryzen 9 9950X (2026-11-26): FAC-15 passes (all 79 test cases). `otfft_bench` has the
+    backend (`OTFFT-avx512`): on one thread it is a median 3% faster than AVX2 over 51 cases (up to
+    20% at 2^18 and above), with 16 threads there is no difference, and FFTW with 16 threads is 2.3x to
+    4.3x faster than both at large powers of two (section "AVX-512 backend against AVX2 and FFTW" of
+    `docs/benchmarks.md`).
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
 

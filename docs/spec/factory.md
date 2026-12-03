@@ -26,9 +26,10 @@ Rules
     still work. (D32.) (`otfft_avx512_test: TestAutoStillWorks, TestComplexFftOnRequest,
     TestBluesteinOnRequest, TestRealFftAndDctOnRequest`; the throwing half runs on a CPU without
     AVX-512 and was run on a Ryzen 9 3900X)
-*   **FAC-15** `[built]` On a CPU that can run it, the AVX-512 backend gives the same results as the
-    default backend (complex, Bluestein, real FFT and DCT). The test exists
-    (`otfft_avx512_test`, same cases) but has **not been run on AVX-512 hardware**.
+*   **FAC-15** `[done]` On a CPU that can run it, the AVX-512 backend gives the same results as the
+    default backend (complex, Bluestein, real FFT and DCT). (`otfft_avx512_test`, same cases; run on a
+    Ryzen 9 9950X with GCC 15.2 on 2026-11-26, 79 of 79 test cases pass, data in
+    `docs/benchmark-data/2026-11-26-ryzen9950x-linux/`. Only that one CPU and compiler.)
 *   **FAC-6** `[built]` All transform methods are `const noexcept`, but a
     complex, real or DCT object owns an internal work buffer (`FFT::work` in
     `src/otfft_base.h`) that every call uses. **Do not share one object between
@@ -48,9 +49,10 @@ Rules
     `<backend> <table> <log2 N> <algorithm>`: backend `sse2`, `avx`, `avx2` or `avx512`; table
     `serial` (one OpenMP thread) or `threaded` (more than one, used from length 2^15,
     see CFFT-8); log2 N from 1 to 24; algorithm `DIF4`, `DIT4`, `DIF8`, `DIT8`, `DIF16`,
-    `DIT16` or `SixStep`. If a backend, table and length are listed twice the last entry
+    `DIT16`, `SixStep` or `TwoPhase` (only for log2 N from 16 to 22, see CFFT-17; other lengths are an
+    error). If a backend, table and length are listed twice the last entry
     wins. A backend that the library was not built with is accepted and has no effect.
-    (`TestAllAlgorithmNames`, `TestLastEntryWins`)
+    (`TestAllAlgorithmNames`, `TestLastEntryWins`; for TwoPhase `otfft_twophase_test: TestTwoPhaseOtherLengthsAreRefused`)
 *   **FAC-11** `[done]` A file with any error (cannot be opened, no or wrong header, a
     malformed entry) is rejected as a whole: the call returns `false`, `error` names the line
     and the problem, and the tuning loaded before stays. (`TestBadFilesAreRejectedAndChangeNothing`,

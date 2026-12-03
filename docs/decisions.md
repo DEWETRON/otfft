@@ -603,6 +603,124 @@ D32: an opt-in AVX-512 backend, built from the AVX2 code, never chosen automatic
     detection reads CPUID and XGETBV directly; it was written from the Intel documentation and has not
     been checked on a CPU where the bits are set (the test uses `__builtin_cpu_supports` as a second opinion on
     GCC and Clang, and fails if the two disagree on such a CPU).
+*   **Update 2026-11-26:** the run on a Ryzen 9 9950X exists (GCC 15.2): the whole suite passes, the CPUID
+    detection and `__builtin_cpu_supports` agree, and the speed is that of AVX2 within about 15%
+    (`docs/benchmarks.md`). FAC-15 is `[done]`. The pinned `otfft_bench` run of the same day (`OTFFT-avx512`) shows
+    it a median 3% faster than AVX2 on one thread (up to 20% from 2^18) and equal with 16 threads; that is
+    not yet a reason to let `AUTO` choose it. The limits above that concern Clang, MSVC and Intel CPUs stand.
 *   **Revisit when:** a run on AVX-512 hardware exists (then FAC-15 can become `[done]` and `AUTO` can be
     decided), or the 512-bit kernels are written.
 
+
+D33: switch off the instruction sets a backend must not use
+-----------------------------------------------------------
+*   **What:** on GCC and Clang the SSE2 backend is built with `-mno-avx -msse2`, the AVX backend with
+    `-mno-avx2 -mno-fma -mavx`, and the AVX2 backend with `-mno-avx512f -mavx2 -mfma`. Spec BLD-10 is unchanged.
+*   **Why:** `-msse2` and `-mavx` only add features. The GCC 15.2 of the Ubuntu 26.04 GitHub runner defines
+    `__AVX2__`, `__AVX__` and `__FMA__` with no `-m` flag at all, so CI built the SSE2 and AVX backends with AVX2
+    and FMA (found with a diagnostic run that dumped the predefined macros). The backend test of D21 failed on
+    Linux CI since 2026-11-24 and passed on every machine whose compiler targets plain x86-64. A backend built
+    that way would also fault with an illegal instruction on a CPU without AVX2, which is what the SSE2 backend
+    exists for.
+*   **Rejected:** setting `-march=x86-64` for everything (the AVX2 and AVX-512 backends need their own flags
+    anyway, and the order of `-march` and `-m` flags is easy to get wrong).
+*   **Limit:** the Clang and Intel compiler branches use the same or no flags; only GCC was checked. MSVC selects the
+    instruction set with `/arch` and is not affected.
+
+D34: build on Windows with clang-cl as well, because MSVC needs 80 minutes
+--------------------------------------------------------------------------
+*   **What:** the CMake branch for GCC and Clang excludes clang-cl (`AND NOT MSVC`), which takes the MSVC branch
+    and adds `-mfma` (AVX2, AVX-512) and `-msse3` (SSE2). The CI has a job "windows-latest, clang-cl"
+    (`-T ClangCL`, Clang 22.1.3, `libomp` given by hand). The MSVC job stays. Spec BLD-11.
+*   **Why:** the MSVC job of 2026-11-26 took 79 minutes to build (tests: 1 minute); the heaviest files are
+    `otfft_algo_mixed.cpp` and `otfft_algo_sixstep.cpp` at 20 to 25 minutes each, once per backend. The clang-cl job
+    builds in about 5 minutes and passes all 5 tests (79 cases, the backend flag test included).
+*   **Rejected:** replacing the MSVC job right away (MSVC is what Windows users build with, and nothing here shows
+    that the code behaves the same under both); `clang++` with Ninja (not needed, clang-cl runs inside the
+    existing generator); dropping OpenMP for clang-cl (the thresholds are part of the tests).
+*   **Limit:** one run of one clang-cl version; the speed of the code it builds was not measured (the tests
+    prove results, not speed); `/favor:INTEL64` is ignored with a warning; the same SSE3 problem exists for
+    Clang on Linux with `-msse2` and was not touched; the path of `libomp` belongs to the Visual Studio 18 image
+    and will move when the image does.
+*   **Revisit when:** the MSVC job should become optional (run on request or on `master` only; done in D36), or the
+    speed of the clang-cl build is compared with GCC and MSVC.
+
+D35: a two-phase threaded FFT (TwoPhase) for 2^16 to 2^22, chosen by default with AVX2 and AVX-512
+--------------------------------------------------------------------------------------------------
+*   **What:** a new algorithm class `TwoPhase` (number 8; `src/otfft_twophase.h`, `src/otfft_algo_twophase.cpp`)
+    for the lengths 2^16 to 2^22: N = R x M, the R child FFTs of size M run as strips in cache-resident tiles on
+    their own thread (kernels of the DIF8 class), then one combining pass with the twiddle factors and the R-point FFTs
+    of strips of columns; one parallel region, one barrier. It is named `TwoPhase` in tuning files and in `ffttune`
+    (which has 8 candidates now). The built-in table gives it to the AVX2 and AVX-512 backends with more than one thread
+    from 2^18, and from 2^16 with 8 or more threads (spec CFFT-17 to CFFT-19). Roadmap R1.6.
+*   **Why:** the plans FFTW prints for 16 threads have this shape, and OTFFT's six-step code needs about 6.6 sweeps
+    over memory at N = 4,194,304 against 2.7 for FFTW (estimated from the bandwidth). With it OTFFT needs 0.60 to 0.83 of
+    its time from 2^20 for 2 to 16 threads (Ryzen 9 9950X, AVX2). In the prototype the time at 16 threads is 1.0x to 2.1x
+    that of FFTW instead of 2.4x to 3.4x (OTFFT without the input copy); the library was not compared with FFTW again
+    (`docs/benchmarks.md`, "Two-phase FFT for several threads").
+*   **Rejected:** FFTW's approach in detail (its source and codelets are GPL; only the structure that its plans show was
+    used, and the code is written from the existing OTFFT kernels); a new set of kernels (the Stockham kernels with
+    `n` and `s` already do the strided work); padding the rows of the work array (3% to 15%, but the work buffer has N
+    values and the placement of it is fixed by D31); one default for all backends (only AVX2 was measured); lengths
+    outside 2^16 to 2^22 (the kernels and the tile sizes were measured only there; 2^23 and 2^24 stay with SixStep).
+*   **Limit:** the default rule rests on **one CPU** (a Ryzen 9 9950X) and the AVX2 backend; the AVX-512 backend gets the
+    same rule unmeasured, the SSE2 and AVX backends were not measured with TwoPhase at all (the benchmark run was
+    interrupted) and keep the old table. Other CPUs may want other thresholds: `ffttune --threads T --out` finds them.
+    Only the forward complex transform was timed in the library. At 2^16 and 2^17 with fewer than 8 threads, and at 2^19
+    with 6 threads, it is slower or equal. It is about 1.2x to 2.2x slower than the existing code on one thread (prototype),
+    so it is never used with one thread. FFTW is still faster with 16 threads at most lengths.
+*   **Revisit when:** a measurement on another CPU (3900X, Intel) or with the SSE2, AVX and AVX-512 backends disagrees
+    with the rule; or the work buffer can be padded (D31); or the tile movement (the strided 64-byte pieces cost about twice the
+    bandwidth bound) is reworked.
+
+D36: the MSVC job runs after a merge and on request, not on pull requests
+-------------------------------------------------------------------------
+*   **What:** in `.github/workflows/cmake.yml` the MSVC build is its own job (`msvc`, "windows-latest, MSVC") with
+    `if: github.event_name != 'pull_request'`: it runs on every push to `master` and when started by hand
+    (`workflow_dispatch`: "Run workflow", or `gh workflow run CMake --ref <branch>`). The Linux jobs and the clang-cl job
+    (D34) still run on every pull request.
+*   **Why:** the MSVC build took 79 and 42 minutes in two runs of 2026-11-26 (about 5 minutes with clang-cl), so every
+    pull request waited up to an hour and a quarter for the slowest job. Nothing requires the check (the repository
+    has no branch protection or ruleset).
+*   **Rejected:** dropping the MSVC build (MSVC is what Windows users build with and code that only MSVC rejects must
+    still be found); running it on pull requests that touch some paths (a path list that misses a case gives false
+    confidence; the build breaks on headers that most pull requests touch); a `labeled` trigger (every label change
+    would start all jobs again); a matrix entry with skipped steps (it would report success without testing anything).
+*   **Limit:** a change that only MSVC rejects is found after the merge, not before. The step is cheap to repeat: start
+    the job by hand on the branch before merging when the change touches Windows-specific code, intrinsics or the
+    CMake flags of the MSVC branch. The job is not required, so a merge does not wait for it, and a failure on
+    `master` has to be fixed by a follow-up pull request.
+*   **Revisit when:** MSVC builds get much faster, an MSVC-only break reaches `master` more than once (then run it on pull
+    requests again), or a required-checks rule is added to the repository (it would need the job name to be listed).
+
+D37: the benchmark treats the input of every library the same way and does not limit FFTW's planning
+---------------------------------------------------------------------------------------------------
+*   **What:** `otfft_bench` has two input modes and measures both by default (`--input`, CSV column `input`). `fresh`:
+    before each run the calling thread copies the input into the buffer that the library reads, for every library; the
+    time includes the copy, `copy_ns` is its own time, and `report.py --no-copy` takes it off every library.
+    `resident`: the input is not written between runs; a transform in place (OTFFT complex and DCT) is refilled once
+    every 64 runs. FFTW plans without a time limit (`--fftw-time-limit` sets one) and each plan starts from an empty
+    wisdom. The harness stops with an error if values overflow between two refills or if a library that is not marked as
+    in place changes its input.
+*   **Why:** three flaws of the harness before, found on 2026-11-30 on a Ryzen 9 3900X. (1) Only OTFFT's input was
+    rewritten before each run. With 12 threads a write of the input by one thread slows an FFT by more than the time
+    of the copy, and FFTW suffers from it too: with a fresh input (copy taken off) FFTW needed 3.0x its resident time at
+    N = 65,536 and 262,144, OTFFT 1.4x and 1.9x. (2) With the 10 s limit FFTW chose slower plans for some large cases
+    (real 2^20: 7.5 ms against 5.0 ms; complex 2^22: 81 ms against 56 ms; DCT 2^22: 259 ms against 74 ms), which made
+    OTFFT look better than it is. (3) Wisdom was never cleared, so `FFTW-estimate`, planned after `FFTW-measure`, got
+    the measured plan (checked for N = 1,024, 65,536, 262,144 and 100,000): that column did not show estimate mode.
+    Data: `docs/benchmarks.md`, "Input handling, FFTW planning limit and wisdom (D37)".
+*   **Rejected:** one mode only (`fresh` is what a caller sees whose data is new for each transform, `resident` shows
+    the transform itself; with threads they rank the libraries differently); a copy by all threads in `fresh` (a
+    parallel copy before OTFFT's complex FFT helped only in part, and who writes the data depends on the caller);
+    `resident` for transforms in place through `fwdu`, which is unitary and could repeat for ever (it times another
+    function than the `fresh` mode does, and there is no unitary DCT); a forward and inverse pair (that is the
+    `roundtrip` kind); keeping a higher time limit (any limit can bind on another machine or length; the option is
+    there for a quick run).
+*   **Limit:** the results are not comparable with CSV files from before, in either mode: `fresh` is closest to the
+    old method for OTFFT, but now the other libraries copy too. In `resident` mode a transform in place pays up to 1/64
+    of a copy per run, and its data is not the same from run to run. With no time limit the run takes longer
+    (planning one case took up to 57 s at 2^22 on this machine), more with threads or at 2^24; the full run with the
+    default sizes took 7.4 minutes with 1 thread and 7.3 with 12.
+*   **Revisit when:** a caller's real data flow is known and differs from both modes (for example data written by
+    several threads), or planning without a limit makes runs impractical.

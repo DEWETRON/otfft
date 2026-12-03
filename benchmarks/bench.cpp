@@ -2,9 +2,16 @@
 //
 // What is timed (see docs/benchmarks.md):
 //   * one forward, unnormalised transform of a given input, plan already built
-//   * libraries that work in place (OTFFT complex and DCT) also pay for copying
-//     the input into their work buffer, because the input would be destroyed
-//     otherwise. Out-of-place libraries do not copy.
+//     (round trip: forward and inverse)
+//   * every library gets the same input handling (D37), in two modes:
+//       fresh     before each run the calling thread copies the input into the
+//                 buffer the library reads; the time includes that copy, whose
+//                 own time is reported in the column copy_ns
+//       resident  the input is not written between runs. A transform in place
+//                 destroys its input, so it is refilled once every
+//                 kRefillInterval runs, which also keeps the values finite
+//   * FFTW plans each case from an empty wisdom, without a time limit unless
+//     --fftw-time-limit sets one
 // Every result is checked against PocketFFT before it is timed; a library that
 // gets a wrong answer for a case is reported as invalid and not timed.
 
@@ -36,6 +43,7 @@
 #include <memory>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -137,10 +145,13 @@ public:
     // Build the plan and buffers. Must not be called twice without teardown().
     virtual void setup(Kind k, std::size_t n) = 0;
     virtual void teardown() = 0;
-    // Copy the input (not timed). `in` has inputDoubles() values.
-    virtual void load(const double* in) = 0;
-    // One transform of the loaded input.
+    // The buffer of inputDoubles() values that run() reads. The harness writes the input into
+    // it, the same way for every library.
+    virtual double* inputBuffer() = 0;
+    // One transform of the data in inputBuffer(). Nothing is copied into that buffer here.
     virtual void run() = 0;
+    // True if run() overwrites inputBuffer() (a transform in place).
+    virtual bool destroysInput() const { return false; }
     // Copy the output out. `out` has outputDoubles() values.
     virtual void result(double* out) = 0;
     // Number of threads the library actually uses with the requested count.
@@ -182,7 +193,6 @@ public:
         case Kind::RoundTrip:
             m_cfft = m_bluestein ? OTFFT::Factory::createBluesteinFFT(len, m_type)
                                  : OTFFT::Factory::createComplexFFT(len, m_type);
-            m_in.reset(2 * n);
             m_work.reset(2 * n);
             break;
         case Kind::Real:
@@ -192,7 +202,6 @@ public:
             break;
         case Kind::DCT:
             m_dct = OTFFT::Factory::createDCT(len, m_type);
-            m_in.reset(n);
             m_work.reset(n);
             break;
         }
@@ -205,38 +214,32 @@ public:
         m_dct.reset();
     }
 
-    void load(const double* in) override
-    {
-        std::memcpy(m_in.get(), in, inputDoubles(m_kind, m_n) * sizeof(double));
-        if (m_kind == Kind::RoundTrip)
-        {
-            std::memcpy(m_work.get(), in, 2 * m_n * sizeof(double));
-        }
-    }
+    // complex, round trip and DCT work in place, the real FFT reads m_in and writes m_work
+    double* inputBuffer() override { return m_kind == Kind::Real ? m_in.get() : m_work.get(); }
 
     void run() override
     {
         switch (m_kind)
         {
         case Kind::RoundTrip:
-            // fwd scales by 1/N and inv does not: the data comes back unchanged,
-            // so it can be transformed in place again and again without copying
+            // fwd scales by 1/N and inv does not: the data comes back unchanged
             m_cfft->fwd(reinterpret_cast<OTFFT::complex_t*>(m_work.get()));
             m_cfft->inv(reinterpret_cast<OTFFT::complex_t*>(m_work.get()));
             break;
         case Kind::Complex:
-            std::memcpy(m_work.get(), m_in.get(), 2 * m_n * sizeof(double));
             m_cfft->fwd0(reinterpret_cast<OTFFT::complex_t*>(m_work.get()));
             break;
         case Kind::Real:
             m_rfft->fwd0(m_in.get(), reinterpret_cast<OTFFT::complex_t*>(m_work.get()));
             break;
         case Kind::DCT:
-            std::memcpy(m_work.get(), m_in.get(), m_n * sizeof(double));
             m_dct->fwd0(m_work.get());
             break;
         }
     }
+
+    // the round trip gives its input back (up to rounding), so it may be repeated
+    bool destroysInput() const override { return m_kind == Kind::Complex || m_kind == Kind::DCT; }
 
     void result(double* out) override
     {
@@ -296,7 +299,6 @@ public:
             {
                 m_fft.reset(new OTFFT::FFT(static_cast<int>(n)));
             }
-            m_in.reset(2 * n);
             m_work.reset(2 * n);
             break;
         case Kind::Real:
@@ -306,7 +308,6 @@ public:
             break;
         case Kind::DCT:
             m_dct.reset(new OTFFT::DCT(static_cast<int>(n)));
-            m_in.reset(n);
             m_work.reset(n);
             break;
         }
@@ -320,14 +321,7 @@ public:
         m_dct.reset();
     }
 
-    void load(const double* in) override
-    {
-        std::memcpy(m_in.get(), in, inputDoubles(m_kind, m_n) * sizeof(double));
-        if (m_kind == Kind::RoundTrip)
-        {
-            std::memcpy(m_work.get(), in, 2 * m_n * sizeof(double));
-        }
-    }
+    double* inputBuffer() override { return m_kind == Kind::Real ? m_in.get() : m_work.get(); }
 
     void run() override
     {
@@ -339,7 +333,6 @@ public:
             m_fft->inv(cw);
             break;
         case Kind::Complex:
-            std::memcpy(m_work.get(), m_in.get(), 2 * m_n * sizeof(double));
             if (m_bluestein)
             {
                 m_bst->fwd0(cw);
@@ -353,11 +346,12 @@ public:
             m_rfft->fwd0(m_in.get(), cw);
             break;
         case Kind::DCT:
-            std::memcpy(m_work.get(), m_in.get(), m_n * sizeof(double));
             m_dct->fwd0(m_work.get());
             break;
         }
     }
+
+    bool destroysInput() const override { return m_kind == Kind::Complex || m_kind == Kind::DCT; }
 
     void result(double* out) override
     {
@@ -401,10 +395,7 @@ public:
         run();
     }
     void teardown() override {}
-    void load(const double* in) override
-    {
-        std::memcpy(m_in.get(), in, inputDoubles(m_kind, m_n) * sizeof(double));
-    }
+    double* inputBuffer() override { return m_in.get(); }
     void run() override
     {
         using namespace pocketfft;
@@ -490,10 +481,7 @@ public:
         m_cfg = nullptr;
         m_rcfg = nullptr;
     }
-    void load(const double* in) override
-    {
-        std::memcpy(m_in.get(), in, inputDoubles(m_kind, m_n) * sizeof(double));
-    }
+    double* inputBuffer() override { return m_in.get(); }
     void run() override
     {
         if (m_kind == Kind::RoundTrip)
@@ -552,6 +540,9 @@ public:
         std::memset(m_in, 0, inputDoubles(k, n) * sizeof(double));
         std::memset(m_out, 0, outputDoubles(k, n) * sizeof(double));
         const int len = static_cast<int>(n);
+        // Without this, FFTW-estimate would reuse the plan that FFTW-measure found for the same
+        // case just before (D37).
+        fftw_forget_wisdom();
 #ifdef HAVE_FFTW_OMP
         fftw_plan_with_nthreads(m_threaded ? s_threads : 1);
 #endif
@@ -599,10 +590,7 @@ public:
         fftw_free(m_out2);
         m_in = m_out = m_out2 = nullptr;
     }
-    void load(const double* in) override
-    {
-        std::memcpy(m_in, in, inputDoubles(m_kind, m_n) * sizeof(double));
-    }
+    double* inputBuffer() override { return m_in; }
     void run() override
     {
         fftw_execute(m_plan);
@@ -649,6 +637,18 @@ int FftwAdapter::s_threads = 1;
 
 using Clock = std::chrono::steady_clock;
 
+// How the input is handled between the runs, the same for every library (D37).
+enum class Input { Fresh, Resident };
+
+const char* inputName(Input i) { return i == Input::Fresh ? "fresh" : "resident"; }
+
+// Resident mode, transforms in place: the number of runs between two refills of the input.
+// Each run multiplies the norm of the data by at most sqrt(N) (complex; the DCT less), so after
+// 64 runs values from [-1, 1] stay far below the double range for every N up to 2^24 (about
+// 2^780), and no value shrinks towards denormal numbers. The refill costs at most 1/64 of a copy
+// per run.
+const std::size_t kRefillInterval = 64;
+
 double nowNs()
 {
     return std::chrono::duration<double, std::nano>(Clock::now().time_since_epoch()).count();
@@ -667,6 +667,8 @@ struct Options
     std::string tuningPath; // OTFFT tuning file (D22), loaded before the runs
     bool quick = false;
     std::size_t minN = 0;
+    std::vector<Input> inputs{Input::Fresh, Input::Resident};
+    double fftwTimeLimit = 0.0; // seconds per plan; 0: no limit
 };
 
 struct Size
@@ -732,6 +734,18 @@ std::vector<std::unique_ptr<Adapter>> makeAdapters(const Options& o)
 #ifdef OTFFT_WITH_AVX2
     a.emplace_back(new OtfftAdapter("OTFFT-avx2", OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2, false, true));
 #endif
+#ifdef OTFFT_WITH_AVX512
+    // never chosen by OPTIMIZED_FFT_AUTO (D32); the library throws std::domain_error if the CPU cannot run it
+    try
+    {
+        OTFFT::Factory::createComplexFFT(16, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512);
+        a.emplace_back(new OtfftAdapter("OTFFT-avx512", OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512, false, true));
+    }
+    catch (const std::domain_error& e)
+    {
+        std::fprintf(stderr, "OTFFT-avx512 skipped: %s\n", e.what());
+    }
+#endif
     a.emplace_back(new OtfftAdapter("OTFFT-bluestein", OTFFT::OptimizationType::OPTIMIZED_FFT_AUTO, true, true));
 #endif
 #ifdef HAVE_FFTW
@@ -751,6 +765,34 @@ std::vector<std::unique_ptr<Adapter>> makeAdapters(const Options& o)
                 a.end());
     }
     return a;
+}
+
+// Tells the compiler that the memory at p is read, so that it cannot drop a copy into it.
+inline void keepMemory(const void* p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    __asm__ __volatile__("" : : "g"(p) : "memory");
+#else
+    static const void* volatile sink;
+    sink = p;
+#endif
+}
+
+// Nanoseconds per call of f, over reps calls.
+template <class F>
+double timeReps(std::size_t reps, const F& f)
+{
+    const double t0 = nowNs();
+    for (std::size_t r = 0; r < reps; ++r)
+    {
+        f();
+    }
+    return (nowNs() - t0) / static_cast<double>(reps);
+}
+
+bool allFinite(const double* p, std::size_t count)
+{
+    return std::all_of(p, p + count, [](double v) { return std::isfinite(v); });
 }
 
 double median(std::vector<double> v)
@@ -824,6 +866,10 @@ void printEnvironment(const Options& o)
 #endif
 #ifdef HAVE_FFTW
     std::fprintf(stderr, "# fftw: %s\n", fftw_version);
+    if (o.fftwTimeLimit > 0)
+        std::fprintf(stderr, "# fftw planning limit: %.0f s per plan\n", o.fftwTimeLimit);
+    else
+        std::fprintf(stderr, "# fftw planning limit: none\n");
 #endif
     std::fprintf(stderr, "# threads: %d, samples: %d, target batch: %.1f ms\n", o.threads, o.samples,
                  o.targetMs);
@@ -860,6 +906,18 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "--min-n") o.minN = std::strtoull(next().c_str(), nullptr, 10);
         else if (a == "--quick") { o.quick = true; o.samples = 5; o.targetMs = 1.0; }
         else if (a == "--sizes") o.categories = split(next(), ',');
+        else if (a == "--fftw-time-limit") o.fftwTimeLimit = std::atof(next().c_str());
+        else if (a == "--input")
+        {
+            o.inputs.clear();
+            for (const auto& m : split(next(), ','))
+            {
+                if (m == "fresh") o.inputs.push_back(Input::Fresh);
+                else if (m == "resident") o.inputs.push_back(Input::Resident);
+                else { std::fprintf(stderr, "unknown input mode %s\n", m.c_str()); return false; }
+            }
+            if (o.inputs.empty()) { std::fprintf(stderr, "--input needs fresh, resident or both\n"); return false; }
+        }
         else if (a == "--kinds")
         {
             o.kinds.clear();
@@ -877,7 +935,8 @@ bool parseArgs(int argc, char** argv, Options& o)
             std::fprintf(stderr,
                          "usage: otfft_bench [--kinds complex,real,dct,roundtrip] [--sizes pow2,pow2all,smooth,prime]\n"
                          "                   [--lib NAME] [--threads T] [--samples S] [--target-ms MS]\n                   [--max-run-ms MS]\n"
-                         "                   [--csv FILE] [--quick] [--min-n N] [--tuning FILE]\n");
+                         "                   [--csv FILE] [--quick] [--min-n N] [--tuning FILE]\n"
+                         "                   [--input fresh,resident] [--fftw-time-limit SECONDS]\n");
             return false;
         }
     }
@@ -902,7 +961,7 @@ int main(int argc, char** argv)
     FftwAdapter::s_threads = o.threads;
 #endif
 #ifdef HAVE_FFTW
-    fftw_set_timelimit(10.0);
+    fftw_set_timelimit(o.fftwTimeLimit > 0 ? o.fftwTimeLimit : FFTW_NO_TIMELIMIT);
 #endif
 
 #ifndef OTFFT_UPSTREAM
@@ -936,7 +995,7 @@ int main(int argc, char** argv)
             return 1;
         }
     }
-    std::fprintf(csv, "library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status\n");
+    std::fprintf(csv, "library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input\n");
 
     auto adapters = makeAdapters(o);
     PocketAdapter* reference = nullptr;
@@ -965,6 +1024,11 @@ int main(int argc, char** argv)
             {
                 x = dist(rng);
             }
+            // every library is refilled from this one aligned copy of the input
+            AlignedBuf<double> pristine(input.size());
+            const std::size_t inputBytes = input.size() * sizeof(double);
+            std::memcpy(pristine.get(), input.data(), inputBytes);
+            auto fill = [&](Adapter& ad) { std::memcpy(ad.inputBuffer(), pristine.get(), inputBytes); };
 
             // reference result
             std::vector<double> ref(outputDoubles(kind, n));
@@ -975,7 +1039,7 @@ int main(int argc, char** argv)
             else
             {
                 reference->setup(kind, n);
-                reference->load(input.data());
+                fill(*reference);
                 reference->run();
                 reference->result(ref.data());
                 reference->teardown();
@@ -998,7 +1062,7 @@ int main(int argc, char** argv)
                 a->setup(kind, n);
                 const double planUs = (nowNs() - p0) / 1e3;
 
-                a->load(input.data());
+                fill(*a);
                 a->run();
                 std::vector<double> got(outputDoubles(kind, n));
                 a->result(got.data());
@@ -1011,7 +1075,7 @@ int main(int argc, char** argv)
 
                 if (!valid || !scaleOk)
                 {
-                    std::fprintf(csv, "%s,%s,%s,%zu,%d,,,,%.1f,%.3g,%.6g,invalid\n", a->name().c_str(),
+                    std::fprintf(csv, "%s,%s,%s,%zu,%d,,,,%.1f,%.3g,%.6g,invalid,,\n", a->name().c_str(),
                                  kindName(kind), sz.category.c_str(), n, a->effectiveThreads(o.threads),
                                  planUs, err, scale);
                     std::fflush(csv);
@@ -1020,12 +1084,13 @@ int main(int argc, char** argv)
                 }
 
                 // time one run: skip hopeless cases, use fewer samples for slow ones
+                fill(*a);
                 const double w0 = nowNs();
                 a->run();
                 const double oneRunNs = nowNs() - w0;
                 if (oneRunNs > o.maxRunMs * 1e6)
                 {
-                    std::fprintf(csv, "%s,%s,%s,%zu,%d,,,,%.1f,%.3g,%.6g,too_slow\n", a->name().c_str(),
+                    std::fprintf(csv, "%s,%s,%s,%zu,%d,,,,%.1f,%.3g,%.6g,too_slow,,\n", a->name().c_str(),
                                  kindName(kind), sz.category.c_str(), n, a->effectiveThreads(o.threads),
                                  planUs, err, scale);
                     std::fflush(csv);
@@ -1033,45 +1098,88 @@ int main(int argc, char** argv)
                     continue;
                 }
                 const int samples = oneRunNs > 200e6 ? std::max(3, o.samples / 3) : o.samples;
-                for (int i = 0; i < 2; ++i)
-                {
-                    a->run();
-                }
-                std::size_t reps = 1;
-                for (;;)
-                {
-                    const double t0 = nowNs();
-                    for (std::size_t r = 0; r < reps; ++r)
-                    {
-                        a->run();
-                    }
-                    const double dt = nowNs() - t0;
-                    if (dt >= o.targetMs * 1e6 || reps >= (std::size_t(1) << 24))
-                    {
-                        break;
-                    }
-                    const double grow = dt > 0 ? (o.targetMs * 1e6 * 1.2) / dt : 8.0;
-                    reps = std::max<std::size_t>(reps + 1, static_cast<std::size_t>(reps * std::min(grow, 8.0)));
-                }
 
-                std::vector<double> perRun;
-                for (int s = 0; s < samples; ++s)
+                for (const Input mode : o.inputs)
                 {
-                    const double t0 = nowNs();
-                    for (std::size_t r = 0; r < reps; ++r)
-                    {
+                    // runs left until a transform in place needs its input again (resident mode)
+                    std::size_t runsLeft = 0;
+                    auto step = [&]() {
+                        if (mode == Input::Fresh)
+                        {
+                            fill(*a);
+                        }
+                        else if (a->destroysInput())
+                        {
+                            if (runsLeft == 0)
+                            {
+                                fill(*a);
+                                runsLeft = kRefillInterval;
+                            }
+                            --runsLeft;
+                        }
                         a->run();
-                    }
-                    perRun.push_back((nowNs() - t0) / static_cast<double>(reps));
-                }
-                const double med = median(perRun);
-                const double mn = *std::min_element(perRun.begin(), perRun.end());
-                const double mflops = equivalentFlops(kind, n) / med * 1e3;
+                    };
 
-                std::fprintf(csv, "%s,%s,%s,%zu,%d,%.1f,%.1f,%.1f,%.1f,%.3g,%.6g,ok\n", a->name().c_str(),
-                             kindName(kind), sz.category.c_str(), n, a->effectiveThreads(o.threads), med, mn,
-                             mflops, planUs, err, scale);
-                std::fflush(csv);
+                    fill(*a);
+                    for (int i = 0; i < 2; ++i)
+                    {
+                        step();
+                    }
+                    std::size_t reps = 1;
+                    for (;;)
+                    {
+                        const double dt = timeReps(reps, step) * static_cast<double>(reps);
+                        if (dt >= o.targetMs * 1e6 || reps >= (std::size_t(1) << 24))
+                        {
+                            break;
+                        }
+                        const double grow = dt > 0 ? (o.targetMs * 1e6 * 1.2) / dt : 8.0;
+                        reps = std::max<std::size_t>(reps + 1, static_cast<std::size_t>(reps * std::min(grow, 8.0)));
+                    }
+
+                    std::vector<double> perRun;
+                    for (int s = 0; s < samples; ++s)
+                    {
+                        perRun.push_back(timeReps(reps, step));
+                    }
+                    const double med = median(perRun);
+                    const double mn = *std::min_element(perRun.begin(), perRun.end());
+                    const double mflops = equivalentFlops(kind, n) / med * 1e3;
+
+                    // fresh mode: the time of the copy alone, measured the same way
+                    double copyNs = 0.0;
+                    if (mode == Input::Fresh)
+                    {
+                        std::vector<double> copyRuns;
+                        for (int s = 0; s < samples; ++s)
+                        {
+                            copyRuns.push_back(timeReps(reps, [&]() {
+                                fill(*a);
+                                keepMemory(a->inputBuffer());
+                            }));
+                        }
+                        copyNs = median(copyRuns);
+                    }
+                    else if (a->destroysInput() && !allFinite(a->inputBuffer(), input.size()))
+                    {
+                        std::fprintf(stderr, "%s %s n=%zu: values overflowed between refills, resident times are wrong\n",
+                                     a->name().c_str(), kindName(kind), n);
+                        return 2;
+                    }
+                    else if (!a->destroysInput() && kind != Kind::RoundTrip &&
+                             std::memcmp(a->inputBuffer(), pristine.get(), inputBytes) != 0)
+                    {
+                        std::fprintf(stderr, "%s overwrote its input (%s n=%zu): resident times are wrong\n",
+                                     a->name().c_str(), kindName(kind), n);
+                        return 2;
+                    }
+
+                    std::fprintf(csv, "%s,%s,%s,%zu,%d,%.1f,%.1f,%.1f,%.1f,%.3g,%.6g,ok,%.1f,%s\n",
+                                 a->name().c_str(), kindName(kind), sz.category.c_str(), n,
+                                 a->effectiveThreads(o.threads), med, mn, mflops, planUs, err, scale, copyNs,
+                                 inputName(mode));
+                    std::fflush(csv);
+                }
                 a->teardown();
             }
             std::fprintf(stderr, "# done %s n=%zu\n", kindName(kind), n);
