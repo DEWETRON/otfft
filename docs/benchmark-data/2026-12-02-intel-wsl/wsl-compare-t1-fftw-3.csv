@@ -1,0 +1,9 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status
+FFTW-measure,complex,pow2,65536,1,391903.4,263904.9,13378.0,1030264.6,4.23e-16,1,ok
+PocketFFT,complex,pow2,65536,1,1121223.3,968964.1,4676.0,2335.0,0,1,ok
+FFTW-measure,complex,pow2,262144,1,1224247.3,1132886.7,19271.4,5465402.8,4.8e-16,1,ok
+PocketFFT,complex,pow2,262144,1,4245621.7,3662724.7,5557.0,11298.8,0,1,ok
+FFTW-measure,complex,pow2,1048576,1,8340511.0,7920117.0,12572.1,3211226.9,4.63e-16,1,ok
+PocketFFT,complex,pow2,1048576,1,22924885.0,21234507.0,4574.0,48329.2,0,1,ok
+FFTW-measure,complex,pow2,4194304,1,127261095.0,121938037.0,3625.4,10051864.7,5.09e-16,1,ok
+PocketFFT,complex,pow2,4194304,1,116079385.0,109373166.0,3974.6,199433.8,0,1,ok

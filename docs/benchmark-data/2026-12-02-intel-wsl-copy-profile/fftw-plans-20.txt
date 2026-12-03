@@ -1,0 +1,42 @@
+in-place:
+(dft-ct-dit/1024
+  (dftw-genericbuf/64-1024-1024
+    (dft-vrank>=1-x64/1
+      (dft-ct-dit/16
+        (dftw-direct-16/120 "t2fv_16_avx")
+        (dft-buffered-64-x16/16-6
+          (dft-direct-64-x16 "n2fv_64_avx")
+          (dft-r2hc-1
+            (rdft-rank0-memcpy-loop/128-x16))
+          (dft-nop)))))
+  (dft-indirect-before
+    (dft-vrank>=1-x1024/1
+      (dft-ct-dit/4
+        (dftw-direct-4/24 "t2fv_4_avx")
+        (dft-ct-dif/4
+          (dftw-directsq-4/12-x4 "q1fv_4_avx")
+          (dft-vrank>=1-x4/1
+            (dft-direct-64-x4 "n1fv_64_avx")))))
+    (dft-r2hc-1
+      (rdft-rank0-ip-sq-tiledbuf/2-x1024-x1024))))
+out-of-place:
+(dft-ct-dit/256
+  (dftw-genericbuf/16-256-4096
+    (dft-vrank>=1-x16/1
+      (dft-buffered-256/1-0
+        (dft-ct-dit/4
+          (dftw-direct-4/24 "t2fv_4_avx")
+          (dft-direct-64-x4 "n2fv_64_avx"))
+        (dft-r2hc-1
+          (rdft-rank0-memcpy/512))
+        (dft-nop))))
+  (dft-indirect-before
+    (dft-vrank>=1-x256/1
+      (dft-ct-dit/8
+        (dftw-direct-8/56 "t2fv_8_avx")
+        (dft-ct-dif/8
+          (dftw-directsq-8/28-x8 "q1fv_8_avx")
+          (dft-vrank>=1-x8/1
+            (dft-direct-64-x8 "n1fv_64_avx")))))
+    (dft-r2hc-1
+      (rdft-rank0-tiled/2-x4096-x256))))

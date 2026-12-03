@@ -1,0 +1,5 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status
+OTFFT-avx2,complex,pow2,65536,8,10848036.0,951538.0,483.3,29461.0,8.88e-16,1,ok
+OTFFT-avx2,complex,pow2,262144,8,14331152.0,4055630.0,1646.3,7537.4,1.17e-15,1,ok
+OTFFT-avx2,complex,pow2,1048576,8,19155267.0,9365651.0,5474.1,19678.7,1.1e-15,1,ok
+OTFFT-avx2,complex,pow2,4194304,8,25344634.0,23516534.0,18204.0,82698.1,1.2e-15,1,ok

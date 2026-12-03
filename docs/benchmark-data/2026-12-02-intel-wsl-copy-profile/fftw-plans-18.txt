@@ -1,0 +1,30 @@
+in-place:
+(dft-ct-dit/8
+  (dftw-direct-8/12 "t3fv_8_avx")
+  (dft-ct-dif/8
+    (dftw-directsq-8/28-x8 "q1fv_8_avx")
+    (dft-vrank>=1-x8/1
+      (dft-buffered-4096-x8/8-6
+        (dft-vrank>=1-x8/1
+          (dft-ct-dit/8
+            (dftw-direct-8/28 "t1fv_8_avx")
+            (dft-vrank>=1-x8/1
+              (dft-ct-dit/32
+                (dftw-direct-32/248 "t2fv_32_avx")
+                (dft-direct-16-x32 "n1fv_16_avx")))))
+        (dft-r2hc-1
+          (rdft-rank0-iter-co/2-x8-x4096))
+        (dft-nop)))))
+out-of-place:
+(dft-ct-dit/32
+  (dftw-direct-32/124 "t1fv_32_avx")
+  (dft-indirect-before
+    (dft-vrank>=1-x32/1
+      (dft-ct-dit/8
+        (dftw-direct-8/28 "t1fv_8_avx")
+        (dft-ct-dif/8
+          (dftw-directsq-8/14-x8 "q1fv_8_sse2")
+          (dft-vrank>=1-x8/1
+            (dft-direct-128-x8 "n1fv_128_avx")))))
+    (dft-r2hc-1
+      (rdft-rank0-tiled/2-x8192-x32))))

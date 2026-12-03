@@ -1,0 +1,34 @@
+diff --git a/src/otfft_avxdif8exp.h b/src/otfft_avxdif8exp.h
+--- a/src/otfft_avxdif8exp.h
++++ b/src/otfft_avxdif8exp.h
+@@ -42,4 +42,6 @@ template <int n, int s> struct fwdcore
+     void operator()(complex_vector x, complex_vector y) const noexcept
+     {
++        int previous_p = -1;
++        complex_t twiddle;
+         #pragma omp for schedule(static)
+         for (int i = 0; i < Ni; i++) {
+@@ -53 +55,5 @@ template <int n, int s> struct fwdcore
+-            const amm w1p = duppz9(expj(theta*sp));
++            if (h == 1 || p != previous_p) {
++                twiddle = expj(theta*sp);
++                previous_p = p;
++            }
++            const amm w1p = duppz9(twiddle);
+diff --git a/src/otfft_avxdif16exp.h b/src/otfft_avxdif16exp.h
+--- a/src/otfft_avxdif16exp.h
++++ b/src/otfft_avxdif16exp.h
+@@ -50,4 +50,6 @@ template <int n, int s> struct fwdcore
+     void operator()(complex_vector x, complex_vector y) const noexcept
+     {
++        int previous_p = -1;
++        complex_t twiddle;
+         #pragma omp for schedule(static)
+         for (int i = 0; i < Ni; i++) {
+@@ -61 +63,5 @@ template <int n, int s> struct fwdcore
+-            const bmm w1p = duppz17(expj(theta*sp));
++            if (h == 1 || p != previous_p) {
++                twiddle = expj(theta*sp);
++                previous_p = p;
++            }
++            const bmm w1p = duppz17(twiddle);
