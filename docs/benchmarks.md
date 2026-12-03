@@ -2788,3 +2788,220 @@ The benchmark does not establish a cause for the WSL timing variance.
 Raw CSVs, tuning files and tuner logs:
 `docs/benchmark-data/2026-12-02-intel-wsl/`.
 
+Copy cost and kernel samples on WSL2
+-----------------------------------
+
+On 2026-12-02, the same GCC 15.2 Release / FFTW 3.3.10 WSL2 build was
+measured with one thread and the exploratory WSL AVX2 profile above (DIF16
+at 2^18, DIF8 at 2^20). The accompanying `measure.cpp` uses aligned buffers
+and checks both in-place results against FFTW out-of-place. FFTW uses
+`FFTW_MEASURE` with the same 10-second limit. Each cell below is the median
+of five independent runs, each the median of 11 batches (20 executions per
+batch at 2^18, six at 2^20). The size order alternated between runs; the
+measurement modes within each run were executed in a fixed order.
+
+| log2 N | Copy only | OTFFT in-place | OTFFT copy + FFT | FFTW in-place | FFTW copy + FFT | FFTW out-of-place |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 18 | 217 | 1,892 | 2,212 | 1,260 | 1,670 | 1,349 |
+| 20 | 619 | 11,691 | 13,118 | 11,449 | 11,635 | 8,526 |
+
+All times are microseconds. The in-place-only tests reset the input by copying
+it **outside** the timer, which affects cache state. The copy-only test repeatedly
+copies the same buffers; it is not necessarily the incremental cost of a copy
+in a transform. The total columns are separately timed, not sums of the other
+columns. At 2^18 OTFFT's matched in-place time was 1.20-1.50x FFTW's across
+the five pairs; at 2^20 it was 0.96-1.09x. FFTW's out-of-place plan was faster
+than its in-place plan in all five 2^20 runs. Thus the original out-of-place
+comparison cannot attribute the whole difference to either copying or FFT
+arithmetic; buffer placement and FFTW's plan also matter.
+
+For kernel profiling, `perf` was unavailable. A separate non-PIE build of the
+harness sampled instruction addresses using `ITIMER_PROF` and resolved
+executable symbols with `addr2line` and shared-library modules with `dladdr`.
+Each profile ran for 25 seconds, repeatedly copying input and executing the
+OTFFT forward transform. At 2^18, four DIF16 exponential `fwdcore` variants
+accounted for 4,506 of 6,140 samples; at 2^20, six DIF8 exponential `fwdcore`
+variants accounted for 4,351 of 6,154. The samples include the copy, runtime
+and profiling overhead, and do not resolve individual operations inside a
+kernel. Approximately 6% and 16%, respectively, landed in unresolved `libm`
+code; 13% and 7% landed in unresolved `libc` code. The hot exponential kernels
+compute twiddles using `expj`, and inspected hot compiled variants call
+`sincos`, but the samples do not establish which unresolved library functions
+were responsible. This suggests testing twiddle-generation cost, not assuming
+it is the sole bottleneck.
+
+These are single-machine, unpinned measurements with noticeable run-to-run
+variation. They do not measure FFTW's kernel profile, hardware counters or
+multithread scaling. Harness, per-run timings and sample counts:
+`docs/benchmark-data/2026-12-02-intel-wsl-copy-profile/`.
+
+FFTW source and twiddle-path follow-up
+-------------------------------------
+
+The installed Ubuntu package is FFTW 3.3.10; the following source inspection
+used the matching upstream `fftw-3.3.10` tag, not the package's patched source.
+In FFTW's [twiddle management](https://github.com/FFTW/fftw3/blob/fftw-3.3.10/kernel/twiddle.c)
+and [direct twiddled solver](https://github.com/FFTW/fftw3/blob/fftw-3.3.10/dft/dftw-direct.c),
+the relevant solver prepares reusable twiddles when a plan is awakened and
+passes them to its codelet during execution. FFTW also has
+[buffered direct solvers](https://github.com/FFTW/fftw3/blob/fftw-3.3.10/dft/direct.c)
+and chooses decomposition based on the input and output problem; this does not
+mean every FFTW plan uses the same twiddle or buffering strategy.
+
+Separate plan captures from the installed package, using the same harness and
+10-second planning limit as above, show different plans for the two buffer
+arrangements. At 2^20 the captured in-place plan starts with a radix-1024
+decomposition and a tiled in-place operation; the out-of-place plan starts with
+radix 256 and a tiled out-of-place operation. These captures were made in new
+planning runs, not recovered from the five timing runs. The difference is
+consistent with placement affecting planning, but does not by itself identify
+the cause of the timing difference.
+
+The sampled OTFFT exponential kernels call `expj` inside their loop. For
+example, in the radix-16 `fwdcore<64,4096>` the expression for a twiddle uses
+the same value of `p` for 256 consecutive iterations; for radix-8
+`fwdcore<256,4096>` it is the same for 512. The inspected GCC binary calls
+`sincos` within the latter loop. Hoisting or reusing twiddles is therefore a
+specific candidate, but it must preserve thread partitioning and numerical
+accuracy, and its performance must be measured.
+
+As a first test, `twiddle-paths.cpp` directly compared OTFFT's **existing**
+table-based OpenMP kernels against its exponential kernels. It uses the same
+radix as the WSL profile, one thread, the same buffers, input reset outside
+the timed region, and validates each result against FFTW. Each run interleaved
+the two paths and reports the median of 11 batches; five processes alternated
+the length order. These are different kernel implementations, not a controlled
+change of only twiddle generation.
+
+| log2 N | Radix | Table (us) | Exponential (us) | Table / exponential, per round |
+| ---: | ---: | ---: | ---: | --- |
+| 18 | 16 | 2,778 | 2,021 | 1.31, 1.35, 1.37, 1.30, 1.34 |
+| 20 | 8 | 13,861 | 15,277 | 0.87, 0.90, 0.89, 0.97, 0.91 |
+
+The first two time columns are medians across the five run medians. Setup
+of the table was outside the timed transform. Absolute times varied
+substantially across runs, but the paired results show that switching wholesale
+to the existing table kernel would regress radix-16 at 2^18 in this experiment;
+the radix-8 result at 2^20 warrants further testing. This is compatible with
+the earlier class-dependent exp-versus-table measurements, not evidence that
+table lookup alone caused the difference. No dispatch or algorithm was changed.
+
+Plan captures, harness and raw results:
+`docs/benchmark-data/2026-12-02-intel-wsl-copy-profile/`.
+
+Twiddle-reuse prototype on WSL2
+------------------------------
+
+On the same notebook, GCC 15.2 and AVX2, a scratch-only change cached the
+scalar twiddle and previous `p` in each thread's invocation of the general
+forward DIF8 and DIF16 exponential cores. The existing static OpenMP loop
+distribution was preserved; `h == 1` still computes every twiddle. The
+specialized `s == 1` cores and inverse cores were unchanged.
+
+The original and modified forward kernels were compiled into the same
+benchmark process with distinct namespaces and identical `-O3 -fopenmp
+-mavx2 -mfma -frounding-math -fno-finite-math-only -fsignaling-nans` flags.
+The benchmark resets input outside the timed transform, alternates the
+versions each execution, and validates each against FFTW. Each run has 11
+batches, with eight pairs per batch at 2^18 and four at 2^20. Each batch
+ratio is candidate total time divided by baseline total time; the results
+below are medians and ranges of the per-run median batch ratios, not ratios
+of independently selected times.
+
+| log2 N | Radix | Threads | Runs | Median candidate / baseline | Range |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 18 | 16 | 1 | 9 | 0.992 | 0.936-1.026 |
+| 20 | 8 | 1 | 9 | 0.944 | 0.937-0.988 |
+| 18 | 16 | 3 | 3 | 1.011 | 0.751-1.080 |
+| 20 | 8 | 3 | 9 | 0.987 | 0.883-1.039 |
+| 18 | 16 | 8 | 3 | 1.105 | 0.737-1.167 |
+| 20 | 8 | 8 | 3 | 0.961 | 0.929-1.062 |
+
+The 2^20 one-thread result suggests a modest benefit, but the 2^18 result
+does not, and threaded results vary too much to establish an improvement.
+These are direct kernel measurements, not FFTW speedups or end-to-end library
+measurements; the inverse, other sizes, CPUs and compilers were not tested.
+No CPU affinity or host isolation was used. The prototype was not added to
+the library.
+
+The wrapper, benchmark, scratch patch and raw results are in
+`docs/benchmark-data/2026-12-02-intel-wsl-copy-profile/` as
+`twiddle-reuse-wrapper.cpp`, `twiddle-reuse.cpp`, `twiddle-reuse.patch` and
+`twiddle-reuse-results.csv`. Apply the patch with `git apply --unidiff-zero`
+to a separate copy of the source tree; it is not part of the production build.
+
+DIF8 table follow-up on WSL2
+---------------------------
+
+The existing DIF8 table and exponential OpenMP kernels were compared at
+2^19, 2^20 and 2^21 on the same laptop with GCC 15.2 and AVX2. Both
+unnormalized forward and inverse transforms were tested with one and eight
+threads. The new `dif8-table-followup.cpp` calls each kernel directly and
+compares it with FFTW 3.3.10, using a separate in-place `FFTW_MEASURE` plan
+for each direction, the same thread count and a 10-second planning limit.
+Every timed execution includes a copy from the same input into the in-place
+work buffer. Both OTFFT outputs were checked against FFTW in each process.
+The three paths are interleaved, with seven batches per direction per round
+and five rounds per process. Each batch contains four executions of each path
+at 2^19, three at 2^20 and two at 2^21.
+
+The table below gives, for each process, the median of its five per-round
+median batch ratios. The initial process covered all sizes; three fresh
+processes repeated 2^19 and 2^20 at one thread and 2^20 at eight threads.
+Smaller ratios mean the table path was faster.
+
+| log2 N | Threads | Direction | Table / exponential, process medians |
+| ---: | ---: | --- | --- |
+| 19 | 1 | forward | 0.937, 0.967, 0.910, 0.936 |
+| 19 | 1 | inverse | 0.922, 0.931, 0.905, 0.888 |
+| 20 | 1 | forward | 0.925, 0.956, 0.906, 0.951 |
+| 20 | 1 | inverse | 0.920, 0.909, 0.937, 0.929 |
+| 21 | 1 | forward | 0.974 |
+| 21 | 1 | inverse | 0.972 |
+| 19 | 8 | forward | 0.983 |
+| 19 | 8 | inverse | 0.979 |
+| 20 | 8 | forward | 0.980, 1.004, 1.003, 1.084 |
+| 20 | 8 | inverse | 1.022, 1.060, 1.048, 0.815 |
+| 21 | 8 | forward | 0.917 |
+| 21 | 8 | inverse | 1.065 |
+
+At 2^20 and one thread, the process medians for table / FFTW in-place
+were 1.011-1.044 forward and 0.952-0.990 inverse; exponential / FFTW was
+1.050-1.124 and 1.016-1.071 respectively. At 2^19 they were 1.053-1.235
+and 1.059-1.187 for the table path, versus 1.150-1.274 and 1.172-1.283
+for exponential. These are matched in-place comparisons, not comparisons
+to FFTW's potentially different out-of-place plan. The 2^21 FFTW plans
+reached or nearly reached the planning limit, and the eight-thread runs
+were particularly variable; neither supports a general ranking.
+
+To check the actual library path as well, `dif8-public-compare.cpp` uses
+the public `ComplexFFT` API with a small tuning file selecting AVX2 DIF8 at
+2^20. It alternates OTFFT and in-place FFTW, includes the input copy for
+both, and validates both directions against FFTW. Three processes per thread
+count used fresh FFTW plans. Their median batch-ratio medians for
+OTFFT / FFTW were 1.028-1.037 forward and 0.958-1.056 inverse at one
+thread, and 1.686-1.834 and 1.656-1.675 at eight threads. Absolute
+eight-thread times were much higher than in the earlier direct-kernel run;
+the runs were not concurrent, so their times cannot be combined to infer a
+public-API overhead or a table-versus-exponential result.
+
+The table setup timer includes allocating and initializing N/8 complex
+values: 1 MiB at 2^19, 2 MiB at 2^20 and 4 MiB at 2^21. In four
+one-thread processes it ranged from 1.21-3.60 ms at 2^19 and 1.81-12.91 ms
+at 2^20. At eight threads the 2^20 range was 18.44-31.49 ms; this is the
+first OpenMP operation in the process and may include runtime startup, not
+just incremental table cost. Setup is outside the repeated transform times.
+The reuse count needed to amortize it therefore depends on the environment
+and workload.
+
+The repeated one-thread advantage at 2^19 and 2^20 is worth investigating,
+but it does not establish a safe portable dispatch change: the 2^21 gain
+was smaller, multithread results were unstable, and no other compiler or
+CPU was tested. No library code or dispatch was changed. Raw results,
+standalone harnesses and the local public-API tuning file are in
+`docs/benchmark-data/2026-12-02-intel-wsl-copy-profile/` with the
+`dif8-table-` and `dif8-public-` prefixes. The direct-kernel harness was
+built with `-O3 -std=c++17 -fopenmp -mavx2 -mfma -frounding-math
+-fno-finite-math-only -fsignaling-nans`, `BUILD_X64`, `USE_AVX2` and
+`OTFFT_NAMESPACE=OTFFT_AVX2`, linking `fftw3_omp` and `fftw3`.
+

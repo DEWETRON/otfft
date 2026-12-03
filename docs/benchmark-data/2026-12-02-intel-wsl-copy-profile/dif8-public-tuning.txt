@@ -1,0 +1,3 @@
+otfft-tuning 1
+avx2 serial 20 DIF8
+avx2 threaded 20 DIF8
