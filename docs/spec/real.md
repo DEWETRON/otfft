@@ -30,6 +30,12 @@ Rules
     the thread count, and on several threads from there on (the complex FFT of length N/2 has its own
     thresholds, CFFT-11). The result does not depend on the thread count and matches the complex FFT
     of the same data in a sample of the bins. (D30.) (`otfft_omp_threshold_test: TestRealFftAroundThreshold`)
+*   **RFFT-8** `[done]` With the AVX2 and AVX-512 backends and more than one thread, the complex FFT of
+    length N/2 gets TwoPhase (CFFT-19) from N/2 = 2^18 only: for N/2 = 2^16 and 2^17 it gets the threaded table
+    (DIF4) whatever the thread count, also with 8 or more threads, where a complex FFT of the same length gets
+    TwoPhase. A tuning file wins over this rule. The DCT, which runs a real FFT, follows it too. The result is
+    checked with 1, 4 and 12 threads at N = 2^15 to 2^21. (D38.) (`otfft_twophase_test:
+    TestTwoPhaseRealInnerFromTwoToTheEighteen`, `otfft_omp_threshold_test: TestRealFftAroundThreshold`)
 
 Seen in upstream
 ----------------

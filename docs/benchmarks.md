@@ -3329,3 +3329,48 @@ Not measured: a tuning file, the SSE2 and AVX backends on their own (they are in
 
 Raw results: `docs/benchmark-data/2026-11-30-ryzen3900x-linux/input-handling/` (`bench-t1.csv` and
 `bench-t12.csv` with their logs, `tables.md`, `tables-no-copy.md`, `load.txt`, `planning-limit.c` and `.txt`).
+
+Real FFT: TwoPhase for the inner FFT from 2^18 only (D38)
+---------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds
+complex,real,dct --sizes pow2all --min-n 32768 --threads T --input fresh,resident --lib OTFFT-avx2`, the binary of
+master (d795d02) and the binary with D38 alternating, 3 rounds each, medians of the 3 medians.
+
+**Thread sweep, library before D38** (one run, us, fresh / resident; the inner FFT of the real FFT of N has N/2 points
+and gets TwoPhase from 8 threads at N/2 = 2^16 and 2^17):
+
+| Case | 2 thr | 4 thr | 6 thr | 8 thr | 12 thr |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Complex 65,536 | 223 / 202 | 208 / 181 | 206 / 187 | 334 / 233 | 333 / 241 |
+| Complex 131,072 | 463 / 416 | 438 / 392 | 459 / 410 | 546 / 337 | 526 / 342 |
+| Real 131,072 | 287 / 267 | 292 / 267 | 295 / 274 | 460 / 444 | 526 / 505 |
+| Real 262,144 | 642 / 625 | 654 / 579 | 659 / 573 | 817 / 764 | 914 / 868 |
+
+**In the library, D38 over before** (fresh / resident):
+
+| Case | 12 threads | 8 threads |
+| --- | ---: | ---: |
+| Real 131,072 | 0.56 / 0.55 (528 -> 296 us / 496 -> 274 us) | 0.61 / 0.59 |
+| Real 262,144 | 0.79 / 0.74 (839 -> 661 us / 794 -> 586 us) | 0.75 / 0.71 |
+| DCT 131,072 | 0.62 / 0.58 | 0.65 / 0.63 |
+| DCT 262,144 | 0.91 / 0.81 | 0.93 / 0.89 |
+| Real, DCT 2^15, 2^16, 2^19, 2^20 (code unchanged) | 0.97 to 1.01 | 0.96 to 1.10, on their own 1.00 to 1.02 |
+| Complex 2^15 to 2^20 (code unchanged) | 1.00 to 1.17 | 0.97 to 1.06 |
+
+The complex cases did not change in code; the largest moves (2^20 with 12 threads, 1.16 and 1.17) are bimodal in
+both binaries (3.2 ms or 3.7 ms per run). Real 2^19 and 2^20 with 8 threads, run on their own in 3 rounds: 1.00 to 1.02.
+
+**Before the change, a tuning file** (`avx2 threaded 16 DIF4`, `avx2 threaded 17 DIF4`, 12 threads, 3 rounds) showed
+the same for the real FFT and the DCT and, for the complex FFT: 2^16 0.61 / 0.83, 2^17 0.84 / **1.12**. So the change
+is for the real FFT only.
+
+**Against FFTW** (12 threads, FFTW-measure from the 2026-12-03 baseline run of the same build): real 262,144
+661 / 586 us against 729 / 312 us, 0.91x fresh and 1.88x resident (was 1.35x and 3.06x).
+
+What is not measured: 1 to 6 threads (the code path is the same there by construction), other CPUs, the inverse
+transform, the SSE2 and AVX backends (they never choose TwoPhase).
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-inner-twophase/` (`sweep-t*.csv`, `lib-base-*`,
+`lib-d38-*`, `iso8-*`, the tuning-file runs `tw-*` with `dif4.txt`, `base-real-t12-*` with FFTW, `compare.py`, and `plan.c`, which prints FFTW's
+plan).

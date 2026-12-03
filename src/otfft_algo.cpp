@@ -121,7 +121,9 @@ namespace OTFFT_NAMESPACE
         const int THREADED_MIN_LOG = 15;
 
         // The table is chosen when the plan is made, from the OpenMP thread count at that time.
-        int selectAlgorithm(int log_N) noexcept
+        // realInner: the plan is the complex FFT of length N/2 inside the real FFT (RFFT), whose
+        // input was just written by one thread (the copy in RFFT::fwd0).
+        int selectAlgorithm(int log_N, bool realInner = false) noexcept
         {
 #ifdef _OPENMP
             const bool threaded = omp_get_max_threads() > 1 && log_N >= THREADED_MIN_LOG;
@@ -147,8 +149,11 @@ namespace OTFFT_NAMESPACE
             // and for 2^16 and 2^17 from 8 threads: measured on a Ryzen 9 9950X (AVX2 backend, 2 to 16
             // threads) it needs 0.55 to 0.95 of the time of the table below there (1.02 at 2^19 with
             // 6 threads); below 2^18 with fewer than 8 threads it is slower (1.1 to 1.3 with 2 or 4).
+            // The complex FFT inside the real FFT gets TwoPhase from 2^18 only (D38): at 2^16 and
+            // 2^17 with 12 threads on a Ryzen 9 3900X the real FFT of 2^17 and 2^18 took 1.4x to 1.9x
+            // the time it takes with the table below (DIF4).
             if (threaded && log_N >= Tuning::TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG &&
-                (log_N >= 18 || omp_get_max_threads() >= 8))
+                (log_N >= 18 || (!realInner && omp_get_max_threads() >= 8)))
                 return 8;
 #endif
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
@@ -160,6 +165,12 @@ namespace OTFFT_NAMESPACE
     int selectedAlgorithm(int log_N) noexcept
     {
         return selectAlgorithm(log_N);
+    }
+
+    // The same for the complex FFT of length 2^log_N inside a real FFT (RFFT, D38).
+    int selectedRealInnerAlgorithm(int log_N) noexcept
+    {
+        return selectAlgorithm(log_N, true);
     }
 
     /******************************************************************************
@@ -178,7 +189,7 @@ namespace OTFFT_NAMESPACE
         obj.reset();
     }
 
-    void FFT0::setup(int n)
+    void FFT0::setup(int n, bool realInner)
     {
         obj.reset();
         for (N = n, log_N = 0; n > 1; n >>= 1) log_N++;
@@ -188,7 +199,7 @@ namespace OTFFT_NAMESPACE
             // see upstream otfft_gen_setup.h
             if (log_N >= 1 && log_N <= 24)
             {
-                switch (selectAlgorithm(log_N))
+                switch (selectAlgorithm(log_N, realInner))
                 {
                 case 1: obj = FFT1::instance(); break;
                 case 2: obj = FFT2::instance(); break;
@@ -388,7 +399,7 @@ namespace OTFFT_NAMESPACE
         int log_N;
         N = n;
         for (log_N = 0; n > 1; n >>= 1) log_N++;
-        fft.setup(N/2);
+        fft.setup(N/2, true);
         weight.setup(N+1); U = &weight;
         const double theta0 = 2*M_PI/N;
         const int Nh = N/2;

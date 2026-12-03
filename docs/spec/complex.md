@@ -86,7 +86,8 @@ Rules
 *   **CFFT-19** `[done]` The built-in table gives TwoPhase to the AVX2 and AVX-512 backends when more than one
     OpenMP thread is configured: for 2^18 to 2^22, and for 2^16 and 2^17 with 8 or more threads. Never with one thread,
     never outside 2^16 to 2^22, never for the SSE2 and AVX backends. A tuning file wins over this rule. The rule comes from
-    one CPU (a Ryzen 9 9950X, AVX2 backend, 2 to 16 threads). (`TestTwoPhaseDefaultTable,
+    one CPU (a Ryzen 9 9950X, AVX2 backend, 2 to 16 threads). The complex FFT inside the real FFT has its own
+    rule (RFFT-8, D38). (`TestTwoPhaseDefaultTable,
     TestTwoPhaseTuningFileWinsOverDefaultTable`; the speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at

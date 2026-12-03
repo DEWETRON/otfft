@@ -1,0 +1,13 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+FFTW-measure,real,pow2,65536,12,234893.5,233453.4,11160.1,1109462.0,4.12e-16,1,ok,10010.1,fresh
+FFTW-measure,real,pow2,65536,12,86562.0,85086.3,30284.0,1109462.0,4.12e-16,1,ok,0.0,resident
+FFTW-measure,real,pow2,262144,12,728971.0,722341.0,16182.4,2889886.3,4.11e-16,1,ok,43833.7,fresh
+FFTW-measure,real,pow2,262144,12,312024.6,303807.4,37806.3,2889886.3,4.11e-16,1,ok,0.0,resident
+FFTW-measure,real,pow2,1048576,12,4393306.0,4281944.0,11933.8,9896619.5,5.47e-16,1,ok,625526.0,fresh
+FFTW-measure,real,pow2,1048576,12,2294514.0,2060212.0,22849.6,9896619.5,5.47e-16,1,ok,0.0,resident
+FFTW-measure,real,pow2,4194304,12,14803165.0,14699113.0,15583.6,42742062.4,6.19e-16,1,ok,2543557.0,fresh
+FFTW-measure,real,pow2,4194304,12,12022065.0,11784163.0,19188.6,42742062.4,6.19e-16,1,ok,0.0,resident
+FFTW-measure,real,smooth,100000,12,343310.2,340288.5,12095.2,2053142.4,4.77e-16,1,ok,15900.2,fresh
+FFTW-measure,real,smooth,100000,12,124780.7,122958.6,33277.7,2053142.4,4.77e-16,1,ok,0.0,resident
+FFTW-measure,real,smooth,1000000,12,3443226.0,3370886.0,14471.6,14201756.4,5.53e-16,1,ok,446665.0,fresh
+FFTW-measure,real,smooth,1000000,12,1920365.0,1867104.5,25947.6,14201756.4,5.53e-16,1,ok,0.0,resident
