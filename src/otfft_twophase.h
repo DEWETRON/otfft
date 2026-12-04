@@ -100,8 +100,10 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         static constexpr int N = 1 << LOGN;
         static constexpr int R = N / M;
 
-        static void run(const Context& cx, complex_vector x, complex_vector y) noexcept
+        // in: the input, read in phase 1 only; nullptr for a transform in place, which reads x (D45)
+        static void run(const Context& cx, const complex_t* in, complex_vector x, complex_vector y) noexcept
         {
+            const complex_t* const src = in ? in : x;
 #ifdef _OPENMP
             // never more threads than tiles (set at plan time) or than the user allows now
             const int nthreads = cx.ntiles < omp_get_max_threads() ? cx.ntiles : omp_get_max_threads();
@@ -121,7 +123,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
 #endif
                 for (int r0 = 0; r0 < R; r0 += C) {
                     for (int m = 0; m < M; m++)
-                        std::memcpy(t1 + size_t(m)*C, x + size_t(R)*m + r0, C*sizeof(complex_t));
+                        std::memcpy(t1 + size_t(m)*C, src + size_t(R)*m + r0, C*sizeof(complex_t));
                     Kernel<M,C,inv>::run(t1, t2, cx.W1);
                     for (int k = 0; k < M; k++)
                         std::memcpy(y + size_t(k)*R + r0, t1 + size_t(k)*C, C*sizeof(complex_t));

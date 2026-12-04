@@ -224,6 +224,14 @@ namespace OTFFT_NAMESPACE
         obj->fwd0(x, y);
     }
 
+    void FFT0::fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
+    {
+        if (obj->fwd0From(in, x, y)) return;
+        // not memcpy: glibc's copies this large bypass the cache, and fwd0 reads x right after
+        for (int p = 0; p < N; p++) setpz(x[p], getpz(in[p]));
+        obj->fwd0(x, y);
+    }
+
     void FFT0::fwdu(complex_vector x, complex_vector y) const noexcept
     {
         obj->fwdu(x, y);
@@ -454,6 +462,21 @@ namespace OTFFT_NAMESPACE
             }
     }
 
+    // z = FFT of x read as N/2 complex values; y is the work buffer. From OMP_THRESHOLD the inner FFT
+    // reads x itself if it can (TwoPhase, D45), which saves the copy into z. Below it the copy stays:
+    // with 12 threads, input just written by one thread (a fresh input, or the DCT's reordering)
+    // made the inner FFT reading it 1.05-1.2x slower than the copy and the FFT.
+    void RFFT::inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept
+    {
+        if (N >= OMP_THRESHOLD) {
+            fft.fwd0From(reinterpret_cast<const complex_t*>(x), z, y);
+            return;
+        }
+        const int Nh = N/2;
+        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
+        fft.fwd0(z, y);
+    }
+
     void RFFT::fwd(const_double_vector x, complex_vector y) const noexcept
     {
         if (N < 1) return;
@@ -462,8 +485,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = (z[0].Re + z[0].Im) / N;
         z[0] = (z[0].Re - z[0].Im) / N;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
@@ -504,8 +526,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = z[0].Re + z[0].Im;
         z[0] = z[0].Re - z[0].Im;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
@@ -548,8 +569,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = (z[0].Re + z[0].Im) / sN;
         z[0] = (z[0].Re - z[0].Im) / sN;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
