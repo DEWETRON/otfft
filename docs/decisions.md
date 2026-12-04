@@ -724,3 +724,29 @@ D37: the benchmark treats the input of every library the same way and does not l
     default sizes took 7.4 minutes with 1 thread and 7.3 with 12.
 *   **Revisit when:** a caller's real data flow is known and differs from both modes (for example data written by
     several threads), or planning without a limit makes runs impractical.
+
+D38: the complex FFT inside the real FFT gets TwoPhase from 2^18 only
+---------------------------------------------------------------------
+*   **What:** `FFT0::setup` takes a flag `realInner`, set by `RFFT::setup` for its complex FFT of length N/2. With it
+    the default rule of D35 gives TwoPhase from 2^18 only: at 2^16 and 2^17 that FFT gets the threaded table (DIF4,
+    D25) also with 8 or more threads. The complex FFT and a loaded tuning file are unchanged; the DCT follows the rule
+    through its real FFT. Spec RFFT-8.
+*   **Why:** with 8 and 12 threads on a Ryzen 9 3900X (AVX2 backend) the real FFT of 131,072 and 262,144 was slower
+    than with 2 to 6 threads (12 threads: 505 against 267 us and 868 against 573 us, resident input): exactly where
+    D35's rule switches the inner FFT to TwoPhase. Its input is written by one thread just before (the copy in
+    `RFFT::fwd0`), the case in which TwoPhase loses to DIF4 on this CPU (complex 2^16 fresh: 0.61x with DIF4). In the
+    library, 3 alternating rounds, the new time over the old: real 131,072 0.55 to 0.61, real 262,144 0.71 to 0.79,
+    DCT 131,072 0.58 to 0.65, DCT 262,144 0.81 to 0.93 (8 and 12 threads, both input modes). Against FFTW (12 threads)
+    the real FFT of 262,144 is now 1.9x with a resident input (was about 2.7x to 3.1x) and 0.91x with a fresh one.
+    Data: `docs/benchmarks.md`, "Real FFT: TwoPhase for the inner FFT from 2^18 only (D38)". The idea came from the plan
+    FFTW 3.3.10 prints for this case (`rdft/ct-hc2c.c`: independent sub-FFTs per thread); no FFTW code was used.
+*   **Rejected:** DIF4 at 2^16 and 2^17 for the complex FFT too (on this CPU it costs 12% at 2^17 with a resident
+    input, and D35 measured TwoPhase as faster there on a 9950X); threading the split and mirror of `RFFT` from 2^17
+    (perf loop iteration 1: 8 to 16% faster with 12 threads, up to 1.68x slower with 2 threads; a threshold per thread
+    count was rejected in D30).
+*   **Limit:** one CPU (the 3900X); the 9950X, on which D35 was measured, and the Intel notebook were not measured with
+    the real FFT. With 1 to 6 threads nothing changes (DIF4 was already chosen there). Lengths whose code did not change
+    moved by up to 17% between runs in one process (complex 2^20, bimodal) and were equal when run on their own.
+*   **Revisit when:** the 9950X or another CPU with 8 or more threads shows TwoPhase faster for the real FFT of 2^17 or
+    2^18; or `RFFT::fwd0` stops copying its input on one thread (then the inner FFT no longer gets data written by one
+    thread).

@@ -19,13 +19,14 @@ namespace OTFFT_SSE2 { int selectedAlgorithm(int log_N) noexcept; }
 namespace OTFFT_AVX { int selectedAlgorithm(int log_N) noexcept; }
 #endif
 #ifdef OTFFT_WITH_AVX2
-namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; }
+namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRealInnerAlgorithm(int log_N) noexcept; }
 #endif
 
 #ifdef OTFFT_WITH_AVX512
 namespace OTFFT_AVX512
 {
     int selectedAlgorithm(int log_N) noexcept;
+    int selectedRealInnerAlgorithm(int log_N) noexcept;
 #include "otfft_if.h"
     namespace OTFFT_AVXDIF8  { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_TwoPhase { extern std::unique_ptr<FFT_IF> instance(); }
@@ -350,6 +351,41 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 8);
 #endif
     }
+#endif
+}
+
+TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
+{
+    // The complex FFT of length N/2 inside the real FFT gets TwoPhase from 2^18 only (D38): 2^16 and
+    // 2^17 keep the threaded table also with 8 or more threads. Other lengths follow the default table.
+    TuningGuard guard;
+    struct Case { int threads; int log_n; bool twoPhase; };
+    const Case cases[] = {
+        {16, 16, false}, {16, 17, false}, {16, 18, true}, {16, 22, true}, {16, 23, false},
+        {12, 16, false}, {12, 17, false}, {12, 18, true},
+        {8, 16, false},  {8, 17, false},  {8, 18, true},
+        {2, 17, false},  {2, 18, true},   {1, 18, false}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.log_n);
+#ifdef OTFFT_WITH_AVX2
+        CHECK((OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (c.log_n < 18 && c.threads > 1) CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 1);   // DIF4
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK((OTFFT_AVX512::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
+#endif
+    }
+    // a tuning file still wins
+#ifdef OTFFT_WITH_AVX2
+    ClassTestThreads threads(12);
+    std::string error;
+    REQUIRE_MESSAGE(loadTuning("otfft-tuning 1\navx2 threaded 17 TwoPhase\n", error), error);
+    CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(17) == 8);
+#endif
 #endif
 }
 

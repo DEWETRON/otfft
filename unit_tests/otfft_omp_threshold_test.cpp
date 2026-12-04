@@ -49,7 +49,9 @@ TEST_CASE("TestRealFftAroundThreshold")
 {
     // the real FFT agrees with the complex FFT of the same data, in every bin 0..N/2, and
     // forward followed by inverse gives back the input
-    for (int log_n : {15, 16, 19, 20, 21})
+    // 2^17 and 2^18 with 12 threads: the inner complex FFT of 2^16 and 2^17 uses the threaded table, not
+    // TwoPhase (D38)
+    for (int log_n : {15, 16, 17, 18, 19, 20, 21})
     {
         const int n = 1 << log_n;
         const auto input = makeRealSignal(n);
@@ -57,7 +59,7 @@ TEST_CASE("TestRealFftAroundThreshold")
         for (int i = 0; i < n; ++i) reference[static_cast<std::size_t>(i)] = OTFFT::complex_t(input[static_cast<std::size_t>(i)], 0.0);
         OTFFT::Factory::createComplexFFT(n)->fwd0(OTFFT::complex_vector{reference.data()});
 
-        for (int threads : {1, 4})
+        for (int threads : {1, 4, 12})
         {
             ThreadCount count(threads);
             CAPTURE(log_n);

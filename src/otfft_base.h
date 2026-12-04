@@ -21,7 +21,8 @@ struct FFT0
     FFT0(int n);
     ~FFT0() noexcept;
 
-    void setup(int n);
+    // realInner: the complex FFT inside the real FFT (RFFT), which picks its algorithm differently (D38)
+    void setup(int n, bool realInner = false);
 
     void fwd(complex_vector  x, complex_vector y) const noexcept;
     void fwd0(complex_vector x, complex_vector y) const noexcept;
