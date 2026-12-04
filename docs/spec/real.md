@@ -46,8 +46,10 @@ Rules
     of length 1 inside has no plan), before and after D44; not covered by a test.
 *   **RFFT-10** `[done]` From N = 2^20 the forward functions do not copy the input into the output first when
     the complex FFT of length N/2 is TwoPhase: its first phase reads `x`, seen as N/2 complex values, itself (D45).
-    `x` is not changed (RFFT-1). Below 2^20, and for other algorithms, the copy stays. The result is the same as
-    with the copy, bit for bit. (`otfft_twophase_test: TestTwoPhaseFwd0FromSeparateInput`;
+    `x` is not changed (RFFT-1). The same holds at any length that is not a power of two when the complex FFT of
+    N/2 is TwoPhaseMixed (CFFT-22, CFFT-23, D48). Below 2^20 for powers of two, and for other algorithms, the copy
+    stays. The result is the same as with the copy, bit for bit. (`otfft_twophase_test:
+    TestTwoPhaseFwd0FromSeparateInput`; `otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`;
     `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`)
 
 Seen in upstream

@@ -3717,3 +3717,23 @@ Against FFTW-measure with 12 threads (FFTW from the integration run): real 1,000
 DCT 1,000,000 1.26 / 1.56 -> **1.05 / 1.16**.
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-split-mixed/`.
+
+TwoPhaseMixed reads the real input directly (D48)
+-------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Base: D47. `otfft_bench --kinds
+real,dct --sizes smooth --min-n 100000 --input fresh,resident --lib OTFFT-avx2`, alternating, 3 rounds, medians, D48
+over base, fresh / resident:
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| real | 100,000 | 1.03 / 1.00 | 1.01 / 1.00 | 0.96 / 0.97 |
+| real | 1,000,000 | **0.87 / 0.64** | **0.87 / 0.68** | **0.89 / 0.78** |
+| dct | 100,000 | 1.03 / 1.02 | 1.00 / 1.01 | 1.00 / 1.01 |
+| dct | 1,000,000 | **0.90 / 0.88** | **0.90 / 0.87** | **0.92 / 0.92** |
+
+The 100,000 lengths run the same code as before (their inner FFT is not TwoPhaseMixed). Against FFTW-measure with
+12 threads (FFTW from the integration run): real 1,000,000 0.87 / 1.22 -> **0.76 / 0.78**, DCT 1,000,000
+1.06 / 1.10 -> **0.95 / 0.96**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/mixed-direct-input/`.

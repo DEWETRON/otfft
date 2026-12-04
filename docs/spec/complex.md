@@ -112,6 +112,10 @@ Rules
     backends. The real FFT and the DCT get it for their complex FFT of N/2 by the same rule; the real FFT of 1,000,000 with 12
     threads matches the one with one thread. The rule comes from one CPU (a Ryzen 9 3900X). (`TestTwoPhaseMixedDefaultRule,
     TestTwoPhaseMixedThroughPublicApi`; the speed is in `docs/benchmarks.md`)
+*   **CFFT-23** `[done]` TwoPhaseMixed's internal `fwd0From(in, x, y)` (the interface D45 added) computes `fwd0` of
+    `in` into `x` without changing `in`: its first phase gathers from `in` instead of `x`. `in` must not overlap `x`
+    or `y`. The result is that of `fwd0` on a copy of `in`, bit for bit, on every backend with 1 and 12 threads at the
+    lengths of CFFT-20 (D48). (`otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

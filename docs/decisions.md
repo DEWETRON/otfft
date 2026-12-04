@@ -966,5 +966,21 @@ D47: the real FFT's split runs threaded when the inner FFT is TwoPhaseMixed
 *   **Rejected:** a threshold by length alone (the inner algorithm decides where the data lies, D44).
 *   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The input copy is still not skipped for TwoPhaseMixed (D45 covers
     TwoPhase only).
-*   **Revisit when:** TwoPhaseMixed reads the input directly (as D45), or its thresholds change.
+*   **Revisit when:** its thresholds change. (TwoPhaseMixed reads the input directly since D48.)
 
+D48: TwoPhaseMixed reads the real FFT's input directly
+-----------------------------------------------------
+*   **What:** TwoPhaseMixed (D40) implements `FFT_IF::fwd0From` (D45): its first phase gathers the columns from the
+    separate input instead of from `x`. `RFFT::inner` calls it, and so skips the copy of the input into the output,
+    also below 2^20 when the length is not a power of two and the split is threaded (D47), which is exactly when the
+    inner FFT is TwoPhaseMixed. Spec CFFT-23, RFFT-10. Needs D40, D45 and D47 (developed on D47's branch).
+*   **Why:** perf loop: after D47 the real FFT of 1,000,000 with 12 threads was still 0.87 / 1.22x of FFTW and the
+    DCT 1.06 / 1.10x. The copy ran on one thread and left the data in one core's cache for a threaded phase 1. Ryzen
+    9 3900X, against D47 (3 rounds), fresh / resident: real 1,000,000 0.87 / 0.64 (12 threads), 0.87 / 0.68 (4),
+    0.89 / 0.78 (2); DCT 1,000,000 0.88 to 0.92; 100,000 (code unchanged) 0.96 to 1.03. Against FFTW with 12
+    threads: real 0.76 / 0.78, DCT 0.95 / 0.96. Data: `docs/benchmarks.md`, "TwoPhaseMixed reads the real input
+    directly (D48)".
+*   **Rejected:** a length threshold as in D45 (2^20): TwoPhaseMixed only runs from N/2 = 250,000, where reading the
+    input directly already wins.
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). `in` must not overlap the output (as D45).
+*   **Revisit when:** TwoPhaseMixed's thresholds change, or the real FFT's inner FFT gets another algorithm.

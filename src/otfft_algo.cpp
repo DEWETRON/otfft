@@ -520,7 +520,9 @@ namespace OTFFT_NAMESPACE
     // made the inner FFT reading it 1.05-1.2x slower than the copy and the FFT.
     void RFFT::inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept
     {
-        if (N >= OMP_THRESHOLD) {
+        // also below it when the inner FFT is TwoPhaseMixed (a length that is not a power of two with a
+        // threaded split, D47): its phase 1 reads x directly as well (D48)
+        if (N >= OMP_THRESHOLD || (parallelSplit && (N & (N - 1)) != 0)) {
             fft.fwd0From(reinterpret_cast<const complex_t*>(x), z, y);
             return;
         }

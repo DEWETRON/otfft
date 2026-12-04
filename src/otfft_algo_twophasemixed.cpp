@@ -115,8 +115,10 @@ namespace OTFFT_NAMESPACE
                 return complex_t(double(cosl(theta)), double(sinl(theta)));
             }
 
-            template <bool inv> void transform(const int scale, complex_vector x, complex_vector y) const noexcept
+            // in: the input, read in phase 1 only; nullptr for a transform in place, which reads x (D48)
+            template <bool inv> void transform(const int scale, const complex_t* in, complex_vector x, complex_vector y) const noexcept
             {
+                const complex_t* const input = in ? in : x;
                 const complex_t* const H = hi[scale].data();
                 const complex_t* const L = lo.data();
                 complex_t* const base = &buffers;
@@ -141,7 +143,7 @@ namespace OTFFT_NAMESPACE
                     for (int r0 = 0; r0 < R; r0 += C) {
                         const int c = R - r0 < C ? R - r0 : C;
                         for (int m = 0; m < M; m++) {
-                            const complex_t* const src = x + static_cast<size_t>(R) * m + r0;
+                            const complex_t* const src = input + static_cast<size_t>(R) * m + r0;
                             for (int b = 0; b < c; b++) tile[static_cast<size_t>(b) * M + m] = src[b];
                         }
                         for (int b = 0; b < c; b++) {
@@ -185,15 +187,22 @@ namespace OTFFT_NAMESPACE
             }
 
             // scale: 0 = none, 1 = 1/N, 2 = 1/sqrt(N)
-            void fwd(complex_vector x, complex_vector y) const noexcept { transform<false>(1, x, y); }
-            void fwd0(complex_vector x, complex_vector y) const noexcept { transform<false>(0, x, y); }
-            void fwdu(complex_vector x, complex_vector y) const noexcept { transform<false>(2, x, y); }
-            void fwdn(complex_vector x, complex_vector y) const noexcept { transform<false>(1, x, y); }
+            void fwd(complex_vector x, complex_vector y) const noexcept { transform<false>(1, nullptr, x, y); }
+            void fwd0(complex_vector x, complex_vector y) const noexcept { transform<false>(0, nullptr, x, y); }
+            void fwdu(complex_vector x, complex_vector y) const noexcept { transform<false>(2, nullptr, x, y); }
+            void fwdn(complex_vector x, complex_vector y) const noexcept { transform<false>(1, nullptr, x, y); }
 
-            void inv(complex_vector x, complex_vector y) const noexcept { transform<true>(0, x, y); }
-            void inv0(complex_vector x, complex_vector y) const noexcept { transform<true>(0, x, y); }
-            void invu(complex_vector x, complex_vector y) const noexcept { transform<true>(2, x, y); }
-            void invn(complex_vector x, complex_vector y) const noexcept { transform<true>(1, x, y); }
+            void inv(complex_vector x, complex_vector y) const noexcept { transform<true>(0, nullptr, x, y); }
+            void inv0(complex_vector x, complex_vector y) const noexcept { transform<true>(0, nullptr, x, y); }
+            void invu(complex_vector x, complex_vector y) const noexcept { transform<true>(2, nullptr, x, y); }
+            void invn(complex_vector x, complex_vector y) const noexcept { transform<true>(1, nullptr, x, y); }
+
+            // phase 1 gathers its strips from in instead of x (D48)
+            bool fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
+            {
+                transform<false>(0, in, x, y);
+                return true;
+            }
         };
 
         std::unique_ptr<FFT_IF> instance() { return std::unique_ptr<FFT_IF>(new FFT0()); }

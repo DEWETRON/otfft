@@ -106,6 +106,53 @@ namespace
         OTFFT_COMPARE_BACKEND(OTFFT_AVX512);
 #endif
     }
+
+    // fwd0From (D48) reads its input from a separate array, leaves it unchanged, and gives the same
+    // values as fwd0 of a copy, bit for bit (the same passes on the same values)
+    template <class Make>
+    void checkFwd0From(const char* backend, Make makeTwoPhase)
+    {
+        CAPTURE(backend);
+        for (int n : kLengths)
+        {
+            CAPTURE(n);
+            auto a = makeTwoPhase();
+            a->setup(n);
+            const auto in = makeInput(n);
+            auto source = in;
+            std::vector<complex_t> got(static_cast<std::size_t>(n), complex_t(7, 7));
+            auto ref = in;
+            simd_array<complex_t> w1(n);
+            simd_array<complex_t> w2(n);
+            REQUIRE(a->fwd0From(source.data(), complex_vector{got.data()}, complex_vector{&w1}));
+            a->fwd0(complex_vector{ref.data()}, complex_vector{&w2});
+            bool same = true;
+            bool untouched = true;
+            for (std::size_t i = 0; i < in.size(); ++i)
+            {
+                same = same && got[i].Re == ref[i].Re && got[i].Im == ref[i].Im;
+                untouched = untouched && source[i].Re == in[i].Re && source[i].Im == in[i].Im;
+            }
+            CHECK(same);
+            CHECK(untouched);
+        }
+    }
+
+    void checkFwd0FromAllBackends()
+    {
+#ifdef OTFFT_WITH_SSE2
+        checkFwd0From("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhaseMixed::instance);
+#endif
+#ifdef OTFFT_WITH_AVX
+        checkFwd0From("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhaseMixed::instance);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        checkFwd0From("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhaseMixed::instance);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhaseMixed::instance);
+#endif
+    }
 }
 
 TEST_SUITE("otfft_twophasemixed_test")
@@ -127,6 +174,18 @@ TEST_CASE("TestTwoPhaseMixedMatchesMixedRadixTwelveThreads")
 {
     ClassTestThreads threads(12);
     compareAllBackends();
+}
+
+TEST_CASE("TestTwoPhaseMixedFwd0FromSeparateInput")
+{
+    {
+        ClassTestThreads threads(1);
+        checkFwd0FromAllBackends();
+    }
+    {
+        ClassTestThreads threads(12);
+        checkFwd0FromAllBackends();
+    }
 }
 
 TEST_CASE("TestTwoPhaseMixedPlanSurvivesThreadCountChange")
