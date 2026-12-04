@@ -178,6 +178,12 @@ private:
     // chirp and scale (D41)
     void transform(complex_vector x, bool inverse, double scale) const noexcept;
 
+public:
+    // the length of the convolution for 2N-1 = m with the current thread count (D42)
+    static int paddedLength(int m) noexcept;
+
+private:
+
     int N, L;
     FFT fft;
     simd_array<complex_t> work1;

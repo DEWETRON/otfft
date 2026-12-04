@@ -3350,3 +3350,42 @@ in this data folder filter by library.
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-precompute/` (`d41-base-*`, `d41-new-*`,
 `d41-fftw-t1.csv`, `d41-fftw-t12.csv`, `blu.cpp` (direct timing of `createComplexFFT` with 1 and 12 threads),
 `compare.py`, `ratio.py`).
+
+Bluestein: a smooth padded length (D42)
+---------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**FFT of candidate padded lengths** (scratch program `lpad.cpp`, `createComplexFFT(L)->fwd0`, median of 100 calls, us):
+
+| L | 1 thr | 2 thr | 4 thr | 12 thr |
+| ---: | ---: | ---: | ---: | ---: |
+| 65,536 = 2^16 | 188 | 198 | 197 | 225 |
+| 40,960 = 2^13 5 | 138 | 135 | 135 | 133 |
+| 131,072 = 2^17 | 522 | 431 | 423 | 452 |
+| 81,920 = 2^14 5 | 278 | 275 | 267 | 273 |
+| 262,144 = 2^18 | 1,573 | 1,284 | 811 | 645 |
+| 204,800 = 2^13 25 | 819 | 821 | 829 | 773 |
+| 163,840 = 2^15 5 | 589 | 587 | 569 | 557 |
+| 524,288 = 2^19 | 4,418 | 2,922 | 1,792 | 1,503 |
+| 409,600 = 2^14 25 | 2,192 | 2,189 | 2,146 | 2,144 |
+
+Other forms with one thread, ns per value: 2^a 3 3.0 to 3.6, 2^a 9 3.0 to 3.4, 2^a 15 3.3 to 3.8, 2^a 27 3.2 to 3.8,
+2^a 45 3.3 to 3.6, 2^12 7^2 3.8, 2^2 3^4 5^4 4.5.
+
+**In the library** (`otfft_bench --kinds complex --sizes prime --threads T --input fresh,resident --lib OTFFT-avx2`,
+D41 and D42 alternating, 3 rounds, medians, D42 over D41, fresh / resident):
+
+| N | L (1 thr / 12 thr) | 1 thread | 4 threads | 12 threads |
+| ---: | --- | ---: | ---: | ---: |
+| 1,009 | 2,048 / 2,048 | 1.01 / 1.02 | 1.01 / 1.00 | 1.01 / 1.01 |
+| 10,007 | 20,480 / 20,480 | 0.64 / 0.67 (242 -> 155 us) | 0.64 / 0.63 | 0.63 / 0.63 |
+| 100,003 | 204,800 / 262,144 | 0.57 / 0.56 (3,589 -> 2,058 us) | 1.04 / 1.05 | 0.97 / 1.01 |
+
+100,003 with 4 threads (the same length in both), 4 rounds on its own: 0.998 / 0.995.
+
+**Against FFTW-measure** (from the D41 run of the same machine): 1 thread 0.57x (1,009), 0.39x (10,007), 0.72x
+(100,003); 12 threads 0.19x, 0.62x, 1.05x / 0.98x.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-smooth-length/` (`d42-base-*` = D41,
+`d42-new-*`, `d42i-*` (100,003 with 4 threads on its own), `lpad.cpp`, `compare.py`, `ratio.py`).
