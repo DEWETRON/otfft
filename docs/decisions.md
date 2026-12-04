@@ -906,3 +906,29 @@ D44: the real FFT's split writes the mirrored half, and runs threaded when the i
 *   **Revisit when:** the copy of the input (3.3 to 3.7 ms of the 2^22 case) is folded into the inner FFT's first
     pass; or the real FFT gets a TwoPhase of its own with the split in phase 2, as FFTW's hc2c.
 
+D45: from 2^20 the real FFT's inner TwoPhase reads the input directly
+--------------------------------------------------------------------
+*   **What:** the internal interface `FFT_IF` gets `fwd0From(in, x, y)`: an FFT of the values at `in` into `x`,
+    `in` only read. Algorithms return `false` by default; TwoPhase implements it by gathering phase 1's strips
+    from `in` (`Pass::run` has a separate input pointer, `nullptr` for in place). `FFT0::fwd0From` falls back to
+    the copy and `fwd0`. `RFFT::inner` (`src/otfft_algo.cpp`) uses it from `OMP_THRESHOLD` = 2^20 in `fwd`,
+    `fwd0` and `fwdu`; below that it copies as before. Spec RFFT-10. Stacked on D44.
+*   **Why:** the real FFT first copied its input (N doubles) into the upper half of the output, and TwoPhase then
+    gathered from there: a whole extra read and write of the data, 3.3 to 3.7 ms of 16.8 ms at 2^22 with 12
+    threads. TwoPhase reads its input only in phase 1, so it can read the caller's array. FFTW's rdft2 solvers
+    also read the real input directly in their first pass (`rdft/rdft2-*.c`, `rdft/ct-hc2c.c`; the idea only).
+    Against D44 (Ryzen 9 3900X, 2 rounds): 2^20 to 2^23 with 12 threads real 0.62 to 0.90, DCT 0.66 to 0.91; with
+    4 and 2 threads 0.71 to 0.96; with 1 thread no change (TwoPhase is not used there on this branch). Against FFTW
+    with 12 threads: real 2^22 0.94 / 0.92 (D44: 1.02 / 1.06). Data: `docs/benchmarks.md`, "Real FFT: TwoPhase reads
+    the input directly (D45)".
+*   **Rejected:** reading the input directly at every length (with 12 threads real 2^17 to 2^19 with a fresh input
+    1.05 to 1.08x slower and DCT 2^17 to 2^19 1.08 to 1.22x: input just written by one thread is slower to gather
+    from all cores than to copy once on that thread); `memcpy` for the fallback copy (glibc's large copies bypass
+    the cache: real and DCT 2^24 with 2 threads 1.08x slower); the same for the other algorithms (their first
+    pass is a Stockham pass over the whole array that also writes it; it would need an out-of-place first pass in
+    every kernel class).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). Only TwoPhase reads directly, so the gain is where the real FFT's
+    inner FFT is TwoPhase (from 2^20 with 2 or more threads; with D43 also with 1 thread). With D40, TwoPhaseMixed
+    could do the same (not done). `in` must not overlap the output.
+*   **Revisit when:** TwoPhaseMixed (D40) is merged; or a measurement shows the 2^20 threshold wrong on another CPU.
+

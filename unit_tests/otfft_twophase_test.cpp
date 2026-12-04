@@ -112,6 +112,41 @@ namespace
         }
     }
 
+    // fwd0From (D45) reads its input from a separate array, leaves it unchanged, and gives the same
+    // values as fwd0 of a copy, bit for bit (the same passes on the same values); the DIF8 class
+    // does not offer it and returns false without writing anything.
+    template <class Make2, class Make8>
+    void checkFwd0From(const char* name, Make2 makeTwoPhase, Make8 makeDif8, int log_n)
+    {
+        CAPTURE(name);
+        CAPTURE(log_n);
+        const int n = 1 << log_n;
+        auto two = makeTwoPhase();
+        auto dif8 = makeDif8();
+        two->setup(n);
+        dif8->setup(n);
+        const std::vector<complex_t> in = randomSignal(n);
+        std::vector<complex_t> source = in;
+        std::vector<complex_t> a(static_cast<std::size_t>(n), complex_t(7, 7));
+        std::vector<complex_t> b = in;
+        simd_array<complex_t> w1(n);
+        simd_array<complex_t> w2(n);
+        REQUIRE(two->fwd0From(source.data(), complex_vector{a.data()}, complex_vector{&w1}));
+        two->fwd0(complex_vector{b.data()}, complex_vector{&w2});
+        bool same = true;
+        bool untouched = true;
+        for (std::size_t i = 0; i < in.size(); ++i)
+        {
+            same = same && a[i].Re == b[i].Re && a[i].Im == b[i].Im;
+            untouched = untouched && source[i].Re == in[i].Re && source[i].Im == in[i].Im;
+        }
+        CHECK(same);
+        CHECK(untouched);
+        std::vector<complex_t> c(static_cast<std::size_t>(n), complex_t(7, 7));
+        CHECK_FALSE(dif8->fwd0From(source.data(), complex_vector{c.data()}, complex_vector{&w2}));
+        CHECK((c[0].Re == 7 && c[static_cast<std::size_t>(n) - 1].Im == 7));
+    }
+
     // A plan keeps working when the thread count changes after setup: made with `planThreads`, run with
     // `runThreads` (more threads than the plan has tiles must not overrun them, fewer must be honoured).
     template <class Make2, class Make8>
@@ -318,6 +353,30 @@ TEST_CASE("TestTwoPhaseWholeArrayOneThread")
     ClassTestThreads threads(1);
     compareAllBackends(20);
     compareAllBackends(21);
+}
+
+TEST_CASE("TestTwoPhaseFwd0FromSeparateInput")
+{
+    for (int threads : {1, 5})
+    {
+        ClassTestThreads count(threads);
+        CAPTURE(threads);
+        for (int log_n : {16, 19})
+        {
+#ifdef OTFFT_WITH_SSE2
+            checkFwd0From("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX
+            checkFwd0From("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX2
+            checkFwd0From("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX512
+            checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+#endif
+        }
+    }
 }
 
 TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")

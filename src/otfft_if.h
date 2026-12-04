@@ -21,4 +21,13 @@ typedef struct FFT_IF
     virtual void inv0(complex_vector x, complex_vector y) const noexcept = 0;
     virtual void invu(complex_vector x, complex_vector y) const noexcept = 0;
     virtual void invn(complex_vector x, complex_vector y) const noexcept = 0;
+
+    // fwd0 of the N values at in, written to x (D45): an algorithm that reads its input only once,
+    // in its first pass, reads it from in and saves the caller a copy. in is only read and must not
+    // overlap x or y. Returns false (and does nothing) if the algorithm cannot.
+    virtual bool fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
+    {
+        (void)in; (void)x; (void)y;
+        return false;
+    }
 } FFT_IF;

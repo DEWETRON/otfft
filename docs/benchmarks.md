@@ -3628,3 +3628,35 @@ These are master's numbers without D38 and D40 (other branches), which change 2^
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-fused-mirror/` (`ab_*`: first version, 1 and 12
 threads; `b_*`: final, 2, 4 and 12 threads; `c1`-`c4`: single cases rerun; `fftw_real_t12.csv`; `phases2.cpp`;
 `cmp9.py`).
+
+Real FFT: TwoPhase reads the input directly (D45)
+-------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds real,dct
+--sizes pow2all --min-n 131072 --input fresh,resident --lib OTFFT-avx2`, D44 and D45 alternating, 2 rounds, medians,
+D45 over D44, fresh / resident. Below 2^20 the code is the same as D44 (those cells show the noise).
+
+| Kind | N | 12 threads | 4 threads | 2 threads | 1 thread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| real | 2^19 | 0.99 / 1.04 | 0.91 / 0.99 | 1.06 / 0.98 | 1.02 / 1.02 |
+| real | 2^20 | **0.82 / 0.62** | **0.86 / 0.71** | **0.83 / 0.78** | 1.01 / 0.99 |
+| real | 2^21 | **0.83 / 0.70** | **0.85 / 0.78** | 0.92 / 0.88 | 1.01 / 1.01 |
+| real | 2^22 | **0.86 / 0.85** | **0.87 / 0.83** | 0.91 / 0.88 | 1.01 / 1.01 |
+| real | 2^23 | **0.90 / 0.87** | **0.87 / 0.85** | 0.90 / 0.89 | 1.00 / 1.00 |
+| real | 2^24 | 0.98 / 0.98 | 1.03 / 1.03 | 1.01 / 1.01 | 1.00 / 1.00 |
+| dct | 2^19 | 0.95 / 0.95 | 0.99 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| dct | 2^20 | **0.72 / 0.66** | **0.86 / 0.84** | **0.89 / 0.87** | 0.98 / 0.99 |
+| dct | 2^21 | 0.91 / 0.91 | 0.96 / 0.96 | 0.96 / 0.95 | 1.01 / 1.01 |
+| dct | 2^22 | **0.86 / 0.86** | 0.90 / 0.89 | 0.89 / 0.88 | 1.00 / 1.00 |
+| dct | 2^23 | **0.86 / 0.85** | 0.88 / 0.88 | 0.89 / 0.88 | 1.01 / 1.01 |
+| dct | 2^24 | 1.02 / 1.02 | 1.00 / 1.01 | 0.95 / 0.97 | 0.99 / 0.99 |
+
+The first version read the input directly at every length and used `memcpy` for the fallback (files `a_*`): with 12
+threads real 2^17 to 2^19 fresh 1.05 to 1.08 (resident 0.66 to 0.75) and DCT 2^17 to 2^19 1.08 to 1.22; real and DCT
+2^24 with 2 threads 1.08 to 1.09.
+
+Against FFTW-measure, real, 12 threads (FFTW from the D44 run, `rfft-fused-mirror/fftw_real_t12.csv`): 2^20 0.78 /
+0.87, 2^21 0.78 / 0.69, 2^22 0.94 / 0.92, 2^23 0.94 / 0.95 (D44: 0.88 / 1.37, 0.89 / 0.92, 1.02 / 1.06, 1.03 / 1.06).
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-direct-input/` (`a_*` first version, `b_*` final;
+`base` is D44; `cmp9.py`).

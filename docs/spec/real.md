@@ -44,6 +44,11 @@ Rules
     not powers of two, and on both sides of 2^20 with 1, 4 and 8 threads.
     (`otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`) N = 2 crashes (the complex FFT
     of length 1 inside has no plan), before and after D44; not covered by a test.
+*   **RFFT-10** `[done]` From N = 2^20 the forward functions do not copy the input into the output first when
+    the complex FFT of length N/2 is TwoPhase: its first phase reads `x`, seen as N/2 complex values, itself (D45).
+    `x` is not changed (RFFT-1). Below 2^20, and for other algorithms, the copy stays. The result is the same as
+    with the copy, bit for bit. (`otfft_twophase_test: TestTwoPhaseFwd0FromSeparateInput`;
+    `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`)
 
 Seen in upstream
 ----------------

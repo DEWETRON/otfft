@@ -32,6 +32,10 @@ struct FFT0
     void inv0(complex_vector x, complex_vector y) const noexcept;
     void invu(complex_vector x, complex_vector y) const noexcept;
     void invn(complex_vector x, complex_vector y) const noexcept;
+
+    // x = fwd0 of the N values at in (in is only read; it must not overlap x or y): without a
+    // copy when the algorithm supports it (FFT_IF::fwd0From, D45), otherwise copy and fwd0
+    void fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept;
 };
 
 class FFT : public ComplexFFT
@@ -89,6 +93,8 @@ public:
 private:
     static const int OMP_THRESHOLD   = 1<<20;
     static const int OMP_THRESHOLD_W = 1<<16;
+
+    void inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept;
 
     int N;
     bool parallelSplit; // the split of the forward functions runs on all threads (D44)
