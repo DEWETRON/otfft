@@ -88,6 +88,23 @@ Rules
     never outside 2^16 to 2^22, never for the SSE2 and AVX backends. A tuning file wins over this rule. The rule comes from
     one CPU (a Ryzen 9 9950X, AVX2 backend, 2 to 16 threads). (`TestTwoPhaseDefaultTable,
     TestTwoPhaseTuningFileWinsOverDefaultTable`; the speed is in `docs/benchmarks.md`, not in a test)
+*   **CFFT-20** `[done]` The TwoPhaseMixed class (D40) is a threaded complex FFT in two parallel phases for lengths
+    that are not a power of two: N = R x M with M the largest divisor of N up to sqrt(N), the R child FFTs of size M and
+    then the M FFTs of size R, both with OTFFT's own plans of the factors, in strips of 4 values. It refuses lengths
+    below 1,024, with M below 32 or with R above 16 M (`std::domain_error`). On every backend it gives the result of
+    the mixed radix class (relative error below 1e-13 in the 2-norm of the whole array) for all six transform
+    functions, with 1, 3 and 12 threads, at N = 3,000, 10,080, 19,683, 30,030, 100,000 and 1,000,000.
+    (`otfft_twophasemixed_test: TestTwoPhaseMixedMatchesMixedRadixOneThread, ...ThreeThreads, ...TwelveThreads,
+    TestTwoPhaseMixedFactorChoice`)
+*   **CFFT-21** `[done]` A TwoPhaseMixed plan keeps working when the thread count changes after the plan was made: it
+    never runs more threads than it has buffers for (set at plan time) or than `omp_get_max_threads()` allows at the
+    call. (`TestTwoPhaseMixedPlanSurvivesThreadCountChange`)
+*   **CFFT-22** `[done]` With the AVX2 and AVX-512 backends a complex FFT whose length is not a power of two gets
+    TwoPhaseMixed instead of the mixed radix class from N = 250,000 with 4 or more OpenMP threads and from N = 500,000
+    with 2 or more, if the length has a factor pair (CFFT-20). Never with one thread, never for the SSE2 and AVX
+    backends. The real FFT and the DCT get it for their complex FFT of N/2 by the same rule; the real FFT of 1,000,000 with 12
+    threads matches the one with one thread. The rule comes from one CPU (a Ryzen 9 3900X). (`TestTwoPhaseMixedDefaultRule,
+    TestTwoPhaseMixedThroughPublicApi`; the speed is in `docs/benchmarks.md`)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

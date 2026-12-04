@@ -77,6 +77,7 @@ namespace OTFFT_NAMESPACE
     namespace OTFFT_AVXDIF16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_AVXDIT16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_MixedRadix { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_TwoPhaseMixed { extern std::unique_ptr<FFT_IF> instance(); int chooseM(int n) noexcept; }
 
     // see upstream otfft.cpp
     namespace FFT1 = OTFFT_AVXDIF4;
@@ -155,6 +156,32 @@ namespace OTFFT_NAMESPACE
         }
     }
 
+    namespace
+    {
+        // Lengths that are not a power of two: TwoPhaseMixed (D40) instead of the mixed radix class
+        // with the AVX2 and AVX-512 backends, from 250,000 with 4 or more threads and from 500,000
+        // with 2 or more, if the length splits into two useful factors (OTFFT_TwoPhaseMixed::chooseM).
+        // Measured on a Ryzen 9 3900X: below these lengths it was slower than the mixed radix class,
+        // which runs on one thread there (D30).
+        bool useTwoPhaseMixed(int n) noexcept
+        {
+#if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
+            const int threads = omp_get_max_threads();
+            const bool large = (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000);
+            return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
+#else
+            (void)n;
+            return false;
+#endif
+        }
+    }
+
+    // Whether a new plan of the length n (not a power of two) gets TwoPhaseMixed now (D40).
+    bool selectedTwoPhaseMixed(int n) noexcept
+    {
+        return useTwoPhaseMixed(n);
+    }
+
     // The algorithm number (see ALGORITHM_THREADED) that a new plan of length 2^log_N gets now, with the
     // current thread count and tuning; checked by unit_tests/otfft_twophase_test.cpp (D35).
     int selectedAlgorithm(int log_N) noexcept
@@ -203,7 +230,7 @@ namespace OTFFT_NAMESPACE
             }
             else if (log_N != 0)
             {
-                obj = FFT8::instance();
+                obj = useTwoPhaseMixed(N) ? OTFFT_TwoPhaseMixed::instance() : FFT8::instance();
                 obj->setup(N);
             }
         }

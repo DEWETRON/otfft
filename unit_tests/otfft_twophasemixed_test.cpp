@@ -1,0 +1,233 @@
+// The TwoPhaseMixed algorithm (decision D40, spec CFFT-20 to CFFT-22): a threaded complex FFT in
+// two parallel phases for lengths that are not a power of two, N = R * M, built from the plans of
+// the two factors. The class is compared with the mixed radix class of the same backend over the
+// whole array, for all six transform functions; the default rule and the public API are checked too.
+#include "otfft_class_check.h"
+
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#define OTFFT_DECLARE_MIXED_CLASSES                                                   \
+    namespace OTFFT_MixedRadix    { extern std::unique_ptr<FFT_IF> instance(); }     \
+    namespace OTFFT_TwoPhaseMixed { extern std::unique_ptr<FFT_IF> instance(); int chooseM(int n) noexcept; } \
+    bool selectedTwoPhaseMixed(int n) noexcept;
+
+#ifdef OTFFT_WITH_SSE2
+namespace OTFFT_SSE2 { OTFFT_DECLARE_MIXED_CLASSES }
+#endif
+#ifdef OTFFT_WITH_AVX
+namespace OTFFT_AVX { OTFFT_DECLARE_MIXED_CLASSES }
+#endif
+#ifdef OTFFT_WITH_AVX2
+namespace OTFFT_AVX2 { OTFFT_DECLARE_MIXED_CLASSES }
+#endif
+#ifdef OTFFT_WITH_AVX512
+namespace OTFFT_AVX512
+{
+#include "otfft_if.h"
+    OTFFT_DECLARE_MIXED_CLASSES
+}
+#endif
+
+namespace
+{
+    using OTFFT::complex_t;
+    using OTFFT::complex_vector;
+    using OTFFT::simd_array;
+    using OTFFT::test::ClassTestThreads;
+
+    // the lengths of the class checks: smooth, with odd factors (R and M not multiples of the strip
+    // width 4), with factors 11 and 13, and the 1,000,000 of the benchmark
+    const int kLengths[] = {3000, 10080, 19683, 30030, 100000, 1000000};
+
+    std::vector<complex_t> makeInput(int n)
+    {
+        std::vector<complex_t> x(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) x[static_cast<std::size_t>(i)] = complex_t(std::sin(0.001 * i) + ((i * 7) % 11) - 5.0, ((i * 5) % 13) - 6.0);
+        return x;
+    }
+
+    // relative error in the 2-norm of the whole array
+    double relError(const std::vector<complex_t>& got, const std::vector<complex_t>& ref)
+    {
+        double num = 0, den = 0;
+        for (std::size_t i = 0; i < ref.size(); ++i)
+        {
+            const double dr = got[i].Re - ref[i].Re, di = got[i].Im - ref[i].Im;
+            num += dr * dr + di * di;
+            den += ref[i].Re * ref[i].Re + ref[i].Im * ref[i].Im;
+        }
+        return std::sqrt(num / den);
+    }
+
+    // all six transform functions of TwoPhaseMixed against the mixed radix class
+    template <class Make>
+    void compareWithMixedRadix(const char* backend, Make makeTwoPhase, Make makeMixed)
+    {
+        CAPTURE(backend);
+        for (int n : kLengths)
+        {
+            CAPTURE(n);
+            auto a = makeTwoPhase();
+            auto b = makeMixed();
+            a->setup(n);
+            b->setup(n);
+            typedef typename decltype(a)::element_type F;
+            void (F::*fns[6])(complex_vector, complex_vector) const = {&F::fwd, &F::fwd0, &F::fwdu, &F::inv, &F::invu, &F::invn};
+            for (int f = 0; f < 6; ++f)
+            {
+                CAPTURE(f);
+                auto x = makeInput(n);
+                auto ref = x;
+                simd_array<complex_t> work(n);
+                ((*a).*fns[f])(complex_vector{x.data()}, complex_vector{&work});
+                ((*b).*fns[f])(complex_vector{ref.data()}, complex_vector{&work});
+                CHECK(relError(x, ref) < 1e-13);
+            }
+        }
+    }
+
+#define OTFFT_COMPARE_BACKEND(NS) \
+    compareWithMixedRadix(#NS, NS::OTFFT_TwoPhaseMixed::instance, NS::OTFFT_MixedRadix::instance)
+
+    void compareAllBackends()
+    {
+#ifdef OTFFT_WITH_SSE2
+        OTFFT_COMPARE_BACKEND(OTFFT_SSE2);
+#endif
+#ifdef OTFFT_WITH_AVX
+        OTFFT_COMPARE_BACKEND(OTFFT_AVX);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        OTFFT_COMPARE_BACKEND(OTFFT_AVX2);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        OTFFT_COMPARE_BACKEND(OTFFT_AVX512);
+#endif
+    }
+}
+
+TEST_SUITE("otfft_twophasemixed_test")
+{
+
+TEST_CASE("TestTwoPhaseMixedMatchesMixedRadixOneThread")
+{
+    ClassTestThreads threads(1);
+    compareAllBackends();
+}
+
+TEST_CASE("TestTwoPhaseMixedMatchesMixedRadixThreeThreads")
+{
+    ClassTestThreads threads(3);
+    compareAllBackends();
+}
+
+TEST_CASE("TestTwoPhaseMixedMatchesMixedRadixTwelveThreads")
+{
+    ClassTestThreads threads(12);
+    compareAllBackends();
+}
+
+TEST_CASE("TestTwoPhaseMixedPlanSurvivesThreadCountChange")
+{
+    // made with 12 threads and run with 1 and 5; made with 2 and run with 16 (more than its buffers)
+#ifdef OTFFT_WITH_AVX2
+    const int n = 1000000;
+    const auto input = makeInput(n);
+    auto ref = input;
+    auto mixed = OTFFT_AVX2::OTFFT_MixedRadix::instance();
+    mixed->setup(n);
+    simd_array<complex_t> work(n);
+    mixed->fwd0(complex_vector{ref.data()}, complex_vector{&work});
+    const int cases[][2] = {{12, 1}, {12, 5}, {2, 16}};
+    for (const auto& c : cases)
+    {
+        CAPTURE(c[0]);
+        CAPTURE(c[1]);
+        auto f = OTFFT_AVX2::OTFFT_TwoPhaseMixed::instance();
+        {
+            ClassTestThreads plan(c[0]);
+            f->setup(n);
+        }
+        ClassTestThreads run(c[1]);
+        auto x = input;
+        f->fwd0(complex_vector{x.data()}, complex_vector{&work});
+        CHECK(relError(x, ref) < 1e-13);
+    }
+#endif
+}
+
+TEST_CASE("TestTwoPhaseMixedFactorChoice")
+{
+    // M is the largest divisor up to sqrt(n); lengths without a useful pair are refused
+#ifdef OTFFT_WITH_AVX2
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(1000000) == 1000);
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(500000) == 625);
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(19683) == 81);
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(1000) == 0);          // too short
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(2 * 100003) == 0);    // a large prime factor
+    CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::chooseM(31 * 100003) == 0);   // M below 32
+    auto f = OTFFT_AVX2::OTFFT_TwoPhaseMixed::instance();
+    CHECK_THROWS_AS(f->setup(2 * 100003), std::domain_error);
+#endif
+}
+
+TEST_CASE("TestTwoPhaseMixedDefaultRule")
+{
+    // AVX2 and AVX-512: from 250,000 with 4 or more threads, from 500,000 with 2 or more; never with
+    // one thread, never for lengths without a factor pair, never for the SSE2 and AVX backends
+    struct Case { int threads; int n; bool chosen; };
+    const Case cases[] = {
+        {1, 1000000, false}, {2, 400000, false}, {2, 500000, true},   {2, 1000000, true},
+        {4, 200000, false},  {4, 250000, true},  {12, 249999, false}, {12, 300000, true},
+        {12, 1000000, true}, {12, 2 * 100003 * 3, false}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.n);
+#ifdef OTFFT_WITH_AVX2
+        CHECK(OTFFT_AVX2::selectedTwoPhaseMixed(c.n) == c.chosen);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK(OTFFT_AVX512::selectedTwoPhaseMixed(c.n) == c.chosen);
+#endif
+#ifdef OTFFT_WITH_AVX
+        CHECK_FALSE(OTFFT_AVX::selectedTwoPhaseMixed(c.n));
+#endif
+#ifdef OTFFT_WITH_SSE2
+        CHECK_FALSE(OTFFT_SSE2::selectedTwoPhaseMixed(c.n));
+#endif
+    }
+#endif
+}
+
+TEST_CASE("TestTwoPhaseMixedThroughPublicApi")
+{
+    // createComplexFFT and createRealFFT of 1,000,000 with 12 threads (TwoPhaseMixed inside) give the
+    // result of one thread (mixed radix)
+    const int n = 1000000;
+    const auto input = makeInput(n);
+    std::vector<complex_t> one, many;
+    std::vector<double> rin(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i) rin[static_cast<std::size_t>(i)] = input[static_cast<std::size_t>(i)].Re;
+    std::vector<complex_t> rone(static_cast<std::size_t>(n)), rmany(static_cast<std::size_t>(n));
+    {
+        ClassTestThreads threads(1);
+        one = input;
+        OTFFT::Factory::createComplexFFT(n)->fwd(complex_vector{one.data()});
+        OTFFT::Factory::createRealFFT(n)->fwd(rin.data(), complex_vector{rone.data()});
+    }
+    {
+        ClassTestThreads threads(12);
+        many = input;
+        OTFFT::Factory::createComplexFFT(n)->fwd(complex_vector{many.data()});
+        OTFFT::Factory::createRealFFT(n)->fwd(rin.data(), complex_vector{rmany.data()});
+    }
+    CHECK(relError(many, one) < 1e-13);
+    CHECK(relError(rmany, rone) < 1e-13);
+}
+
+}
