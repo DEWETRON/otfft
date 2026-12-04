@@ -59,6 +59,10 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     template <> struct Shape<20> { static constexpr int logm = 10, c =  8; };
     template <> struct Shape<21> { static constexpr int logm = 10, c =  4; };
     template <> struct Shape<22> { static constexpr int logm = 11, c =  4; };
+    // 2^23 and 2^24 (D46): tiles of 2^13 and 2^14 values; M = 2^11 or 2^12 gave the same speed within 0.02
+    // at 2^23, M = 2^12 was 0.06 faster at 2^24 with one thread (Ryzen 9 3900X)
+    template <> struct Shape<23> { static constexpr int logm = 11, c =  4; };
+    template <> struct Shape<24> { static constexpr int logm = 12, c =  4; };
 
     // everything the passes read; owned by FFT0 in otfft_algo_twophase.cpp
     struct Context

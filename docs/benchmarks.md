@@ -3660,3 +3660,41 @@ Against FFTW-measure, real, 12 threads (FFTW from the D44 run, `rfft-fused-mirro
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-direct-input/` (`a_*` first version, `b_*` final;
 `base` is D44; `cmp9.py`).
+TwoPhase for 2^23 and 2^24 (D46)
+--------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Forced through a tuning file** (`avx2 serial|threaded 23|24 TwoPhase`, one run each, time over the built-in choice:
+SixStep with threads, DIF16 with one thread; fresh / resident):
+
+| Threads | N | built-in (us) | M = 2^11 | M = 2^12 |
+| ---: | ---: | ---: | ---: | ---: |
+| 12 | 2^23 | 86,422 / 77,251 | 0.49 / 0.41 | 0.49 / 0.42 |
+| 12 | 2^24 | 196,630 / 177,290 | 0.47 / 0.40 | 0.47 / 0.40 |
+| 4 | 2^23 | 87,355 / 82,067 | 0.56 / 0.47 | 0.57 / 0.48 |
+| 4 | 2^24 | 192,718 / 174,110 | 0.54 / 0.48 | 0.56 / 0.50 |
+| 1 | 2^23 | 164,406 / 154,714 | 0.74 / 0.73 | 0.76 / 0.72 |
+| 1 | 2^24 | 335,821 / 305,266 | 0.77 / 0.81 | 0.76 / 0.75 |
+
+**In the library** (master against D46, alternating, 2 rounds, medians, D46 over master, fresh / resident):
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| complex | 2^22 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 0.99 |
+| complex | 2^23 | **0.53 / 0.46** | **0.56 / 0.50** | **0.63 / 0.59** |
+| complex | 2^24 | **0.43 / 0.37** | **0.54 / 0.48** | **0.68 / 0.65** |
+| real | 2^22 | 0.93 / 0.92 | 0.99 / 1.00 | 1.00 / 1.01 (alone, 3 rounds) |
+| real | 2^23 | 0.97 / 0.98 | 0.99 / 1.00 | 1.00 / 0.99 (alone, 3 rounds) |
+| real | 2^24 | **0.66 / 0.63** | **0.70 / 0.68** | **0.79 / 0.79** |
+| dct | 2^22 | 0.97 / 0.98 | 0.97 / 0.97 | 0.91 / 0.90 (alone, 3 rounds) |
+| dct | 2^23 | 0.98 / 0.97 | 0.95 / 0.95 | 1.01 / 1.00 |
+| dct | 2^24 | **0.91 / 0.89** | **0.88 / 0.87** | **0.84 / 0.83** |
+
+Real and DCT 2^22 with 2 threads (same code) first showed 1.05 to 1.09; on their own, 3 rounds, 0.90 to 1.01.
+
+**Against FFTW-measure, complex, 12 threads** (one FFTW run): 2^23 master 1.36 / 1.46, D46 **0.72 / 0.67**; 2^24 master
+1.59 / 1.74, D46 **0.69 / 0.64**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-2p24/` (`def_*`, `s11_11_*`, `s12_12_*` with
+`tp.txt`; `a_*` library A/B; `c_*` rerun; `fftw_c_t12.csv`).

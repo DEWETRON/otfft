@@ -931,4 +931,24 @@ D45: from 2^20 the real FFT's inner TwoPhase reads the input directly
     inner FFT is TwoPhase (from 2^20 with 2 or more threads; with D43 also with 1 thread). With D40, TwoPhaseMixed
     could do the same (not done). `in` must not overlap the output.
 *   **Revisit when:** TwoPhaseMixed (D40) is merged; or a measurement shows the 2^20 threshold wrong on another CPU.
+D46: TwoPhase for 2^23 and 2^24
+-------------------------------
+*   **What:** the TwoPhase class (D35) also takes the lengths 2^23 (M = 2^11) and 2^24 (M = 2^12), C = 4
+    (`Shape<23>`, `Shape<24>` in `src/otfft_twophase.h`; `Tuning::TWOPHASE_MAX_LOG` = 24). The built-in table gives it
+    to the AVX2 and AVX-512 backends with 2 or more threads there, as from 2^18 (before: SixStep). Tuning files may name
+    TwoPhase up to 2^24. Spec CFFT-17, CFFT-19, FAC-10. This replaces D35's upper limit of 2^22.
+*   **Why:** perf loop: with 12 threads the complex FFT of 2^23 and 2^24 was 1.36 to 1.74x slower than FFTW, and the real
+    FFT of 2^24 (inner 2^23) 1.48 / 1.55x after D44 and D45. SixStep moves the data through memory more often (D35).
+    Ryzen 9 3900X, against master (2 rounds): complex 2^23 and 2^24 0.37 to 0.53 with 12 threads, 0.48 to 0.56 with 4,
+    0.59 to 0.68 with 2; real 2^24 0.63 to 0.79; DCT 2^24 0.83 to 0.91; other lengths unchanged. Against FFTW with 12
+    threads: complex 2^23 0.72 / 0.67, 2^24 0.69 / 0.64 (were 1.36 / 1.46 and 1.59 / 1.74). Forced with one thread
+    through a tuning file it needed 0.72 to 0.81 of DIF16's time. Data: `docs/benchmarks.md`, "TwoPhase for 2^23 and
+    2^24 (D46)".
+*   **Rejected:** M = 2^11 at 2^24 (one thread 0.06 slower, R*C tile of 2^15 values) and M = 2^12 at 2^23 (within 0.02).
+    Larger lengths: the library's tables stop at 2^24.
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); the AVX-512 backend gets the rule unmeasured. The tiles are 2^13 and 2^14
+    values (128 and 256 KiB): a CPU with less than 512 KiB of L2 per core may prefer other shapes. **With D43 merged**,
+    whose one-thread rule ends at `TWOPHASE_MAX_LOG`, TwoPhase is also used with one thread at 2^23 and 2^24; that was
+    measured only through the tuning file (0.72 to 0.81 of DIF16), not as the merged default.
+*   **Revisit when:** D43 is merged (check the one-thread case), or another CPU disagrees.
 
