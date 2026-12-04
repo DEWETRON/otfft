@@ -120,6 +120,10 @@ namespace OTFFT_NAMESPACE
         // do not use threads there (their OMP_THRESHOLD is above these lengths).
         const int THREADED_MIN_LOG = 15;
 
+        // From this length (log2) to Tuning::TWOPHASE_MAX_LOG the AVX2 and AVX-512 backends use
+        // TwoPhase with one thread as well (D43).
+        const int SERIAL_TWOPHASE_MIN_LOG = 20;
+
         // The table is chosen when the plan is made, from the OpenMP thread count at that time.
         int selectAlgorithm(int log_N) noexcept
         {
@@ -149,6 +153,12 @@ namespace OTFFT_NAMESPACE
             // 6 threads); below 2^18 with fewer than 8 threads it is slower (1.1 to 1.3 with 2 or 4).
             if (threaded && log_N >= Tuning::TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG &&
                 (log_N >= 18 || omp_get_max_threads() >= 8))
+                return 8;
+            // and with one thread from 2^20 to 2^22 (D43): on a Ryzen 9 3900X (AVX2 backend) it needs
+            // 0.79-0.83 of the time of DIF8 at 2^20 and 2^21 and 0.61-0.63 of DIF16 at 2^22: each phase
+            // works on child FFTs that fit in the cache, where the table's radix 8 and 16 make one pass
+            // over the whole array per step. From 2^17 to 2^19 it is 1.15-1.9 times slower than DIF8.
+            if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
                 return 8;
 #endif
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];

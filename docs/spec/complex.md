@@ -39,7 +39,8 @@ Rules
     configured OpenMP thread count of 1 (tuned with `tools/ffttune` on an
     Intel and an AMD CPU) and one for more than 1 thread (the upstream table
     except 2^16 and 2^17, which are DIF4, D25), used from length 2^15 up; below 2^15 the serial table is
-    used also with several threads. The thread count is read when the plan is made, so a plan
+    used also with several threads. With the AVX2 and AVX-512 backends TwoPhase replaces both tables for some
+    lengths (CFFT-19). The thread count is read when the plan is made, so a plan
     keeps its algorithm if `omp_set_num_threads` is called later. The result
     does not depend on the table. (`otfft_algorithm_table_test:
     TestPowerOfTwoOneThread, TestPowerOfTwoSeveralThreads,
@@ -84,10 +85,11 @@ Rules
     For other lengths the class refuses: `setup` throws `std::domain_error`.
     (`TestTwoPhasePlanSurvivesThreadCountChange`, `TestTwoPhaseOtherLengthsAreRefused`)
 *   **CFFT-19** `[done]` The built-in table gives TwoPhase to the AVX2 and AVX-512 backends when more than one
-    OpenMP thread is configured: for 2^18 to 2^22, and for 2^16 and 2^17 with 8 or more threads. Never with one thread,
-    never outside 2^16 to 2^22, never for the SSE2 and AVX backends. A tuning file wins over this rule. The rule comes from
-    one CPU (a Ryzen 9 9950X, AVX2 backend, 2 to 16 threads). (`TestTwoPhaseDefaultTable,
-    TestTwoPhaseTuningFileWinsOverDefaultTable`; the speed is in `docs/benchmarks.md`, not in a test)
+    OpenMP thread is configured: for 2^18 to 2^22, and for 2^16 and 2^17 with 8 or more threads. With one thread it
+    gives TwoPhase for 2^20 to 2^22 (D43). Never outside 2^16 to 2^22, never for the SSE2 and AVX backends. A tuning
+    file wins over this rule. The rule comes from two CPUs (a Ryzen 9 9950X, AVX2 backend, 2 to 16 threads; the
+    one-thread part from a Ryzen 9 3900X). (`TestTwoPhaseDefaultTable, TestTwoPhaseTuningFileWinsOverDefaultTable,
+    TestTwoPhaseWholeArrayOneThread`; the speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

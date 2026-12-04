@@ -304,6 +304,14 @@ TEST_CASE("TestTwoPhaseWholeArrayLargestLengthEightThreads")
     compareAllBackends(22);
 }
 
+TEST_CASE("TestTwoPhaseWholeArrayOneThread")
+{
+    // the lengths the default table gives TwoPhase with one thread (D43)
+    ClassTestThreads threads(1);
+    compareAllBackends(20);
+    compareAllBackends(21);
+}
+
 TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
 {
     // made with 8 threads and run with 1 and 3; made with 2 and run with 16 (more than the tiles)
@@ -321,8 +329,8 @@ TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
 TEST_CASE("TestTwoPhaseDefaultTable")
 {
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
-    // from 2^18 to 2^22 with 2 or more threads, 2^16 and 2^17 from 8 threads; never with one thread,
-    // never outside 2^16 to 2^22, and never to the SSE2 and AVX backends.
+    // from 2^18 to 2^22 with 2 or more threads, 2^16 and 2^17 from 8 threads, 2^20 to 2^22 with one
+    // thread (D43); never outside 2^16 to 2^22, and never to the SSE2 and AVX backends.
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
@@ -330,7 +338,8 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         {8, 16, true},   {8, 17, true},   {8, 18, true},
         {4, 16, false},  {4, 17, false},  {4, 18, true},   {4, 22, true},
         {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},
-        {1, 16, false},  {1, 20, false},  {1, 22, false}};
+        {1, 16, false},  {1, 18, false},  {1, 19, false},  {1, 20, true},   {1, 21, true},   {1, 22, true},
+        {1, 23, false}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {

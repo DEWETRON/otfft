@@ -668,7 +668,8 @@ D35: a two-phase threaded FFT (TwoPhase) for 2^16 to 2^22, chosen by default wit
     interrupted) and keep the old table. Other CPUs may want other thresholds: `ffttune --threads T --out` finds them.
     Only the forward complex transform was timed in the library. At 2^16 and 2^17 with fewer than 8 threads, and at 2^19
     with 6 threads, it is slower or equal. It is about 1.2x to 2.2x slower than the existing code on one thread (prototype),
-    so it is never used with one thread. FFTW is still faster with 16 threads at most lengths.
+    so it is never used with one thread (from 2^20 to 2^22 replaced by D43). FFTW is still faster with 16 threads at
+    most lengths.
 *   **Revisit when:** a measurement on another CPU (3900X, Intel) or with the SSE2, AVX and AVX-512 backends disagrees
     with the rule; or the work buffer can be padded (D31); or the tile movement (the strided 64-byte pieces cost about twice the
     bandwidth bound) is reworked.
@@ -724,3 +725,29 @@ D37: the benchmark treats the input of every library the same way and does not l
     default sizes took 7.4 minutes with 1 thread and 7.3 with 12.
 *   **Revisit when:** a caller's real data flow is known and differs from both modes (for example data written by
     several threads), or planning without a limit makes runs impractical.
+
+D43: TwoPhase with one thread from 2^20 to 2^22 (AVX2, AVX-512)
+--------------------------------------------------------------
+*   **What:** the built-in table gives TwoPhase (D35) to the AVX2 and AVX-512 backends with one OpenMP thread for the
+    lengths 2^20 to 2^22 (`SERIAL_TWOPHASE_MIN_LOG` in `src/otfft_algo.cpp`). Before it was DIF8 at 2^20 and 2^21
+    and DIF16 at 2^22. The real FFT and the DCT get it for their inner complex FFT, at 2^21 to 2^23. Spec CFFT-19.
+    This replaces the part of D35 that never used TwoPhase with one thread.
+*   **Why:** on a Ryzen 9 3900X (AVX2 backend, GCC) the one-thread complex FFT was 1.10 to 1.49x slower than FFTW
+    from 2^20 (perf loop, gap 7). With TwoPhase it needs 0.65 to 0.79 of the time from 2^20 to 2^22, and 0.85 to 0.97 of
+    FFTW's; the real FFT and DCT at 2^21 to 2^23 need 0.78 to 0.90 of the time. The radix-8 and radix-16 Stockham
+    code makes one pass over the whole array (16 MiB at 2^20, more than the 3900X's L3 slice) per step; TwoPhase
+    makes two, with child FFTs that fit in the cache. FFTW 3.3.10's one-thread plans (`FFTW_MEASURE`) split the same
+    way: at 2^20 a tiled transposition, 128 sub-transforms of 8,192 values and one buffered radix-128 step
+    (`dft-ct-dit/128`, `dftw-genericbuf/64-128-8192`, `dft-indirect-before`); at 2^22 radix 512 over 8,192
+    (`dft/ct.c`, `dft/dftw-genericbuf.c`, `dft/indirect.c`; the idea only, no code).
+    Data: `docs/benchmarks.md`, "TwoPhase with one thread (D43)".
+*   **Rejected:** TwoPhase with one thread from 2^17 to 2^19 (1.15 to 1.9x slower than DIF8 there: the whole array
+    fits in the L3 and the extra twiddle pass costs more than it saves); SixStep with one thread (0.80 to 0.91 of DIF8
+    only at 2^21 and 2^22, 1.14 to 1.68x slower below); a new tile shape for one thread (not needed for the gain, and
+    each shape is another case to test); 2^23 and 2^24 (TwoPhase exists only up to 2^22).
+*   **Limit:** measured on **one CPU** (Ryzen 9 3900X) and the AVX2 backend only. The one-thread table was tuned on an
+    Intel Core Ultra 7 268V and a Ryzen 9 9950X, and D35's prototype on the 9950X found TwoPhase 1.2 to 2.2x slower with
+    one thread (lengths not recorded); the AVX-512 backend gets the rule unmeasured. A tuning file restores the old
+    choice (`avx2 serial 20 DIF8`, FAC-9). 2^23 and 2^24 stay 1.25 to 1.43x slower than FFTW.
+*   **Revisit when:** a measurement on the 9950X or an Intel CPU disagrees (run `ffttune --threads 1`); or TwoPhase
+    is extended to 2^23 and 2^24.
