@@ -418,9 +418,9 @@ namespace OTFFT_NAMESPACE
     *  Real FFT
     ******************************************************************************/
 
-    RFFT::RFFT() noexcept : N(0), fft(), weight(), U(0) {}
+    RFFT::RFFT() noexcept : N(0), parallelSplit(false), fft(), weight(), U(0) {}
 
-    RFFT::RFFT(int n) : N(0), fft(), weight(), U(0)
+    RFFT::RFFT(int n) : N(0), parallelSplit(false), fft(), weight(), U(0)
     {
         setup(n);
     }
@@ -437,6 +437,15 @@ namespace OTFFT_NAMESPACE
         N = n;
         for (log_N = 0; n > 1; n >>= 1) log_N++;
         fft.setup(N/2, true);
+        // The split of the forward functions runs on all threads from OMP_THRESHOLD, and below it when
+        // the inner FFT is TwoPhase on several threads (D44): its output and work buffer are then
+        // spread over the caches of all cores, and one thread fetching them was 1.15-1.4x slower.
+        parallelSplit = N >= OMP_THRESHOLD;
+#ifdef _OPENMP
+        if (!parallelSplit && N == (1 << log_N) && log_N >= 2 && log_N <= 25 &&
+            omp_get_max_threads() > 1 && selectAlgorithm(log_N - 1, true) == 8)
+            parallelSplit = true;
+#endif
         weight.setup(N+1); U = &weight;
         const double theta0 = 2*M_PI/N;
         const int Nh = N/2;
@@ -505,29 +514,34 @@ namespace OTFFT_NAMESPACE
         fft.fwd0(z, y);
         y[0] = (z[0].Re + z[0].Im) / N;
         z[0] = (z[0].Re - z[0].Im) / N;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rN,       subpz(a, c));
+                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rN,       subpz(a, c));
+                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 
@@ -542,29 +556,34 @@ namespace OTFFT_NAMESPACE
         fft.fwd0(z, y);
         y[0] = z[0].Re + z[0].Im;
         z[0] = z[0].Re - z[0].Im;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],          subpz(a, c));
-                setpz(y[Nh-k], cnjpz(addpz(b, c)));
+                const xmm lo = subpz(a, c);
+                const xmm hi = cnjpz(addpz(b, c));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],          subpz(a, c));
-                setpz(y[Nh-k], cnjpz(addpz(b, c)));
+                const xmm lo = subpz(a, c);
+                const xmm hi = cnjpz(addpz(b, c));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 
@@ -581,29 +600,34 @@ namespace OTFFT_NAMESPACE
         fft.fwd0(z, y);
         y[0] = (z[0].Re + z[0].Im) / sN;
         z[0] = (z[0].Re - z[0].Im) / sN;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rsN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rsN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rsN,       subpz(a, c));
+                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rsN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rsN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rsN,       subpz(a, c));
+                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 

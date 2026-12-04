@@ -1,0 +1,8 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,dct,pow2all,524288,2,3856276.0,3843355.0,6458.0,8076.6,3.74e-16,0.5,ok,79881.0,fresh
+OTFFT-avx2,dct,pow2all,524288,2,3485333.0,3473022.0,7145.3,8076.6,3.74e-16,0.5,ok,0.0,resident
+OTFFT-avx2,dct,pow2all,1048576,2,,,,14971.6,3.22e-16,0.5,too_slow,,
+OTFFT-avx2,dct,pow2all,2097152,2,,,,30334.7,3.31e-16,0.5,too_slow,,
+OTFFT-avx2,dct,pow2all,4194304,2,,,,61092.0,4.27e-16,0.5,too_slow,,
+OTFFT-avx2,dct,pow2all,8388608,2,,,,122661.6,4.71e-16,0.5,too_slow,,
+OTFFT-avx2,dct,pow2all,16777216,2,,,,245390.2,4.8e-16,0.5,too_slow,,

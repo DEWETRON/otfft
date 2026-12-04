@@ -875,3 +875,34 @@ D43: TwoPhase with one thread from 2^20 to 2^22 (AVX2, AVX-512)
     choice (`avx2 serial 20 DIF8`, FAC-9). 2^23 and 2^24 stay 1.25 to 1.43x slower than FFTW.
 *   **Revisit when:** a measurement on the 9950X or an Intel CPU disagrees (run `ffttune --threads 1`); or TwoPhase
     is extended to 2^23 and 2^24.
+D44: the real FFT's split writes the mirrored half, and runs threaded when the inner FFT is TwoPhase
+---------------------------------------------------------------------------------------------------
+*   **What:** in `RFFT::fwd`, `fwd0` and `fwdu` (`src/otfft_algo.cpp`) step k of the split writes y[k] and
+    y[N/2-k] and also their conjugates y[N-k] and y[N/2+k]. Those two are z[N/2-k] and z[k], the inputs that step
+    has just read and that no other step reads, so the loop stays in place and race free; the separate mirror
+    loop over y[1..N/2-1] is gone. The split runs on all threads from 2^20 as before (D30), and below that when
+    the plan's complex FFT of length N/2 is TwoPhase with more than one thread (`RFFT::parallelSplit`, set in
+    `setup`). Spec RFFT-7, RFFT-9.
+*   **Why:** perf loop gap 3, the real FFT of 2^22 with 12 threads, was 1.16 / 1.22x slower than FFTW (fresh /
+    resident) on a Ryzen 9 3900X. Of its 16.8 ms the inner FFT took about 7.5 ms; the copy, the split and the
+    mirror (one more read and write of 32 MiB) the rest. FFTW's real FFT has no mirror pass at all (`rdft/ct-hc2c.c`
+    does the split inside the last pass and writes N/2+1 values; the idea of fewer passes only, no code); OTFFT's
+    API writes all N values, so the mirror is folded into the split instead. A first version kept the split on
+    one thread below 2^20: with 12 threads that made real 2^17 to 2^19 1.15 to 1.39x slower, because TwoPhase leaves
+    its output and the work buffer (the lower half of y) in the caches of all cores. With the threaded split
+    those lengths need 0.69 to 0.80 of the time of master.
+    Result, against master (2 rounds): with 12 threads real 0.69 to 0.92 from 2^17 (2^22: 0.87, against FFTW
+    1.02 / 1.06), DCT 0.83 to 0.97; with 4 and 2 threads 0.76 to 1.02; with 1 thread real and DCT 0.90 to 1.00
+    (single cases at 1.0 to 1.05 were noise when run on their own). Data: `docs/benchmarks.md`, "Real FFT: the
+    split writes the mirrored half (D44)".
+*   **Rejected:** the merged loop on one thread below 2^20 whatever the inner FFT (the slowdown above); the
+    threshold 2^17 for all thread counts (iteration 1 of the perf loop: 2 threads up to 1.68x slower with the old
+    two loops); a threaded input copy (no gain in the prototype, iteration 3); writing only N/2+1 values as FFTW
+    does (an API change: RFFT-1 promises the whole spectrum).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The rule for the threaded split follows the table's choice of
+    TwoPhase (D35), so a tuning file that gives TwoPhase changes it too. Only powers of two get the exception;
+    other lengths below 2^20 keep the split on one thread. The inverse functions are unchanged (they have no
+    mirror). N = 2 crashes, as before.
+*   **Revisit when:** the copy of the input (3.3 to 3.7 ms of the 2^22 case) is folded into the inner FFT's first
+    pass; or the real FFT gets a TwoPhase of its own with the split in phase 2, as FFTW's hc2c.
+
