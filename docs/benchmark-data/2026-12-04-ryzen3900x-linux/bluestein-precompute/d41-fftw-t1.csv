@@ -1,0 +1,13 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+FFTW-measure,complex,prime,1009,1,18744.1,18528.1,2685.8,63951.4,5.73e-16,1,ok,130.3,fresh
+FFTW-measure,complex,prime,1009,1,18648.1,18534.0,2699.6,63951.4,5.73e-16,1,ok,0.0,resident
+PocketFFT,complex,prime,1009,1,46034.4,45782.5,1093.6,51.8,0,1,ok,129.2,fresh
+PocketFFT,complex,prime,1009,1,45769.6,45529.2,1099.9,51.8,0,1,ok,0.0,resident
+FFTW-measure,complex,prime,10007,1,397395.0,395421.7,1673.1,613023.2,8.11e-16,1,ok,2325.2,fresh
+FFTW-measure,complex,prime,10007,1,391506.7,389058.3,1698.3,613023.2,8.11e-16,1,ok,0.0,resident
+PocketFFT,complex,prime,10007,1,1258615.5,1249565.5,528.3,1481.6,0,1,ok,2400.0,fresh
+PocketFFT,complex,prime,10007,1,1254745.5,1246645.5,529.9,1481.6,0,1,ok,0.0,resident
+FFTW-measure,complex,prime,100003,1,2793194.0,2775193.0,2973.3,2324535.3,9.52e-16,1,ok,32480.0,fresh
+FFTW-measure,complex,prime,100003,1,2668983.0,2659242.0,3111.7,2324535.3,9.52e-16,1,ok,0.0,resident
+PocketFFT,complex,prime,100003,1,16224718.0,16130348.0,511.9,18648.1,0,1,ok,29550.0,fresh
+PocketFFT,complex,prime,100003,1,15664824.0,15563142.0,530.2,18648.1,0,1,ok,0.0,resident

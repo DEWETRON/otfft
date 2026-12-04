@@ -3458,4 +3458,23 @@ the inverse transform.
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-mixed/` (`d40-base-*`, `d40-new-*`,
 `d40-fftw-t12.csv`, `sm-t1.csv` and `sm-t12.csv` (1 against 12 threads before), the prototype `tpmix.cpp`,
+Bluestein: the kernel's spectrum made in setup (D41)
+----------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds complex --sizes
+prime --threads T --input fresh,resident --lib OTFFT-avx2`, master and D41 alternating, 3 rounds, medians, new over old
+(fresh / resident), and the D41 build against FFTW-measure (one run):
+
+| N | 1 thread | 12 threads | vs FFTW, 1 thread | vs FFTW, 12 threads |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,009 | 0.60 / 0.59 (18.0 -> 10.7 us) | 0.59 / 0.58 | 0.57 / 0.56 | 0.19 / 0.19 |
+| 10,007 | 0.64 / 0.63 (385 -> 246 us) | 0.63 / 0.62 | 0.61 / 0.62 | 1.00 / 1.00 |
+| 100,003 | 0.58 / 0.61 (6,347 -> 3,648 us) | 0.62 / 0.61 | 1.31 / 1.42 | 1.05 / 0.98 |
+
+A note on the evaluation: with one thread `otfft_bench` also runs the reference (PocketFFT) and writes it to the same
+CSV; a script that keys the rows by kind, length and input without the library takes the PocketFFT row. The scripts
+in this data folder filter by library.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-precompute/` (`d41-base-*`, `d41-new-*`,
+`d41-fftw-t1.csv`, `d41-fftw-t12.csv`, `blu.cpp` (direct timing of `createComplexFFT` with 1 and 12 threads),
 `compare.py`, `ratio.py`).

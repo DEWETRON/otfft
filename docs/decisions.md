@@ -801,3 +801,25 @@ D40: TwoPhaseMixed, a two-phase threaded FFT for lengths that are not a power of
     Bluestein, CFFT-7).
 *   **Revisit when:** another CPU or backend is measured; the rule's limits move with the thread count, so a CPU with
     other core groups may want others; or the twiddle pass is vectorized (then shorter lengths may gain).
+D41: Bluestein makes the spectrum of its chirp kernel once, in setup
+--------------------------------------------------------------------
+*   **What:** `Bluestein::setup` stores the chirp c[p] = W_2N^(p^2) (N values) and the FFT of the kernel conj(c[|p|]),
+    padded to L and scaled by 1/L (L values). Each call multiplies by the chirp, does one forward FFT of length L,
+    multiplies by the stored spectrum (the inverse transform reads it mirrored and conjugated, which is the spectrum of
+    its kernel c[|p|]), does one unscaled inverse FFT, and multiplies by the chirp and the scale. The eight functions
+    share one implementation. Before, every call built the kernel again, transformed it (three FFTs of length L instead
+    of two), normalized with `invn` (one more pass) and computed `p*p % 2N` in 64 bits for every value. Memory is the
+    same (the kernel's spectrum replaces the second work array; the chirp table of N values replaces the table of 2N+1).
+    Spec BLU-7.
+*   **Why:** the complex FFT of the prime lengths 10,007 and 100,003 was 1.8x to 2.5x slower than FFTW (D37). Ryzen 9
+    3900X, AVX2, new over old, 3 alternating rounds, fresh / resident: 1 thread 1,009 0.60 / 0.59, 10,007 0.64 / 0.63,
+    100,003 0.58 / 0.61; 12 threads 0.58 to 0.63. Against FFTW: 1 thread 0.57x (1,009), 0.62x (10,007), 1.31x / 1.42x
+    (100,003); 12 threads 0.19x, 1.00x, 1.05x / 0.98x. This is the usual form of Bluestein's algorithm; it is not taken
+    from FFTW (which uses Rader's algorithm for primes). Data: `docs/benchmarks.md`, "Bluestein: the kernel's spectrum
+    made in setup (D41)".
+*   **Rejected:** a second stored spectrum for the inverse (the mirrored read gives it without L more values); keeping
+    the `invn` of the convolution (the 1/L goes into the stored spectrum for free).
+*   **Limit:** one CPU. The padded length is still the next power of two at or above 2N-1 (up to 2x the needed length; a
+    smooth length, for example 200,704 instead of 262,144 for 100,003, was not tried). `setup` does one more FFT of
+    length L.
+*   **Revisit when:** a smooth padded length is tried (Rader for primes is the other option).
