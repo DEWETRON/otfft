@@ -950,6 +950,37 @@ namespace OTFFT_NAMESPACE
         chirp.destroy();
     }
 
+    // The length L >= m of the convolution (D42). Candidates: the next power of two, and the smallest
+    // 2^a 3^b 5^c >= m with b <= 3 and c <= 2 (the mixed radix code takes 3.0 to 3.8 ns per value for
+    // these on a Ryzen 9 3900X, about as much as the power-of-two code with one thread, which is
+    // slower per value from 2^18). The power-of-two code uses threads from about 2^15 and the mixed
+    // radix code only from 2^19 (D30), so with 4 or more threads the power of two is kept from 2^19,
+    // and at 2^18 unless the other candidate is at most 3/4 of it.
+    int Bluestein::paddedLength(const int m) noexcept
+    {
+        int pow2 = 1;
+        while (pow2 < m) pow2 *= 2;
+        long long best = pow2;
+        for (int b = 0, f3 = 1; b <= 3; b++, f3 *= 3)
+            for (int c = 0, f5 = 1; c <= 2; c++, f5 *= 5) {
+                long long v = static_cast<long long>(f3) * f5;
+                while (v < m) v *= 2;
+                if (v < best) best = v;
+            }
+        int threads = 1;
+#ifdef _OPENMP
+        threads = omp_get_max_threads();
+#endif
+        if (threads >= 4 && (pow2 >= (1 << 19) || (pow2 == (1 << 18) && 4 * best > 3LL * pow2))) return pow2;
+        return static_cast<int>(best);
+    }
+
+    // for unit_tests/otfft_bluestein_test.cpp (D42)
+    int bluesteinPaddedLength(int m) noexcept
+    {
+        return Bluestein::paddedLength(m);
+    }
+
     // X[k] = conj(c[k]) * sum_p (x[p] c[p]) conj(c[k-p]) with c[p] = W_2N^(p^2) for the forward
     // transform (conjugates swapped for the inverse): a convolution of length L >= 2N-1. The kernel
     // conj(c[|p|]) does not depend on x, so its spectrum is made once here, scaled by 1/L; each call
@@ -959,7 +990,7 @@ namespace OTFFT_NAMESPACE
         if (n < 1) return;
         N = n;
         const int N2 = 2*N;
-        for (L = 1; L < N2 - 1; L *= 2);
+        L = paddedLength(N2 - 1);
         fft.setup(L);
         work1.setup(L); a = &work1;
         kernel.setup(L); B = &kernel;
@@ -989,14 +1020,13 @@ namespace OTFFT_NAMESPACE
     void Bluestein::transform(complex_vector x, const bool inverse, const double scale) const noexcept
     {
         if (N < 2) return;
-        const int mask = L - 1;
         const xmm s = cmplx(scale, scale);
         if (N < OMP_THRESHOLD) {
             if (inverse) for (int p = 0; p < N; p++) setpz(a[p], mulpz(getpz(x[p]), cnjpz(getpz(c[p]))));
             else         for (int p = 0; p < N; p++) setpz(a[p], mulpz(getpz(x[p]), getpz(c[p])));
             for (int p = N; p < L; p++) a[p] = 0;
             fft.fwd0(a);
-            if (inverse) for (int k = 0; k < L; k++) setpz(a[k], mulpz(getpz(a[k]), cnjpz(getpz(B[(L-k) & mask]))));
+            if (inverse) for (int k = 0; k < L; k++) setpz(a[k], mulpz(getpz(a[k]), cnjpz(getpz(B[k == 0 ? 0 : L-k]))));
             else         for (int k = 0; k < L; k++) setpz(a[k], mulpz(getpz(a[k]), getpz(B[k])));
             fft.inv0(a);
             if (inverse) for (int p = 0; p < N; p++) setpz(x[p], mulpd(s, mulpz(getpz(a[p]), cnjpz(getpz(c[p])))));
@@ -1014,7 +1044,7 @@ namespace OTFFT_NAMESPACE
             fft.fwd0(a);
             #pragma omp parallel for schedule(static)
             for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), inverse ? cnjpz(getpz(B[(L-k) & mask])) : getpz(B[k])));
+                setpz(a[k], mulpz(getpz(a[k]), inverse ? cnjpz(getpz(B[k == 0 ? 0 : L-k])) : getpz(B[k])));
             fft.inv0(a);
             #pragma omp parallel for schedule(static)
             for (int p = 0; p < N; p++)

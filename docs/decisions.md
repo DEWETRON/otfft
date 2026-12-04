@@ -823,3 +823,29 @@ D41: Bluestein makes the spectrum of its chirp kernel once, in setup
     smooth length, for example 200,704 instead of 262,144 for 100,003, was not tried). `setup` does one more FFT of
     length L.
 *   **Revisit when:** a smooth padded length is tried (Rader for primes is the other option).
+
+D42: Bluestein pads to a smooth length, not always to a power of two
+--------------------------------------------------------------------
+*   **What:** the length L of Bluestein's convolution (`Bluestein::paddedLength`) is the smallest 2^a 3^b 5^c with
+    b <= 3 and c <= 2 at or above 2N-1, which is done by the mixed radix code. With 4 or more OpenMP threads when the
+    plan is made it is the next power of two if that is 2^19 or more, or if it is 2^18 and the smooth length is more
+    than 3/4 of it. Spec BLU-8.
+*   **Why:** the next power of two is up to 2x the needed length (262,144 for N = 100,003, which needs 200,005). On a
+    Ryzen 9 3900X the mixed radix code takes 3.0 to 3.8 ns per value for these forms (2^a times 1, 3, 5, 9, 15, 25,
+    27, 45, 49; 2^2 3^4 5^4 4.5) from 2^15 to 2^18, the power-of-two code 2.6 to 2.9 ns at 2^15 and 2^16 and 4.0 to 6.0
+    ns from 2^17 with one thread (FFT of 262,144: 1,519 us, of 204,800: 790 us). With 4 and 12 threads the power-of-two
+    code is threaded and the mixed radix code is not below 2^19 (D30): 262,144 took 811 / 645 us, 204,800 829 / 773
+    us, 163,840 569 / 557 us, and from 2^19 the power of two wins (524,288 1,792 / 1,503 us against 409,600 2,146 /
+    2,144 us). In the library against D41 (3 alternating rounds, fresh / resident): 10,007 0.63 to 0.67 with 1, 4 and
+    12 threads; 100,003 0.57 / 0.56 with 1 thread; 1,009 and 100,003 with 4 or 12 threads keep their length (0.97 to
+    1.05, and 0.995 to 0.998 when run on their own). Against FFTW: 1 thread 0.39x (10,007), 0.72x (100,003; was 1.31x
+    / 1.42x); 12 threads 0.62x (10,007), about 1.0x (100,003). Data: `docs/benchmarks.md`, "Bluestein: a smooth padded
+    length (D42)".
+*   **Rejected:** a factor 7 (2^12 7^2 = 200,704 was as fast as 204,800, but 7 is a slower radix in general and was
+    not needed for these lengths); 3^4 and 5^3 or more (202,500 was 4.5 ns per value); timing both lengths in `setup`
+    (OTFFT plans do not measure).
+*   **Limit:** one CPU; the rule for 4 or more threads rests on lengths 2^15 to 2^19 measured with 1, 2, 4 and 12
+    threads. With D40 (TwoPhaseMixed) a smooth length from 250,000 with 4 or more threads is threaded, so the rule may
+    want to keep the smooth length there too. The plan's length depends on the thread count when it is made.
+*   **Revisit when:** D40 is merged (measure Bluestein from N = 125,000 with 4 or more threads), or another CPU is
+    measured.
