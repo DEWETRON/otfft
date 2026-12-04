@@ -183,7 +183,7 @@ namespace OTFFT_NAMESPACE
         {
 #if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
             const int threads = omp_get_max_threads();
-            const bool large = (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000);
+            const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000);
             return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
 #else
             (void)n;

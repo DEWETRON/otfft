@@ -234,13 +234,15 @@ TEST_CASE("TestTwoPhaseMixedFactorChoice")
 
 TEST_CASE("TestTwoPhaseMixedDefaultRule")
 {
-    // AVX2 and AVX-512: from 250,000 with 4 or more threads, from 500,000 with 2 or more; never with
-    // one thread, never for lengths without a factor pair, never for the SSE2 and AVX backends
+    // AVX2 and AVX-512: from 100,000 with 8 or more threads (D49), from 250,000 with 4 or more, from
+    // 500,000 with 2 or more; never with one thread, never for lengths without a factor pair, never for
+    // the SSE2 and AVX backends
     struct Case { int threads; int n; bool chosen; };
     const Case cases[] = {
         {1, 1000000, false}, {2, 400000, false}, {2, 500000, true},   {2, 1000000, true},
-        {4, 200000, false},  {4, 250000, true},  {12, 249999, false}, {12, 300000, true},
-        {12, 1000000, true}, {12, 2 * 100003 * 3, false}};
+        {4, 200000, false},  {4, 250000, true},  {7, 200000, false},  {8, 99999, false},
+        {8, 100000, true},   {12, 99999, false}, {12, 100000, true},  {12, 249999, true},
+        {12, 300000, true},  {12, 1000000, true}, {12, 2 * 100003 * 3, false}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {

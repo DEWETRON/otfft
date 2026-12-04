@@ -107,11 +107,13 @@ Rules
     never runs more threads than it has buffers for (set at plan time) or than `omp_get_max_threads()` allows at the
     call. (`TestTwoPhaseMixedPlanSurvivesThreadCountChange`)
 *   **CFFT-22** `[done]` With the AVX2 and AVX-512 backends a complex FFT whose length is not a power of two gets
-    TwoPhaseMixed instead of the mixed radix class from N = 250,000 with 4 or more OpenMP threads and from N = 500,000
-    with 2 or more, if the length has a factor pair (CFFT-20). Never with one thread, never for the SSE2 and AVX
-    backends. The real FFT and the DCT get it for their complex FFT of N/2 by the same rule; the real FFT of 1,000,000 with 12
-    threads matches the one with one thread. The rule comes from one CPU (a Ryzen 9 3900X). (`TestTwoPhaseMixedDefaultRule,
-    TestTwoPhaseMixedThroughPublicApi`; the speed is in `docs/benchmarks.md`)
+    TwoPhaseMixed instead of the mixed radix class from N = 100,000 with 8 or more OpenMP threads (D49), from
+    N = 250,000 with 4 or more and from N = 500,000 with 2 or more, if the length has a factor pair (CFFT-20). Never
+    with one thread, never for the SSE2 and AVX backends. The real FFT and the DCT get it for their complex FFT of
+    N/2 by the same rule; the real FFT of 1,000,000 with 12 threads matches the one with one thread. The rule comes
+    from one CPU (a Ryzen 9 3900X). (`TestTwoPhaseMixedDefaultRule, TestTwoPhaseMixedThroughPublicApi`;
+    `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions` at 200,000 with 8 threads; the speed is
+    in `docs/benchmarks.md`)
 *   **CFFT-23** `[done]` TwoPhaseMixed's internal `fwd0From(in, x, y)` (the interface D45 added) computes `fwd0` of
     `in` into `x` without changing `in`: its first phase gathers from `in` instead of `x`. `in` must not overlap `x`
     or `y`. The result is that of `fwd0` on a copy of `in`, bit for bit, on every backend with 1 and 12 threads at the

@@ -984,3 +984,27 @@ D48: TwoPhaseMixed reads the real FFT's input directly
     input directly already wins.
 *   **Limit:** one CPU (Ryzen 9 3900X, AVX2). `in` must not overlap the output (as D45).
 *   **Revisit when:** TwoPhaseMixed's thresholds change, or the real FFT's inner FFT gets another algorithm.
+
+D49: TwoPhaseMixed from 100,000 with 8 or more threads
+------------------------------------------------------
+*   **What:** the default rule of D40 gets a third case: a length that is not a power of two gets TwoPhaseMixed from
+    N = 100,000 when 8 or more OpenMP threads are available (AVX2/AVX-512, factor pair required as before). The cases
+    of D40 (250,000 with 4 threads, 500,000 with 2) stay. The real FFT and the DCT follow for their inner FFT of N/2,
+    and with it D47's threaded split and D48's direct input. Spec CFFT-22.
+*   **Why:** perf loop: with 12 threads the complex FFT of 100,000 was 2.44x slower than FFTW with the input in the
+    cache (386 vs 158 us): the mixed radix class runs on one thread below 2^19 (D30), so OTFFT gained nothing from
+    cached data. Ryzen 9 3900X, same binary with the rule switched by an environment variable (scratch only), 3
+    rounds, new over old, fresh / resident: complex 100,000 0.97-1.03 / 0.75-0.77 (8 threads), 0.95-1.00 / 0.71-0.75
+    (12); with a scratch program on the public API, complex 150,000 and 200,000 0.63-0.68 (8 and 12 threads), real
+    200,000 0.83-0.86 / 0.69-0.72; real and DCT 100,000 (inner 50,000, unchanged) and 1,000,000 0.98-1.01. Against
+    FFTW with 12 threads: complex 100,000 0.82 / about 1.8 (was 0.83 / 2.44). Data: `docs/benchmarks.md`,
+    "TwoPhaseMixed from 100,000 with 8 or more threads (D49)".
+*   **Rejected:** the same lower bound with 4 threads (complex 100,000 fresh 1.27, resident 1.03-1.04 slower); a
+    bound of 50,000, which also gives TwoPhaseMixed to the real FFT and the DCT of 100,000 (real fresh 1.13-1.33,
+    DCT 1.35-1.53 slower, with 4 and 12 threads).
+*   **Limit:** one CPU (Ryzen 9 3900X, 12 cores, AVX2); 9 to 11 threads and other CPUs are not measured. The complex
+    prime 100,003 looked 1.04-1.20 slower in a run after other lengths, but alone it is unchanged (0.99 / 1.00): with
+    4 or more threads its Bluestein FFT pads to 2^18 (D42), which the rule does not touch; the difference was the
+    process state the bench leaves behind.
+*   **Revisit when:** a CPU with fewer cores per L3 than the 3900X is measured, or the mixed radix class gets threaded
+    passes that scale (D30).

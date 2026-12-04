@@ -1,0 +1,3 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,complex,prime,100003,8,1874618.5,1853238.0,4430.3,7122.6,1.57e-15,1,ok,27260.0,fresh
+OTFFT-avx2,complex,prime,100003,8,1728642.0,1691252.0,4804.4,7122.6,1.57e-15,1,ok,0.0,resident

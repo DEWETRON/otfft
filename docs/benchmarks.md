@@ -3737,3 +3737,37 @@ The 100,000 lengths run the same code as before (their inner FFT is not TwoPhase
 1.06 / 1.10 -> **0.95 / 0.96**.
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/mixed-direct-input/`.
+
+TwoPhaseMixed from 100,000 with 8 or more threads (D49)
+-------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. One binary (D48 plus a scratch
+environment switch for the rule), so both variants run the same code apart from the rule. `otfft_bench --kinds
+complex --sizes smooth,prime --min-n 100000 --input fresh,resident --lib OTFFT-avx2`, alternating, 3 rounds,
+medians, new rule over old, fresh / resident:
+
+| Kind | N | 8 threads | 12 threads |
+| --- | ---: | ---: | ---: |
+| complex | 100,000 | 0.97 / **0.75** | 0.95 / **0.71** |
+| complex | 100,003 (alone) | 0.99 / 1.00 | |
+| complex | 1,000,000 | 0.99 / 0.99 | 0.98 / 0.98 |
+| real | 100,000 | 1.01 / 1.01 | 1.00 / 1.01 |
+| dct | 100,000 | 1.00 / 1.00 | 1.00 / 1.00 |
+
+Lengths the bench does not have, scratch program on the public API (fresh: input rewritten by one thread before each
+call; resident: input already in the cache), 3 rounds, medians:
+
+| Kind | N | 8 threads | 12 threads |
+| --- | ---: | ---: | ---: |
+| complex | 150,000 | **0.65 / 0.65** | **0.65 / 0.65** |
+| complex | 200,000 | **0.63 / 0.64** | **0.68 / 0.66** |
+| real | 150,000 (inner 75,000, unchanged) | 0.99 / 1.01 | 1.04 / 1.03 |
+| real | 200,000 | **0.83 / 0.69** | **0.86 / 0.72** |
+
+Rejected bounds (same method): 100,000 with 4 threads, complex 100,000 1.27 / 1.04; 50,000 (real and DCT of 100,000
+get it too) real 1.13 / 0.75 and DCT 1.35 / 1.37 with 12 threads, 1.33 / 0.94 and 1.52 / 1.53 with 4.
+
+Against FFTW-measure with 12 threads (FFTW from the integration run): complex 100,000 0.83 / 2.44 -> **0.82 / 1.8**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophasemixed-100k/` (`a_*`: bounds 100,000 and 50,000
+with 4 and 12 threads; `b_*`, `c_*`: 8 and 12 threads; `p_*`: 100,003 alone; `t200.txt`: 150,000 and 200,000).
