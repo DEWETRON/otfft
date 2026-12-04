@@ -3329,3 +3329,63 @@ Not measured: a tuning file, the SSE2 and AVX backends on their own (they are in
 
 Raw results: `docs/benchmark-data/2026-11-30-ryzen3900x-linux/input-handling/` (`bench-t1.csv` and
 `bench-t12.csv` with their logs, `tables.md`, `tables-no-copy.md`, `load.txt`, `planning-limit.c` and `.txt`).
+
+Real FFT: the split writes the mirrored half (D44)
+--------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Phases of the real FFT of 2^22 with 12 threads** (scratch program `phases2.cpp`, the steps of `RFFT::fwd0` rebuilt
+on the public API, blocks of 50 calls, medians, us; the library row is the first D44 version):
+
+| Variant | Total | Copy | Inner FFT | Split | Mirror |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| library | 16,623 | | | | |
+| parallel split, then parallel mirror (as master) | 18,555 | 3,406 | 7,665 | 4,544 | 2,969 |
+| split and mirror in one parallel loop | 16,110 | 3,704 | 7,704 | 4,725 | 0 |
+
+With 1 thread: 38,015 against 35,336 us. At 2^17 to 2^19 with 12 threads the merged loop is fastest on all threads
+(317, 506, 866 us) and the library's one-thread version was slow (526, 819, 2,077 us).
+
+**In the library** (`otfft_bench --kinds real,dct --sizes pow2all,smooth --input fresh,resident --lib OTFFT-avx2`,
+master and D44 alternating, 2 rounds, medians, D44 over master, fresh / resident):
+
+| Kind | N | 12 threads | 4 threads | 2 threads | 1 thread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| real | 32,768 | 0.97 / 0.97 | 0.95 / 0.96 | 0.96 / 0.96 | 0.96 / 0.96 |
+| real | 131,072 | **0.74 / 0.73** | 0.96 / 0.96 | 0.96 / 0.96 | 0.99 / 1.02 |
+| real | 262,144 | **0.80 / 0.78** | 0.96 / 0.95 | 0.95 / 0.95 | 0.98 / 0.99 |
+| real | 524,288 | **0.69 / 0.74** | **0.76 / 0.80** | 0.88 / 0.93 | 1.00 / 0.97 |
+| real | 1,000,000 | 0.93 / 0.92 | 0.95 / 0.95 (alone, 3 rounds) | 0.95 / 0.93 | 0.96 / 0.94 |
+| real | 2^20 | **0.85 / 0.81** | **0.81 / 0.81** | 0.97 / 0.94 | 0.93 / 0.92 (alone, 3 rounds) |
+| real | 2^21 | **0.83 / 0.81** | **0.85 / 0.82** | 0.91 / 0.90 | 0.93 / 0.93 |
+| real | 2^22 | **0.88 / 0.87** | **0.87 / 0.85** | 0.91 / 0.90 | 0.93 / 0.94 |
+| real | 2^24 | 0.92 / 0.90 | 0.92 / 0.91 | 0.94 / 0.94 (alone, 3 rounds) | 0.94 / 0.94 |
+| dct | 131,072 | **0.83 / 0.84** | 0.94 / 0.94 | 0.98 / 0.96 | 1.02 / 0.99 |
+| dct | 262,144 | **0.85 / 0.85** | 0.97 / 0.97 | 0.97 / 0.97 | 0.93 / 0.90 |
+| dct | 524,288 | **0.89 / 0.86** | **0.88 / 0.87** | 0.98 / 0.97 (alone, 3 rounds) | 1.00 / 1.00 |
+| dct | 2^20 | **0.85 / 0.85** | 0.91 / 0.87 | 1.02 / 1.01 | 0.99 / 0.97 |
+| dct | 2^22 | 0.94 / 0.94 | 0.86 / 0.86 | 0.95 / 0.95 | 0.95 / 0.94 |
+
+The 1-thread column is from the first D44 version, whose code is the same with one thread. Below 32,768 (1 and 12
+threads, first version) real and DCT need 0.91 to 1.00 of the time.
+
+**Against FFTW, real FFT, 12 threads** (FFTW-measure, one run, OTFFT medians from above, fresh / resident):
+
+| N | master | D44 |
+| ---: | ---: | ---: |
+| 131,072 | 1.52 / 3.54 | 1.13 / 2.60 |
+| 262,144 | 1.08 / 2.64 | 0.86 / 2.06 |
+| 524,288 | 1.07 / 2.27 | 0.74 / 1.69 |
+| 1,000,000 | 1.93 / 3.34 | 1.80 / 3.07 |
+| 2^20 | 1.04 / 1.68 | 0.88 / 1.37 |
+| 2^21 | 1.07 / 1.15 | 0.89 / 0.92 |
+| 2^22 | 1.16 / 1.22 | **1.02 / 1.06** |
+| 2^23 | 1.16 / 1.25 | 1.03 / 1.06 |
+| 2^24 | 1.60 / 1.71 | 1.46 / 1.53 |
+
+These are master's numbers without D38 and D40 (other branches), which change 2^18 and 1,000,000.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-fused-mirror/` (`ab_*`: first version, 1 and 12
+threads; `b_*`: final, 2, 4 and 12 threads; `c1`-`c4`: single cases rerun; `fftw_real_t12.csv`; `phases2.cpp`;
+`cmp9.py`).

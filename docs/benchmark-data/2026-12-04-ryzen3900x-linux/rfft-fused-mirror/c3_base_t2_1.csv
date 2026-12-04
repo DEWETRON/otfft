@@ -1,0 +1,3 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,real,pow2all,16777216,2,144276773.0,143464186.0,6977.1,271452.0,9.16e-16,1,ok,10011953.0,fresh
+OTFFT-avx2,real,pow2all,16777216,2,134308950.0,133654404.0,7494.9,271452.0,9.16e-16,1,ok,0.0,resident
