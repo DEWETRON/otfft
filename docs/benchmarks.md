@@ -3517,3 +3517,55 @@ D41 and D42 alternating, 3 rounds, medians, D42 over D41, fresh / resident):
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-smooth-length/` (`d42-base-*` = D41,
 `d42-new-*`, `d42i-*` (100,003 with 4 threads on its own), `lpad.cpp`, `compare.py`, `ratio.py`).
+TwoPhase with one thread (D43)
+------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 1 thread, 2026-12-04.
+
+**All algorithms through a tuning file** (`otfft_bench --kinds complex --sizes pow2all --min-n 131072 --threads 1
+--tuning tuning-<A>.txt`, one run each, time over DIF8's, fresh / resident):
+
+| N | DIF8 (us) | TwoPhase | SixStep | DIF16 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2^17 | 543 / 501 | 1.82 / 1.89 | 1.45 / 1.50 | 1.39 / 1.47 |
+| 2^18 | 1,624 / 1,554 | 1.29 / 1.25 | 1.68 / 1.64 | 1.28 / 1.21 |
+| 2^19 | 5,051 / 4,380 | 1.17 / 1.15 | 1.56 / 1.67 | 1.03 / 1.01 |
+| 2^20 | 15,583 / 14,385 | **0.81 / 0.79** | 1.15 / 1.14 | 1.02 / 1.01 |
+| 2^21 | 33,141 / 30,247 | **0.83 / 0.81** | 0.81 / 0.80 | 1.27 / 1.30 |
+| 2^22 | 78,768 / 74,116 | **0.68 / 0.66** | 0.91 / 0.90 | 1.08 / 1.08 |
+
+The table chose DIF8 at 2^20 and 2^21 and DIF16 at 2^22 (TwoPhase: 0.63 / 0.61 of DIF16 there). The files list
+2^17 to 2^22 only (TwoPhase exists up to 2^22).
+
+**In the library** (master against D43, alternating, 2 rounds, medians, `OTFFT-avx2` rows, D43 over master,
+fresh / resident; FFTW-measure with 1 thread from one run):
+
+| Kind | N | master (us) | D43 / master | OTFFT / FFTW before | after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| complex | 2^18 | 1,705 / 1,549 | 0.95 / 0.97 (same code) | 1.03 / 1.08 | 0.98 / 1.04 |
+| complex | 2^19 | 5,278 / 4,572 | 0.96 / 0.98 (same code) | 0.77 / 0.83 | 0.74 / 0.81 |
+| complex | 2^20 | 16,159 / 14,858 | **0.77 / 0.75** | 1.10 / 1.15 | **0.85 / 0.86** |
+| complex | 2^21 | 34,185 / 31,888 | **0.79 / 0.76** | 1.21 / 1.24 | **0.95 / 0.94** |
+| complex | 2^22 | 82,526 / 79,115 | **0.69 / 0.65** | 1.41 / 1.49 | **0.97 / 0.97** |
+| complex | 2^23 | 167,133 / 158,339 | 1.00 / 1.01 | 1.34 / 1.43 | 1.35 / 1.43 |
+| complex | 2^24 | 317,848 / 304,478 | 0.99 / 0.96 | 1.26 / 1.32 | 1.25 / 1.27 |
+| real | 2^18 to 2^20 | | 0.97 to 1.01 | | |
+| real | 2^21 | 22,416 / 20,735 | **0.81 / 0.80** | | |
+| real | 2^22 | 47,505 / 44,589 | **0.82 / 0.81** | | |
+| real | 2^23 | 104,137 / 98,566 | **0.79 / 0.78** | | |
+| real | 2^24 | 211,770 / 205,336 | 1.01 / 0.98 | | |
+| dct | 2^18 to 2^20 | | 0.98 to 1.06 | | |
+| dct | 2^21 | 28,160 / 26,798 | **0.84 / 0.84** | | |
+| dct | 2^22 | 60,801 / 58,056 | **0.86 / 0.86** | | |
+| dct | 2^23 | 129,436 / 123,613 | **0.89 / 0.90** | | |
+| dct | 2^24 | 254,559 / 243,998 | 1.00 / 0.99 | | |
+
+The DCT of 2^18 (1.06 fresh, same code) on its own, 3 alternating rounds: 1.056, 1.002, 1.007 fresh; 0.989, 0.976,
+1.013 resident.
+
+FFTW's one-thread plans (`fftw-plans-t1.txt`): 2^20 `dft-ct-dit/128` with `dftw-genericbuf/64-128-8192` over a
+tiled transposition (`dft-indirect-before`) and 128 sub-transforms of 8,192; 2^22 the same with radix 512.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-serial/` (`algo-*.csv` with `tuning-*.txt`,
+`ab_base_*`, `ab_d43_*`, `dct_*`, `fftw.csv`, `fftw-plan.c`, `fftw-plans-t1.txt`, `cmp.py`). The `ab_*` files also
+hold the SSE2, AVX and PocketFFT rows: filter by library.

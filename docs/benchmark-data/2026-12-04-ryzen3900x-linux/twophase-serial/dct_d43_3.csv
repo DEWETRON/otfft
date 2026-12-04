@@ -1,0 +1,16 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,dct,pow2all,262144,1,1148094.0,1135934.0,10274.8,5749.6,4.22e-16,0.5,ok,41205.0,fresh
+OTFFT-avx2,dct,pow2all,262144,1,1014432.5,1007712.5,11628.6,5749.6,4.22e-16,0.5,ok,0.0,resident
+PocketFFT,dct,pow2all,262144,1,,,,6862.0,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,524288,1,,,,10043.3,4.95e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,524288,1,,,,8469.3,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,1048576,1,,,,23235.3,4.14e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,1048576,1,,,,19360.9,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,2097152,1,,,,47907.4,3.91e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,2097152,1,,,,56080.6,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,4194304,1,,,,94288.2,3.64e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,4194304,1,,,,176584.1,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,8388608,1,,,,187273.8,4.85e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,8388608,1,,,,409608.3,0,1,too_slow,,
+OTFFT-avx2,dct,pow2all,16777216,1,,,,374395.9,6.19e-16,0.5,too_slow,,
+PocketFFT,dct,pow2all,16777216,1,,,,821618.4,0,1,too_slow,,

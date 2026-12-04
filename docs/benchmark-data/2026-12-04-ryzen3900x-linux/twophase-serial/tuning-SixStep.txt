@@ -1,0 +1,7 @@
+otfft-tuning 1
+avx2 serial 17 SixStep
+avx2 serial 18 SixStep
+avx2 serial 19 SixStep
+avx2 serial 20 SixStep
+avx2 serial 21 SixStep
+avx2 serial 22 SixStep

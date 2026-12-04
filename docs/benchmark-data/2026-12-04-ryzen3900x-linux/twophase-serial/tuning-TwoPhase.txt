@@ -1,0 +1,7 @@
+otfft-tuning 1
+avx2 serial 17 TwoPhase
+avx2 serial 18 TwoPhase
+avx2 serial 19 TwoPhase
+avx2 serial 20 TwoPhase
+avx2 serial 21 TwoPhase
+avx2 serial 22 TwoPhase
