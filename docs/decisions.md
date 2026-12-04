@@ -952,3 +952,19 @@ D46: TwoPhase for 2^23 and 2^24
     measured only through the tuning file (0.72 to 0.81 of DIF16), not as the merged default.
 *   **Revisit when:** D43 is merged (check the one-thread case), or another CPU disagrees.
 
+D47: the real FFT's split runs threaded when the inner FFT is TwoPhaseMixed
+--------------------------------------------------------------------------
+*   **What:** `RFFT::parallelSplit` (D44) is also set for lengths that are not a power of two when the complex FFT of
+    length N/2 gets TwoPhaseMixed (D40: AVX2/AVX-512, N/2 >= 250,000 with 4 or more threads, >= 500,000 with 2 or
+    more). Spec RFFT-7. Needs D40 and D44 (developed on the local integration branch of D38-D46).
+*   **Why:** the real FFT of 1,000,000 with 12 threads was 1.43 / 2.06x slower than FFTW with D40 and D44 merged: its
+    inner FFT of 500,000 runs on all threads, but N < 2^20 kept the split on one thread, which then fetched the
+    inner FFT's output from all cores' caches (the case D44 fixed for powers of two). Ryzen 9 3900X, against the
+    integration branch (3 rounds): real 1,000,000 0.58 (12 threads), 0.68 (4), 0.81-0.83 (2); DCT 1,000,000 0.74-0.83,
+    0.83-0.85, 0.91-0.92; 100,000 unchanged. Against FFTW with 12 threads: real 0.84 / 1.20, DCT 1.05 / 1.16. Data:
+    `docs/benchmarks.md`, "Real FFT: threaded split for TwoPhaseMixed (D47)".
+*   **Rejected:** a threshold by length alone (the inner algorithm decides where the data lies, D44).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The input copy is still not skipped for TwoPhaseMixed (D45 covers
+    TwoPhase only).
+*   **Revisit when:** TwoPhaseMixed reads the input directly (as D45), or its thresholds change.
+

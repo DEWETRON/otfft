@@ -31,7 +31,7 @@ Rules
     thresholds, CFFT-11). The result does not depend on the thread count and matches the complex FFT
     of the same data in a sample of the bins. (D30.) (`otfft_omp_threshold_test: TestRealFftAroundThreshold`)
     Exception (D44): the split of the forward functions also runs on several threads below 2^20 when the
-    complex FFT of length N/2 is TwoPhase with several threads (CFFT-19).
+    complex FFT of length N/2 is TwoPhase with several threads (CFFT-19), or TwoPhaseMixed (CFFT-22, D47).
 *   **RFFT-8** `[done]` With the AVX2 and AVX-512 backends and more than one thread, the complex FFT of
     length N/2 gets TwoPhase (CFFT-19) from N/2 = 2^18 only: for N/2 = 2^16 and 2^17 it gets the threaded table
     (DIF4) whatever the thread count, also with 8 or more threads, where a complex FFT of the same length gets
@@ -41,7 +41,7 @@ Rules
 *   **RFFT-9** `[done]` The forward functions write the upper half of the spectrum (bins N/2+1 to N-1, the
     conjugates of the lower half) in the split step itself, not in a separate pass over the output (D44). Every bin
     of `fwd`, `fwd0`, `fwdu` and `fwdn` matches the complex FFT of the same data, for N from 4, lengths that are
-    not powers of two, and on both sides of 2^20 with 1, 4 and 8 threads.
+    not powers of two (1,000,000 among them, D47), and on both sides of 2^20 with 1, 4 and 8 threads.
     (`otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`) N = 2 crashes (the complex FFT
     of length 1 inside has no plan), before and after D44; not covered by a test.
 *   **RFFT-10** `[done]` From N = 2^20 the forward functions do not copy the input into the output first when

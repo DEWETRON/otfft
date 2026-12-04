@@ -90,7 +90,8 @@ TEST_CASE("TestRealFftWholeSpectrumAllForwardFunctions")
     // the threshold, with one thread, four and eight (with 4 or 8 threads the split runs on all of them from 2^19,
     // and with 8 from 2^17, where the inner FFT is TwoPhase)
     // (N = 2 crashes before and after D44: the complex FFT of length 1 inside has no plan; not covered here)
-    for (int n : {4, 6, 8, 12, 16, 1000, 4096, 1 << 17, 1 << 19, 1 << 20, 3 << 19})
+    // (1,000,000: with 4 and 8 threads its complex FFT of 500,000 is TwoPhaseMixed and the split runs threaded, D47)
+    for (int n : {4, 6, 8, 12, 16, 1000, 4096, 1 << 17, 1 << 19, 1000000, 1 << 20, 3 << 19})
     {
         const auto input = makeRealSignal(n);
         std::vector<OTFFT::complex_t> reference(static_cast<std::size_t>(n));

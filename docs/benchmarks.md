@@ -3698,3 +3698,22 @@ Real and DCT 2^22 with 2 threads (same code) first showed 1.05 to 1.09; on their
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-2p24/` (`def_*`, `s11_11_*`, `s12_12_*` with
 `tp.txt`; `a_*` library A/B; `c_*` rerun; `fftw_c_t12.csv`).
+
+Real FFT: threaded split for TwoPhaseMixed (D47)
+------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Base: the local integration branch
+(D38 to D46 merged). `otfft_bench --kinds real,dct --sizes smooth --min-n 100000 --input fresh,resident
+--lib OTFFT-avx2`, alternating, 3 rounds, medians, D47 over base, fresh / resident:
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| real | 100,000 | 1.00 / 1.00 | 1.01 / 1.01 | 0.99 / 0.98 |
+| real | 1,000,000 | **0.58 / 0.59** | **0.68 / 0.68** | **0.83 / 0.81** |
+| dct | 100,000 | 0.97 / 0.97 | 1.00 / 1.01 | 0.99 / 0.98 |
+| dct | 1,000,000 | **0.83 / 0.74** | **0.85 / 0.83** | **0.92 / 0.91** |
+
+Against FFTW-measure with 12 threads (FFTW from the integration run): real 1,000,000 1.43 / 2.06 -> **0.84 / 1.20**,
+DCT 1,000,000 1.26 / 1.56 -> **1.05 / 1.16**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-split-mixed/`.

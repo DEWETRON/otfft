@@ -454,6 +454,9 @@ namespace OTFFT_NAMESPACE
         if (!parallelSplit && N == (1 << log_N) && log_N >= 2 && log_N <= 25 &&
             omp_get_max_threads() > 1 && selectAlgorithm(log_N - 1, true) == 8)
             parallelSplit = true;
+        // the same for the other lengths when the inner FFT is TwoPhaseMixed (D40, D47)
+        if (!parallelSplit && N != (1 << log_N) && N >= 4 && useTwoPhaseMixed(N/2))
+            parallelSplit = true;
 #endif
         weight.setup(N+1); U = &weight;
         const double theta0 = 2*M_PI/N;
