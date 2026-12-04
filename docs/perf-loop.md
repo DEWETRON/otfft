@@ -1,0 +1,488 @@
+Performance loop: closing the gap to FFTW
+=========================================
+
+Summary (loop stopped 2026-12-04)
+---------------------------------
+
+**Why stopped:** three iterations in a row without a kept change (17, 18 and 19). Not every gap is below 1.10x.
+
+**Kept changes** (each on a local branch, committed, not pushed, no pull request; merge in Dn order):
+
+| Dn | Branch | Change | Based on |
+| --- | --- | --- | --- |
+| D38 | `perf/rfft-inner-twophase` | real FFT's inner FFT gets TwoPhase from 2^18 only | master |
+| D39 | `perf/twophase-shape-2p16` | TwoPhase shape (8, 4) at 2^16 | master |
+| D40 | `perf/twophase-mixed` | TwoPhaseMixed for lengths that are not a power of two | master |
+| D41 | `perf/bluestein-precompute` | Bluestein kernel spectrum made in setup | master |
+| D42 | `perf/bluestein-smooth-length` | Bluestein pads to a smooth length | D41 |
+| D43 | `perf/twophase-serial` | TwoPhase with one thread at 2^20-2^22 | master |
+| D44 | `perf/rfft-fused-mirror` | real split writes the mirror; threaded when the inner FFT is TwoPhase | master |
+| D45 | `perf/rfft-direct-input` | inner TwoPhase reads the real input directly from 2^20 | D44 |
+| D46 | `perf/twophase-2p24` | TwoPhase for 2^23 and 2^24 | master |
+| - | `perf/integration` | D38-D46 merged, conflicts resolved (measurement only) | master |
+| D47 | `perf/rfft-split-mixed` | threaded split when the inner FFT is TwoPhaseMixed | integration |
+| D48 | `perf/mixed-direct-input` | TwoPhaseMixed reads the real input directly | D47 |
+| D49 | `perf/twophasemixed-small` | TwoPhaseMixed from 100,000 with 8+ threads | D48 |
+
+`perf/twophasemixed-small` therefore holds all of D38-D49. Release ctest passes on it (scratch Release build;
+the `build` directory is a Debug build, see iteration 18).
+
+**Closed gaps** (OTFFT / FFTW, fresh / resident, last measurement): 12 threads - complex 1,000,000 0.67 / 0.48;
+real 1,000,000 0.76 / 0.78; DCT 1,000,000 0.95 / 0.96; complex 2^20 0.71 / 0.64, 2^22 0.71 / 0.68, 2^23 0.72 / 0.67,
+2^24 0.69 / 0.64; real 2^20 0.90 / 0.80, 2^22 0.97 / 0.98. One thread - Bluestein 10,007 0.39, 100,003 0.72.
+
+**Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
+(was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
+1.62 / 1.67, real 2^22 1.28 / 1.32, real 1,000,000 1.39, real and complex mixed lengths 1.11-1.46, complex 2^18
+1.05 / 1.13.
+
+**What limits the rest on this CPU** (Ryzen 9 3900X, 4 CCXs): below 2^20 the real FFT runs mostly on one thread
+(inner DIF4 is serial below 2^18, the input copy and split too), and every threaded variant tried loses with fresh
+input because the data then crosses cores (iterations 1, 3, 13, 17, 18). In TwoPhase / TwoPhaseMixed the transposes are
+memory traffic between cores, not arithmetic (iteration 19). FFTW decimates the real input directly
+(`rdft2-ct-dit`, `hc2c` combining pass) and has no inner complex FFT + split: the next step would be a real-input
+first pass in that style, which is a larger design change than one loop iteration.
+
+**Pitfalls** (see also the memory notes): filter CSVs on the exact library name; rerun suspect cases alone (process
+state moves timings by up to 20%); `build-perf` is Ninja Multi-Config (pass `--config Release`); build with `-j3` at
+most (two out-of-memory kills).
+
+Working log of the `/loop /perf-loop` iterations (prompt in `.claude/commands/perf-loop.md`).
+Machine: Ryzen 9 3900X, 12 threads, GCC 15.2.0, `schedutil`. FFTW 3.3.10 (distribution build,
+`sse2-avx`), planned with `FFTW_MEASURE` as in `otfft_bench` (the prompt says `FFTW_PATIENT`; the
+benchmark does not use it). Benchmark build: `build-perf` (Ninja Multi-Config, Release, GCC).
+Ratios are OTFFT-avx2 time / FFTW-measure time, `fresh / resident`.
+
+Gap list (ranked, from the D37 run, confirmed where noted)
+-----------------------------------------------------------
+
+| # | Case | Ratio | Status |
+| - | --- | ---: | --- |
+| 1 | Real, 12 thr, 262,144 | 1.35 / 3.06 -> **0.91 / 1.88** (D38) | iteration 2 kept; resident still open |
+| 2 | Real, 12 thr, 1,000,000 | 2.16 / 3.02 -> **1.32 / 1.93** (D40) | iteration 5 kept; serial split/mirror (1e6 < 2^20) left |
+| 3 | Real, 12 thr, 4,194,304 | 1.26 / 1.32 -> **1.02 / 1.06** (D44) | **closed** |
+| 4 | Complex, 12 thr, 1,000,000 | 1.9 / 2.6 -> **0.67 / 0.48** (D40) | **closed** |
+| 5 | Complex primes 10,007 and 100,003 | 1.8-2.5 -> 1 thr **0.39 / 0.72**, 12 thr **0.62 / 0.98-1.05** (D41, D42) | **closed** |
+| 6 | Real, 1 thr, 2^20 and 2^22 | 1.6-1.85; 2^22 now 0.81 of its time (D43), FFTW ratio not remeasured | open |
+| 7 | Complex pow2, 1 thr, from 2^18 | 1.06-1.49 -> 2^20-2^22 **0.85-0.97** (D43); 2^18 0.98 / 1.04, 2^23 1.35 / 1.43, 2^24 1.25 / 1.27 | 2^23, 2^24 open |
+| 8 | DCT, 12 thr, 1,000,000 | 1.5 -> **1.11 / 1.15** (D40) | nearly closed |
+| - | Complex, 12 thr, resident, 2^16 / 2^17 | 2.18 / 1.83 -> **1.26** / 1.83 (D39) | 2^16 done (iteration 4); 2^17 open |
+
+Baseline 2026-12-03, 12 threads (median ns, OTFFT / FFTW):
+
+| N | Real fresh | Real resident | Complex fresh | Complex resident |
+| ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 223 / 235 us | 212 / 87 us | 330 / 306 us | 232 / 107 us |
+| 131,072 | | | 551 / 598 us | 359 / 196 us |
+| 262,144 | 986 / 729 us | 955 / 312 us | 955 / 1036 us | 397 / 402 us |
+| 1,048,576 | 4259 / 4393 us | 3280 / 2295 us | 3327 / 4489 us | 1492 / 2570 us |
+| 1,000,000 | 7433 / 3443 us | 5791 / 1920 us | | |
+| 4,194,304 | 18597 / 14803 us | 15843 / 12022 us | 19885 / 26686 us | 15677 / 20823 us |
+
+FFTW plans
+----------
+
+Printed with `fftw_print_plan` (scratchpad `plan.c`, `FFTW_MEASURE`).
+
+*   **Real, 262,144, 12 threads:** `rdft2-ct-dit/16` with `hc2c-direct-16 "hc2cfdftv_16_avx"`, child
+    `dft-thr-vrank>=1-x8`: the real input is read in place as N/2 complex values (even samples real,
+    odd samples imaginary, no copy); 8 complex DFTs of length N/16 = 16,384 (256 KB each, fits the
+    512 KB L2) over input with a stride of 8 complex values, one block of DFTs per thread
+    (`dft-thr-ct-dit-x2/8` inside); then one pass of radix-8 butterflies, twiddles and the
+    real/complex split together (`hc2cfdftv_16`), on one thread.
+*   **Real, 1,000,000, 12 threads:** `rdft2-ct-dit/32` + `hc2cfdftv_32_avx`; 16 complex DFTs of
+    31,250 (5 x 25 x 25 x 10) split over threads by `dft-thr-vrank>=1-x8`.
+*   **Real, 262,144, 1 thread:** `rdft2-ct-dit/32` + `hc2cfdftv_32`, child `dft-indirect-before`
+    (transpose, then 16 DFTs of 8,192 by `ct-dit/8`, `ct-dif/8`, `n1fv_128`).
+
+What was learned from FFTW's source
+-----------------------------------
+
+*   `rdft/ct-hc2c.c`, `HC2C_VIA_DFT`: the real FFT of N = r*m is r/2 complex DFTs of length m on the
+    input read as complex pairs, then a hc2c pass (`rdft/ct-hc2c-direct.c`) that does the last
+    radix-r/2 DIT step and the split in one sweep. There is no separate copy, split or mirror pass, and the
+    output is only N/2+1 values (OTFFT's API writes all N, so it has the mirror pass in any case).
+*   FFTW has no threaded hc2c solver (`threads/` has `ct.c`, `hc2hc.c` and the `vrank-geq1` solvers),
+    so the threads only run the independent sub-DFTs; the final pass is serial.
+
+Done elsewhere (do not repeat)
+------------------------------
+
+*   PR #69 (merged into master during iteration 2, `docs/benchmarks.md` "FFTW source and twiddle-path follow-up",
+    "Twiddle-reuse prototype on WSL2", "DIF8 table follow-up on WSL2"; Intel Core Ultra 7 268V): `expj`/`sincos` in
+    the exponential kernels' loops, a twiddle-reuse prototype for DIF8/DIF16 (modest at 2^20 one thread, nothing
+    at 2^18, threaded results too noisy) and table vs exponential DIF8 kernels. Relevant to gap 7; read it first.
+
+Iterations
+----------
+
+### 1. 2026-12-03, real FFT 262,144, 12 threads: split/mirror threshold
+
+*   **Breakdown:** OTFFT real 262,144 resident 955 us = inner complex FFT of 131,072 on data just written by
+    one thread (like `fresh`, 551 us) + about 400 us of one-thread copy, split and mirror (`RFFT::fwd0`,
+    `src/otfft_algo.cpp`; split and mirror are serial below `RFFT::OMP_THRESHOLD` = 2^20, D30).
+*   **Hypothesis:** D30's 2^20 predates TwoPhase (D35); with 2^17 the split and mirror run threaded from
+    2^17. Scratchpad experiment of 2026-11-30: +13-25% at 2^17-2^19, -49% at 2^16.
+*   **Change:** `RFFT::OMP_THRESHOLD` 2^20 -> 2^17 (also affects `DCT0`, which uses `RFFT`), branch
+    `perf/rfft-split-threshold`.
+*   **Result: reverted.** A/B with the two binaries alternating (scratchpad `otfft_bench_base`/`_new`,
+    medians of 2 runs, OTFFT-avx2):
+
+    | Case (resident unless noted) | Threads | Old | New | New/old |
+    | --- | ---: | ---: | ---: | ---: |
+    | Real 131,072 | 12 | 553 us | 466 us | 0.84 |
+    | Real 262,144 | 12 | 892 us | 809 us | 0.91 (fresh 0.85) |
+    | Real 524,288 | 12 | 1561 us | 1434 us | 0.92 (fresh 0.85) |
+    | DCT 131,072 to 524,288 | 12 | | | 0.97 to 1.01 |
+    | Real, DCT 2^16 to 2^20 | 1 | | | 0.96 to 1.04 (corrected in iteration 6; first read 0.97-1.02 from PocketFFT rows) |
+    | Real 131,072 | 2 | 281 us | 473 us | **1.68** |
+    | Real 262,144 | 2 | 611 us | 994 us | **1.63** |
+    | DCT 131,072 / 262,144 | 2 | 373 / 990 us | 576 / 1340 us | **1.54 / 1.35** |
+    | Real 524,288 | 2 | 2839 us | 2096 us | 0.74 |
+
+    The 12-thread gain (8-16%) is real, but 2 threads lose up to 1.68x at the same lengths. A threshold per
+    thread count was rejected in D30, so the change is not kept.
+*   **Noise:** cases whose code did not change (real 2^20 to 2^22) moved by -3% to +7% between rounds,
+    depending on the order of the runs. A 3% limit is below the noise there; use 3+ alternating rounds.
+*   **Finding (next lead):** with the unchanged library the real FFT is **faster with 2 threads than with
+    12** at 131,072 (281 vs 553 us) and 262,144 (611 vs 892 us), and FFTW with 12 threads is 312 us at
+    262,144. The gap at these lengths is how the 12 threads share the work (the TwoPhase inner FFT and
+    the serial passes between parallel regions), not the split itself. FFTW gives each thread whole
+    independent sub-FFTs (8 blocks at 262,144).
+*   **Next candidate:** measure the inner complex FFT (TwoPhase, D35) of 2^16 to 2^18 with 2, 4, 6, 8 and
+    12 threads; if fewer threads are faster, find out why before changing anything. Candidate cause: traffic between
+    the CCXs. The 3900X has 4 CCX of 3 cores with 16 MB L3 each (`lscpu`: CPUs 0-2, 3-5, 6-8, 9-11; 12-23 are
+    their SMT siblings); 2 threads can share one CCX, 12 threads always span all four.
+
+### 2. 2026-12-04, real FFT 131,072 and 262,144, 12 threads: algorithm of the inner FFT at 2^16 and 2^17
+
+*   **Cause found:** `selectAlgorithm` (`src/otfft_algo.cpp`) gives the threaded 2^16 and 2^17 to TwoPhase from
+    8 threads (D35, measured on a 9950X only) and to DIF4 below 8 threads (D25: DIF4 fastest on the 3900X with 4
+    to 24 threads). The real FFT of N uses a complex FFT of N/2, which gets input just written by one thread.
+*   **Thread sweep** (library unchanged, OTFFT-avx2, one run, us; TwoPhase from 8 threads):
+
+    | Case | 2 | 4 | 6 | 8 | 12 |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | Complex 65,536 fresh / resident | 223 / 202 | 208 / 181 | 206 / 187 | 334 / 233 | 333 / 241 |
+    | Complex 131,072 fresh / resident | 463 / 416 | 438 / 392 | 459 / 410 | 546 / 337 | 526 / 342 |
+    | Real 131,072 fresh / resident | 287 / 267 | 292 / 267 | 295 / 274 | 460 / 444 | 526 / 505 |
+    | Real 262,144 fresh / resident | 642 / 625 | 654 / 579 | 659 / 573 | 817 / 764 | 914 / 868 |
+    | Real 524,288 fresh / resident | 2476 / 2129 | 1857 / 1515 | 1885 / 1544 | 1730 / 1442 | 1856 / 1515 |
+
+*   **Hypothesis:** with 12 threads on the 3900X, DIF4 at 2^16 and 2^17 is faster than TwoPhase for the
+    real FFT and for fresh complex input; TwoPhase keeps the lead for resident complex input at 2^17.
+*   **Test:** tuning file `avx2 threaded 16 DIF4`, `avx2 threaded 17 DIF4` (`otfft_bench --tuning`), 3 alternating
+    rounds against the built-in table, 12 threads: real 131,072 0.55, 262,144 0.70, DCT 131,072 0.63, complex
+    2^16 0.61 / 0.83, complex 2^17 0.84 / **1.12** (resident loses). Unchanged lengths moved by up to 16% in the same
+    process (complex 2^18) and were equal on their own: the plans made earlier in a process change the timing.
+*   **Change (D38):** the inner FFT of `RFFT` gets TwoPhase from 2^18 only (`FFT0::setup(n, realInner)`); the complex
+    FFT is unchanged. Branch `perf/rfft-inner-twophase`.
+*   **Result: kept.** Library A/B, 3 rounds, new/old with 12 / 8 threads: real 131,072 0.55-0.56 / 0.59-0.61, real
+    262,144 0.74-0.79 / 0.71-0.75, DCT 131,072 0.58-0.62 / 0.63-0.65, DCT 262,144 0.81-0.91 / 0.89-0.93. Unchanged
+    code within noise (checked on its own). **Real 262,144 vs FFTW, 12 threads: 0.91 fresh, 1.88 resident** (was 1.35 /
+    3.06). Tests, spec RFFT-8, D38 and the benchmark section are in the commit.
+*   **Next candidate:** the remaining resident gap at 262,144 (586 vs 312 us): the one-thread copy in `RFFT::fwd0` now
+    feeds DIF4; try a copy in the layout of the first pass, or FFTW's structure (sub-FFTs reading the real input with
+    a stride, no copy). Then gap 2 (real 1,000,000: mixed radix, 2.2 / 3.0).
+
+### 3. 2026-12-04, real FFT 262,144, 12 threads, resident: the passes around the inner FFT
+
+*   **Hypothesis:** after D38 the rest of the gap (586 vs 312 us) is the one-thread copy, split and mirror in
+    `RFFT::fwd0`; running them on all threads (with the data distributed like the inner FFT's) closes part of it.
+*   **Prototype** (scratchpad `phases.cpp`, public API, the phases of `RFFT::fwd0` re-built and timed one by one;
+    inner FFT = `createComplexFFT(N/2)`, i.e. TwoPhase; library output matched to 1.5e-11). **Lesson:** variants must
+    run in blocks of consecutive calls: alternating them call by call put the library at 927 us instead of 632 us,
+    because each call finds the data last written by other threads.
+*   **Result: refuted, nothing changed in the library.** Medians in us, blocks of 50 calls (10 warm-up), 20 blocks:
+
+    | Variant | Threads | Total | Copy | FFT | Split | Mirror |
+    | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+    | library (D38 branch) | 12 | 632 | | | | |
+    | serial (as the library) | 12 | 707 | 47 | 366 | 155 | 138 |
+    | parallel copy | 12 | 689 | 98 | 351 | 155 | 73 |
+    | parallel split + mirror | 12 | 861 | 129 | 356 | 179 | 192 |
+    | all parallel | 12 | 760 | 39 | 347 | 179 | 192 |
+    | serial | 2 | 703 | 66 | 441 | 127 | 68 |
+    | parallel split + mirror | 2 | 846 | 107 | 424 | 176 | 136 |
+
+    The passes are bound by moving cache lines between cores (the 3900X's 4 CCXs), not by arithmetic: more threads make
+    them slower. (Iteration 1 saw a 12-thread gain in the library; the two disagree, the prototype has TwoPhase inside.)
+*   **What it shows:** the inner complex FFT of 2^17 alone (about 350 us) is slower than FFTW's whole real FFT
+    (312 us). The real-FFT gap at 2^18 is now mostly the threaded complex FFT of 2^17 (resident 342-359 vs 196 us).
+*   **FFTW plans, complex, 12 threads** (scratchpad `cplan.c`): 2^17 = `dft-thr-ct-dit-x12/32`: 32 sub-FFTs of 4,096
+    (64 KB, L2) spread over the threads, then a threaded radix-32 twiddle pass (`t3fv_32_avx`) over the 4,096
+    columns. 2^16 = `dft-thr-ct-dit-x12/64`: 64 sub-FFTs of 1,024 (16 KB, L1), then a threaded radix-64 pass
+    (`t1fv_64_sse2`). The same two-phase shape as TwoPhase, with small sub-FFTs.
+*   **Next candidate (iteration 4):** complex 2^16/2^17, 12 threads, resident (2.2 / 1.8). Compare TwoPhase's R, M and
+    tile size at these lengths with FFTW's (R = 32/64, M = 4,096/1,024).
+
+### 4. 2026-12-04, complex 2^16 / 2^17, 12 threads: TwoPhase shapes
+
+*   **Finding:** `Shape<16>` = (9, 16) gave phase 1 only R/C = 8 strips: with 12 threads 4 idle (16 threads: 8 idle).
+    D35 picked it with a sweep on the 9950X with 16 threads.
+*   **Test:** shapes compiled into separate bench binaries (scratchpad `otfft_bench_shape*`), 2 sweeps, 3 rounds,
+    8 / 12 / 16 threads. C = 2 aborts (DIF8 kernel does not take s = 2).
+*   **Result: kept for 2^16 (D39), rejected for 2^17.** 2^16 (8, 4): 0.54-0.65 resident, 0.80-0.84 fresh at 8/12/16
+    threads. 2^17 (10, 4): 0.90-0.97 at 8/12 threads, 1.03-1.12 at 16 -> not changed. Library A/B against master:
+    complex 65,536 0.75 / 0.56 (12 thr), 0.82 / 0.59 (8 thr); resident vs FFTW 1.26x (was 2.2x).
+    Branch `perf/twophase-shape-2p16` (e892d03), from master, **independent of D38**: if D38 is merged first, nothing
+    conflicts in code; both append to `docs/decisions.md` and `docs/benchmarks.md` (D38 before D39).
+*   **Next candidate:** complex 2^17 resident (342-359 vs 196 us) is not a strip-count problem (64/128 strips). Look at
+    phase 2's scalar twiddle multiply (`cmul` per value, two table lookups) and the 64-byte strided gathers (D35:
+    about twice the bandwidth bound); FFTW folds the twiddles into its codelets (`t3fv_32`). Or move to gap 2 (real
+    1,000,000, mixed radix).
+
+### 5. 2026-12-04, real FFT 1,000,000, 12 threads: TwoPhaseMixed (D40)
+
+*   **Cause:** the real FFT of 1,000,000 ran on one thread (resident 6,538 us with 1 thread, 6,301 with 12): its complex
+    FFT of 500,000 is below the mixed radix threshold 2^19 (D30), and split/mirror are below 2^20. The complex FFT of
+    1,000,000 gained only 1.9x with 12 threads.
+*   **FFTW:** independent sub-FFTs per thread, then a combining pass (`rdft2-ct-dit/32`, 16 x 31,250).
+*   **Prototype** (scratchpad `tpmix.cpp`, public API): two-phase N = R x M with per-thread serial plans; 12 threads
+    complex 500,000 3.2x and 1,000,000 4.4x faster; slower below 250,000 (4 thr) / 500,000 (2 thr) / 100,000 (12 thr).
+*   **Change:** new class `TwoPhaseMixed` (`src/otfft_algo_twophasemixed.cpp`), rule in `FFT0::setup` for lengths that
+    are not a power of two (AVX2/AVX-512; >= 250,000 with >= 4 threads, >= 500,000 with >= 2). Branch
+    `perf/twophase-mixed` (51b4277), from master, independent of D38/D39 in code (all three append to decisions.md
+    and benchmarks.md: merge in the order D38, D39, D40). AVX-512 build compile-checked.
+*   **Result: kept.** 12 threads new/old: complex 1,000,000 0.32 / 0.17, real 0.69 / 0.66, DCT 0.79 / 0.78. 2 threads:
+    real/DCT 0.92-1.02 (within 3%). vs FFTW 12 thr: complex 0.67 / 0.48, real 1.32 / 1.93, DCT 1.11 / 1.15.
+*   **Next candidates:** (a) real 1,000,000: split/mirror and copy are still serial (N < 2^20) - with the faster inner FFT
+    they are now a larger share; but iterations 1 and 3 showed parallel split/mirror can lose with 2 threads. (b) gap
+    5, prime lengths 10,007 and 100,003 (Bluestein; its inner FFTs are powers of two). (c) gap 3, real 2^22.
+
+### 6. 2026-12-04, complex primes (Bluestein): kernel spectrum once in setup (D41)
+
+*   **Finding:** `Bluestein` (`src/otfft_algo.cpp`) built and transformed its constant chirp kernel on every call (three
+    FFTs of length L instead of two), normalized with `invn` (one more pass) and did `p*p % 2N` in 64 bits per value.
+*   **Change:** chirp table and the kernel's spectrum (scaled 1/L) made in `setup`; the inverse reads it mirrored and
+    conjugated; one implementation for the eight functions. Branch `perf/bluestein-precompute` (b9dd141), from master.
+    New test of all eight functions at primes 17..100,003 with 1 and 4 threads.
+*   **Result: kept.** New/old 0.58-0.64 at 1,009, 10,007, 100,003, 1 and 12 threads. vs FFTW: 1 thread 0.57 / 0.62 /
+    1.31-1.42; 12 threads 0.19 / 1.00 / 0.98-1.05.
+*   **Evaluation flaw found and fixed:** with `--threads 1` `otfft_bench` also writes the PocketFFT reference rows to the
+    CSV; `ab.py`/`ratio.py` keyed rows without the library, so the PocketFFT row won. Only 1-thread CSVs have them:
+    iteration 1's 1-thread line was wrong (corrected above; the change was reverted anyway); D38/D39/D40 used 2-16
+    threads and are not affected. The copies `compare.py`/`ratio.py` in the D38-D40 data folders still have the flaw
+    (harmless for their CSVs); the D41 folder has the fixed scripts.
+*   **Next candidates:** 100,003 one thread (padded length 262,144 is 2.6N: a smooth L like 200,704 would cut 25%);
+    gap 3 real 2^22 12 threads (1.26 / 1.32); real 1,000,000 serial split/mirror; complex 2^17 12 threads.
+
+### 7. 2026-12-04, complex 100,003 one thread: Bluestein's padded length (D42)
+
+*   **Finding:** Bluestein padded to the next power of two (262,144 for 100,003 = 2.6 N). One-thread FFT of 262,144:
+    1,519 us; of 204,800 (2^13 25): 790 us (the power-of-two code is slow per value from 2^17 with one thread, gap 7).
+    With 4+ threads the power of two is threaded, the mixed radix code is not below 2^19 (D30).
+*   **Change:** `Bluestein::paddedLength`: smallest 2^a 3^b 5^c (b <= 3, c <= 2) >= 2N-1; with >= 4 threads the power of
+    two from 2^19 and at 2^18 unless the smooth length <= 3/4 of it. Mirrored index without the power-of-two mask.
+    Branch `perf/bluestein-smooth-length` (869c310), **stacked on D41** (`perf/bluestein-precompute`).
+*   **Result: kept.** vs D41: 10,007 0.63-0.67 (1/4/12 threads), 100,003 0.56-0.57 (1 thread); others unchanged (on
+    their own 0.995-0.998). vs FFTW 1 thread: 0.39 (10,007), 0.72 (100,003).
+*   **Gap status:** 4 and 5 closed. Open: 1 (real 2^18 resident 1.88), 2 (real 1e6 1.32 / 1.93), 3 (real 2^22 12 thr
+    1.26 / 1.32), 6 (real 1 thr 2^20, 2^22), 7 (complex pow2 1 thr from 2^18; the 1-thread FFT of 2^18 is 6.0 ns per
+    value against 3.6-4.0 for the smooth lengths around it - a big lead), 8 (DCT 1e6 1.11-1.15), complex 2^17 12 thr.
+*   **Next candidate:** gap 7: why is the 1-thread power-of-two FFT 1.5x slower per value than mixed radix at 2^18?
+    (ALGORITHM_SERIAL picks DIF8 (3) at 2^17-2^21; PR #69 looked at twiddles on Intel.)
+
+### 8. 2026-12-04, complex pow2 one thread from 2^18: TwoPhase with one thread (D43)
+
+*   **Measured first** (tuning files that force one algorithm, `--threads 1`): TwoPhase needs 0.79-0.83 of DIF8's time
+    at 2^20 and 2^21 and 0.61-0.63 of DIF16's (the table's choice) at 2^22; 1.15-1.9x slower at 2^17-2^19. SixStep
+    only helps at 2^21 and 2^22 (0.80-0.91). D35 had ruled TwoPhase out with one thread from a 9950X prototype.
+*   **FFTW 1-thread plans:** 2^20 `dft-ct-dit/128` + `dftw-genericbuf/64-128-8192` over `dft-indirect-before` (tiled
+    transposition, 128 sub-DFTs of 8,192); 2^22 radix 512 over 8,192. Same two-pass shape as TwoPhase.
+*   **Change:** default table: TwoPhase with one thread from 2^20 to 2^22 (AVX2, AVX-512). Branch
+    `perf/twophase-serial` (92a4f97), from master.
+*   **Result: kept.** D43 over master (2 rounds): complex 2^20 0.77 / 0.75, 2^21 0.79 / 0.76, 2^22 0.69 / 0.65;
+    real 2^21-2^23 0.78-0.82; DCT 2^21-2^23 0.84-0.90; the rest 0.95-1.01 (DCT 2^18 1.06 fresh once, on its own 1.00).
+    Against FFTW 1 thread: 2^20 0.85 / 0.86, 2^21 0.95 / 0.94, 2^22 0.97 / 0.97.
+*   **Pitfall:** `--lib OTFFT` matches by prefix and also runs OTFFT-sse2, -avx and -avx2; filter on one exact name.
+*   **Next candidates:** gap 3 (real 2^22, 12 thr), gap 6 remeasured against FFTW, complex 2^23 / 2^24 one thread
+    (would need TwoPhase beyond 2^22), complex 2^17 12 thr.
+
+### 9. 2026-12-04, real 2^22 with 12 threads: the split writes the mirrored half (D44)
+
+*   **Breakdown** (`phases2.cpp`, 12 threads, us): library 16,623; inner FFT 7,000-7,800, copy 3,300-3,700, split 4,500,
+    mirror 2,900. FFTW (`rdft/ct-hc2c.c`) has no mirror pass and writes N/2+1 values.
+*   **Change:** step k of the split also writes y[N-k] = conj(y[k]) and y[N/2+k] = conj(y[N/2-k]) - the places of
+    z[N/2-k] and z[k] it has just read - so the mirror loop is gone (fwd, fwd0, fwdu). First version: split serial
+    below 2^20 as before -> 12 threads real 2^17-2^19 1.15-1.39x slower (TwoPhase leaves output and work buffer in
+    all cores' caches). Final: `RFFT::parallelSplit` = N >= 2^20, or power of two with >1 thread and
+    `selectAlgorithm(log2(N/2)) == 8`. Branch `perf/rfft-fused-mirror` (a3ed81c), from master.
+*   **Result: kept.** vs master: 12 thr real 0.69-0.92 from 2^17 (2^22 0.88 / 0.87), DCT 0.83-0.97; 4 and 2 thr
+    0.76-1.02; 1 thr 0.90-1.00. Noisy cases rerun alone (3 rounds): 0.92-0.98. Against FFTW 12 thr real: 2^22
+    1.02 / 1.06, 2^21 0.89 / 0.92, 2^23 1.03 / 1.06, 2^24 1.46 / 1.53, 1e6 1.80 / 3.07 (master, without D40).
+*   **MERGE NOTE:** D38 (`perf/rfft-inner-twophase`) changes `selectAlgorithm(int log_N, bool realInner)` and calls
+    `fft.setup(N/2, true)`. When both are merged, `RFFT::setup`'s test must call `selectAlgorithm(log_N - 1, true)`,
+    or the split is threaded at real 2^17 with 8+ threads where the inner FFT is no longer TwoPhase.
+*   **Found:** `createRealFFT(2)` crashes in `fwd` (inner FFT0 of length 1 has no plan); pre-existing, not fixed.
+*   **Gap status:** 3, 4, 5 closed; 7 closed for 2^20-2^22 (D43). Open: 1 (real 2^18 12 thr resident ~2.1), 2 (real
+    1e6 12 thr, mixed radix: serial copy and split below 2^20), 6 (real 1 thr), 8 (DCT 1e6), complex 2^23/2^24 1 thr,
+    complex 2^17 12 thr, real 2^24 12 thr 1.46 / 1.53.
+*   **Next candidate:** real 1e6 (gap 2): the D44 exception covers powers of two only; with D40's TwoPhaseMixed the
+    inner FFT of 500,000 is threaded too - extend `parallelSplit` to it (needs D40 merged first, or stack on it).
+
+### 10. 2026-12-04, complex 2^17 with 12 threads: software prefetch in TwoPhase's copies
+
+*   **Profile** (`perf`, `c17.cpp`: 20,000 `fwd` of 2^17, 12 threads, master): `Pass<17>::run` 75% (kernels inlined),
+    libgomp 18% (waiting). Inside `Pass::run` about 70% of the samples are the strided 64-byte copies (phase 1 gather
+    from x with stride R, store to y with stride R; phase 2 store to x with stride M: 4-8 KiB, a new page per
+    access); the scalar twiddle multiply of phase 2 only a few percent.
+*   **Hypothesis:** the hardware prefetchers stop at page boundaries; prefetching PF rows ahead
+    (`__builtin_prefetch`, read for the gather, write for the stores) hides the misses.
+*   **Result: refuted, reverted** (branch deleted). 12 threads, 2 rounds against master, PF = 4 / 8 / 16: 2^17
+    1.02-1.07 / 0.98 / 1.03-1.07, 2^18 1.02-1.08 / 1.04 / 1.01-1.08, 2^19 up to 1.10; only 2^16 (0.92-0.97) and 2^20 to
+    2^22 (0.88-0.98) gained. The copies are bound by moving lines between cores, not by latency.
+*   **Streak:** 1 iteration without a kept change.
+*   **Next candidates:** fewer passes rather than faster copies: (a) the real FFT's input copy folded into the
+    inner FFT's first gather (TwoPhase phase 1 can read x[2p], x[2p+1] directly - the copy was 3.3-3.7 ms of 16.8 at
+    real 2^22); (b) complex 2^23 / 2^24 one thread (TwoPhase up to 2^22 only); (c) real 1e6 (needs D40).
+
+### 11. 2026-12-04, real 2^20 to 2^23: TwoPhase reads the real input directly (D45)
+
+*   **Idea:** fewer passes (iteration 10's lesson). The real FFT copied x into z = y + N/2 before the inner FFT (3.3-3.7
+    ms of 16.8 at 2^22, 12 thr); TwoPhase reads its input only in phase 1, so it can gather from x itself.
+*   **Change:** `FFT_IF::fwd0From(in, x, y)` (default false), TwoPhase implements it (`Pass::run` with separate input,
+    `nullptr` in place - passing x twice broke `restrict`, GCC -Wrestrict), `FFT0::fwd0From` falls back to the SIMD
+    copy, `RFFT::inner` uses it from 2^20. Branch `perf/rfft-direct-input` (9908da7), **stacked on D44**.
+*   **First version** (every length, `memcpy` fallback): 12 thr real 2^17-2^19 fresh 1.05-1.08 (resident 0.66-0.75),
+    DCT 2^17-2^19 1.08-1.22 (DCT writes rfft's input on one thread just before); 2^24 with 2 thr 1.08 (glibc memcpy
+    of 64-128 MiB bypasses the cache). Fixed by the 2^20 threshold and the old SIMD copy loop.
+*   **Result: kept.** vs D44: 12 thr real 2^20-2^23 0.62-0.90, DCT 0.66-0.91; 4 and 2 thr 0.71-0.96; 1 thr 0.98-1.02;
+    below 2^20 and at 2^24 within 0.95-1.04 (same code). vs FFTW 12 thr real: 2^20 0.78 / 0.87, 2^21 0.78 / 0.69,
+    2^22 0.94 / 0.92, 2^23 0.94 / 0.95, 2^24 1.48 / 1.55.
+*   **Streak:** reset to 0.
+*   **Next candidates:** real 2^24 12 thr (1.48 / 1.55: inner 2^23 is SixStep, TwoPhase stops at 2^22 - extend
+    TwoPhase to 2^23/2^24, which also helps complex 2^23/2^24 with 1 thread, gap 7 rest); real 2^17-2^19 resident
+    12 thr (2.1-2.6); real 1e6 (needs D40).
+
+### 12. 2026-12-04, complex 2^23 / 2^24 and real 2^24: TwoPhase extended to 2^24 (D46)
+
+*   **Probe** (TwoPhase allowed to 2^24, forced by tuning file): vs the built-in choice 0.40-0.49 (12 thr), 0.47-0.57
+    (4 thr), 0.72-0.81 (1 thr); M = 2^11 and 2^12 within 0.02 except 2^24 one thread (2^12 better).
+*   **Change:** `Shape<23>` (11, 4), `Shape<24>` (12, 4), `TWOPHASE_MAX_LOG` 24; default with 2+ threads. Branch
+    `perf/twophase-2p24` (see git log), from master.
+*   **Result: kept.** vs master: complex 2^23/2^24 0.37-0.53 (12 thr), 0.48-0.56 (4), 0.59-0.68 (2); real 2^24 0.63-0.79;
+    DCT 2^24 0.83-0.91; 2^22 noise rechecked alone (0.90-1.01). vs FFTW 12 thr complex: 2^23 0.72 / 0.67, 2^24 0.69 / 0.64.
+    Real 2^24 12 thr vs FFTW (master FFTW numbers of iteration 9): 1.07 / 1.08 on this branch alone; with D44/D45 lower.
+*   **MERGE NOTE:** with D43 the one-thread rule (`log_N <= TWOPHASE_MAX_LOG`) extends to 2^23/2^24 automatically
+    (probe 0.72-0.81 of DIF16, i.e. about 0.98-1.0 of FFTW) - recheck after merging.
+*   **Streak:** 0.
+*   **Next candidates:** real 2^17-2^19 resident 12 thr (1.8-2.6); real 1e6 (needs D40); complex 2^17 12 thr resident
+    (1.8); single-thread real vs FFTW remeasure (gap 6).
+
+### 13. 2026-12-04, integration of D38-D46, and real 2^20 with one thread
+
+*   **Integration branch** `perf/integration` (local, for measurement only; 822f886): master + D38 ... D46 merged in
+    order. Doc conflicts (decisions.md, benchmarks.md: every branch appends) resolved by a union merge (set in
+    `.git/info/attributes` for these merges, removed afterwards). Code conflicts resolved: RFFT::setup uses
+    `fft.setup(N/2, true)` and `selectAlgorithm(log_N - 1, true)` (D38 + D44); CFFT-19 text (D43 + D46); D43's test
+    table extended to 2^23/2^24 with one thread; **D38's real-inner test expects TwoPhase at 2^23 since D46** (new
+    merge note). Build and ctest pass. Raw data: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/integration/`.
+*   **Combined gap table** (OTFFT-avx2 / FFTW-measure, default sizes, fresh / resident, one run; >= 1.10 listed):
+    12 threads: complex 65,536 0.77 / 1.14, complex 100,000 0.83 / **2.44**, real 65,536 0.64 / 1.54, real 100,000
+    0.79 / **2.16**, real 262,144 0.73 / 1.54, real 1,000,000 **1.44 / 2.10**, DCT 1,000,000 1.32 / 1.36. Everything else
+    at 12 threads <= 1.08 (complex 2^20 0.71 / 0.64, 2^22 0.71 / 0.68; real 2^20 0.90 / 0.80, 2^22 0.97 / 0.98).
+    1 thread: real 2^20 **1.62 / 1.67**, real 2^22 1.28 / 1.32, real 1,000,000 1.39 / 1.34, real mixed 480-100,000
+    1.11-1.45, real 2^18 1.16 / 1.06, complex mixed 480, 1,000, 3,000, 10,080, 1,000,000 1.14-1.46, complex 2^18
+    1.05 / 1.13. DCT with one thread is ahead everywhere (0.40-0.87).
+*   **Hypothesis:** real 2^20 with one thread (8.5 / 7.3 ms vs complex 2^19 alone 5.0 / 4.4 ms): TwoPhase for the
+    inner 2^19 lets D45 skip the copy. Tuning-file probe looked like 0.91 / 0.93.
+*   **Result: refuted** (branch `perf/rfft-serial-inner-2p19` deleted). Library A/B, 4 rounds alone: real 2^20 0.99 /
+    0.99 (with the tuning file 1.01); real 2^21 (same code in all variants) moved 0.93-0.95 - noise of the 1-thread runs
+    is +-5-10% here, the probe's 0.91 was a slow base round. TwoPhase at inner 2^17/2^18 one thread: 1.2-1.7x slower.
+*   **Streak:** 1 iteration without a kept change.
+*   **Next candidates:** (a) 12 threads, 65,536-262,144 resident and 100,000 (complex and real) - non-pow2 100,000 is
+    below TwoPhaseMixed's threshold (250,000 / 4 threads); (b) real 1,000,000 12 thr 1.44 / 2.10 and DCT 1.32 (split
+    serial for non-pow2 below 2^20, D44 limit; input copy not skipped for TwoPhaseMixed, D45 limit); (c) real 1 thread
+    2^20 (copy + split = 3 ms of 8.5).
+
+### 14. 2026-12-04, real and DCT 1,000,000 with 12 threads: threaded split for TwoPhaseMixed (D47)
+
+*   **Cause:** with D40 + D44 the inner FFT of 500,000 is TwoPhaseMixed on all threads, but D44's threaded split covered
+    powers of two only, so the split ran on one thread over data in all cores' caches.
+*   **Change:** `parallelSplit` also when N is not a power of two and `useTwoPhaseMixed(N/2)`. Branch
+    `perf/rfft-split-mixed` (see git log), **stacked on `perf/integration`**. (D47: the refuted iteration-13 change never
+    got a number.)
+*   **Result: kept.** vs integration, 3 rounds: real 1e6 0.58 / 0.68 / 0.82 (12 / 4 / 2 thr), DCT 1e6 0.74-0.92; 100,000
+    unchanged. vs FFTW 12 thr: real 1e6 0.84 / 1.20, DCT 1e6 1.05 / 1.16.
+*   **Streak:** reset to 0.
+*   **Next candidates:** TwoPhaseMixed reads the input directly (D45 for D40); 12 thr 65,536-262,144 / 100,000
+    resident (1.5-2.4); 1-thread real and mixed lengths (1.1-1.6).
+
+### 15. 2026-12-04, real and DCT 1,000,000 with 12 threads: TwoPhaseMixed reads the input directly (D48)
+
+*   **Cause:** after D47 the real FFT still copied the input into the output on one thread before TwoPhaseMixed's
+    threaded phase 1 (D45 covered TwoPhase only).
+*   **Change:** TwoPhaseMixed implements `fwd0From` (phase 1 gathers from `in`); `RFFT::inner` uses it also below 2^20
+    when N is not a power of two and `parallelSplit` is set (that is when the inner FFT is TwoPhaseMixed). Branch
+    `perf/mixed-direct-input`, stacked on `perf/rfft-split-mixed`.
+*   **Result: kept.** vs D47, 3 rounds, fresh / resident: real 1e6 0.87 / 0.64 (12 thr), 0.87 / 0.68 (4), 0.89 / 0.78
+    (2); DCT 1e6 0.88-0.92; 100,000 (unchanged code) 0.96-1.03. vs FFTW 12 thr: real 1e6 0.76 / 0.78, DCT 1e6
+    0.95 / 0.96 - this gap is closed.
+*   **Streak:** reset to 0.
+*   **Next candidates:** 12 thr 65,536-262,144 resident and 100,000 complex / real (1.5-2.4, below TwoPhaseMixed's
+    threshold); 1-thread real 2^20 / 2^22 and mixed lengths (1.1-1.6).
+
+### 16. 2026-12-04, complex 100,000 with 12 threads, resident: TwoPhaseMixed from 100,000 with 8+ threads (D49)
+
+*   **Cause:** mixed radix runs on one thread below 2^19 (D30); OTFFT resident (386 us) was no faster than fresh
+    (415 us) while FFTW resident was 158 us. D40's prototype said "slower below 100,000 with 12 threads" (fresh only).
+*   **Method:** one bench binary with a scratch environment switch for the rule (never committed), so the variants
+    share the code. **Pitfalls hit:** the parallel builds of `build-perf` ran the PC out of memory twice (VS Code and
+    then the GNOME session killed); `build-perf` is Ninja Multi-Config and builds Debug without `--config Release`,
+    so the first A/B ran the old binary three times (void, discarded).
+*   **Result: kept.** Branch `perf/twophasemixed-small` (stacked on `perf/mixed-direct-input`). Complex 100,000
+    resident 0.71-0.77 (8 and 12 threads), fresh 0.95-1.03; complex 150,000 / 200,000 0.63-0.68; real 200,000
+    0.69-0.86. Rejected: the bound with 4 threads (fresh 1.27) and 50,000 (real / DCT 100,000 up to 1.5x slower).
+    100,003 looked 1.04-1.20 slower after other lengths in the same process, but alone it is 0.99 / 1.00 (its
+    Bluestein pads to 2^18). vs FFTW 12 thr: complex 100,000 0.82 / ~1.8 (was 2.44) - still open.
+*   **Streak:** reset to 0.
+*   **Next candidates:** complex 100,000 resident still ~1.8 (TwoPhaseMixed's scalar twiddle multiply and gathers,
+    D40 limit); real / DCT 100,000 resident (2.16; inner 50,000 too small for TwoPhaseMixed); 12 thr 65,536-262,144
+    resident (pow2, 1.14-1.54); 1-thread real 2^20 / 2^22 and mixed lengths.
+
+### 17. 2026-12-04, real 2^17 / 2^18 with 12 threads: inner TwoPhase again, now with the threaded split
+
+*   **Hypothesis:** D38 excluded TwoPhase for the real FFT's inner 2^16 / 2^17 (1.4-1.9x slower) before D44 made the
+    split threaded when the inner FFT is TwoPhase; together they might now win. Tested with a tuning file
+    (`avx2 threaded 16/17 TwoPhase`; with 8+ threads the complex FFT already gets TwoPhase there, so only the real
+    inner FFT changes), on the D49 bench binary, 3 rounds, 8 and 12 threads.
+*   **Result: refuted** (no code change). Real 131,072 1.19-1.25 slower, 262,144 1.06-1.16, DCT 131,072 1.19-1.26;
+    65,536 and 524,288 within noise. D38 stands. Data:
+    `docs/benchmark-data/2026-12-04-ryzen3900x-linux/refuted-inner-twophase-2p17/`.
+*   Also: D49's code comment was not updated in its commit; fixed in a follow-up commit on its branch.
+*   **Streak:** 1 iteration without a kept change.
+*   **Next candidates:** find where real 2^18 (580 us resident vs FFTW 376) spends its time (perf: inner DIF4 vs split
+    vs copy) and FFTW's plan for it; complex 100,000 resident ~1.8 (TwoPhaseMixed's scalar twiddles); real / DCT
+    100,000 resident.
+
+### 18. 2026-12-04, real 2^18 with 12 threads: where the time goes (analysis, no change)
+
+*   **Facts:** real 262,144 with 12 threads 578 us resident vs 676 with one thread: it barely uses threads. Its inner
+    FFT of 2^17 is DIF4, whose OMP_THRESHOLD is 2^18, so it runs on one thread; split (no D44 for DIF4) and copy too.
+*   **FFTW plan** (12 threads, scratchpad `plan.c`): `rdft2-ct-dit/16` - 16 real sub-transforms of 16,384 on 8 threads
+    (`dft-thr-vrank>=1-x8`), then one serial radix-16 combining pass (`hc2c-direct-16`, `hc2cfdftv_16_avx`). No inner
+    complex FFT + split.
+*   **Probe** (one round, 12 threads, tuning files): complex 2^17 TwoPhase 560 fresh / 350 resident vs DIF4 (one
+    thread) 454 / 402. TwoPhase wins only when the data is already spread over the cores; inside the real FFT the
+    input copy (one thread, below 2^20) makes it "fresh", which is why iteration 17 lost. Direct input below 2^20 was
+    already tried in D45 (fresh and DCT 1.05-1.22 slower). No cheap fix on this CPU.
+*   **Found:** the `build` directory is a Debug build (`CMAKE_BUILD_TYPE=Debug`), not Release as in AGENTS.md: the
+    ctest runs of this loop tested Debug. Release ctest of D49's branch rerun in a scratch build directory.
+*   **Streak:** 2 iterations without a kept change.
+*   **Next candidate:** complex 100,000 resident (~1.8x): profile TwoPhaseMixed (scalar twiddle multiply and gathers,
+    D40 limit). If that gives nothing: STOP (3 in a row).
+
+### 19. 2026-12-04, complex 100,000 with 12 threads, resident: balanced work split in TwoPhaseMixed
+
+*   **Profile** (perf, 12 threads, in-place repeats): 67% in TwoPhaseMixed's own code - the hot instructions are the
+    16-byte strided loads / stores of the gathers and scatters (memory traffic between cores, not arithmetic; the
+    twiddle multiply is not hot), about 11% in the mixed radix kernels, 17% waiting in libgomp. 100,000 = 400 x 250 in
+    strips of 4: 100 and 63 strips for 12 threads (9 vs 8.3, 6 vs 5.25 per thread).
+*   **Hypothesis:** split each phase into equal contiguous ranges of columns (granularity G, strips of 4 inside, a
+    short last strip) instead of `omp for schedule(static)` over whole strips. Scratch switch for G (4 = as before).
+*   **Result: refuted** (branch deleted). G = 2: complex 100,000 resident 0.92 with 12 threads (rounds 0.88-1.00), 0.99
+    with 8; complex 1,000,000 resident 1.09-1.21 slower with 4 and 8 threads (its strips were balanced already; the
+    misaligned ranges share cache lines). G = 1 worse everywhere (up to 1.23). Data:
+    `docs/benchmark-data/2026-12-04-ryzen3900x-linux/refuted-twophasemixed-balance/`.
+*   **Streak:** 3 iterations without a kept change -> **STOP**.
