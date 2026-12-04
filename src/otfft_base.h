@@ -21,7 +21,8 @@ struct FFT0
     FFT0(int n);
     ~FFT0() noexcept;
 
-    void setup(int n);
+    // realInner: the complex FFT inside the real FFT (RFFT), which picks its algorithm differently (D38)
+    void setup(int n, bool realInner = false);
 
     void fwd(complex_vector  x, complex_vector y) const noexcept;
     void fwd0(complex_vector x, complex_vector y) const noexcept;
@@ -31,6 +32,10 @@ struct FFT0
     void inv0(complex_vector x, complex_vector y) const noexcept;
     void invu(complex_vector x, complex_vector y) const noexcept;
     void invn(complex_vector x, complex_vector y) const noexcept;
+
+    // x = fwd0 of the N values at in (in is only read; it must not overlap x or y): without a
+    // copy when the algorithm supports it (FFT_IF::fwd0From, D45), otherwise copy and fwd0
+    void fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept;
 };
 
 class FFT : public ComplexFFT
@@ -89,7 +94,10 @@ private:
     static const int OMP_THRESHOLD   = 1<<20;
     static const int OMP_THRESHOLD_W = 1<<16;
 
+    void inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept;
+
     int N;
+    bool parallelSplit; // the split of the forward functions runs on all threads (D44)
     FFT0 fft;
     simd_array<complex_t> weight;
     complex_t* U;
@@ -174,12 +182,22 @@ private:
     static const int OMP_THRESHOLD   = 1<<15;
     static const int OMP_THRESHOLD_W = 1<<16;
 
+    // all eight functions: chirp, FFT of length L, product with the kernel's spectrum, inverse FFT,
+    // chirp and scale (D41)
+    void transform(complex_vector x, bool inverse, double scale) const noexcept;
+
+public:
+    // the length of the convolution for 2N-1 = m with the current thread count (D42)
+    static int paddedLength(int m) noexcept;
+
+private:
+
     int N, L;
     FFT fft;
     simd_array<complex_t> work1;
-    simd_array<complex_t> work2;
-    simd_array<complex_t> weight;
+    simd_array<complex_t> kernel;   // the spectrum of the chirp kernel, times 1/L (made in setup)
+    simd_array<complex_t> chirp;    // W_2N^(p^2), p < N
     complex_t* a;
-    complex_t* b;
-    complex_t* W;
+    complex_t* B;
+    complex_t* c;
 };

@@ -668,7 +668,8 @@ D35: a two-phase threaded FFT (TwoPhase) for 2^16 to 2^22, chosen by default wit
     interrupted) and keep the old table. Other CPUs may want other thresholds: `ffttune --threads T --out` finds them.
     Only the forward complex transform was timed in the library. At 2^16 and 2^17 with fewer than 8 threads, and at 2^19
     with 6 threads, it is slower or equal. It is about 1.2x to 2.2x slower than the existing code on one thread (prototype),
-    so it is never used with one thread. FFTW is still faster with 16 threads at most lengths.
+    so it is never used with one thread (from 2^20 to 2^22 replaced by D43). FFTW is still faster with 16 threads at
+    most lengths.
 *   **Revisit when:** a measurement on another CPU (3900X, Intel) or with the SSE2, AVX and AVX-512 backends disagrees
     with the rule; or the work buffer can be padded (D31); or the tile movement (the strided 64-byte pieces cost about twice the
     bandwidth bound) is reworked.
@@ -724,3 +725,286 @@ D37: the benchmark treats the input of every library the same way and does not l
     default sizes took 7.4 minutes with 1 thread and 7.3 with 12.
 *   **Revisit when:** a caller's real data flow is known and differs from both modes (for example data written by
     several threads), or planning without a limit makes runs impractical.
+
+D38: the complex FFT inside the real FFT gets TwoPhase from 2^18 only
+---------------------------------------------------------------------
+*   **What:** `FFT0::setup` takes a flag `realInner`, set by `RFFT::setup` for its complex FFT of length N/2. With it
+    the default rule of D35 gives TwoPhase from 2^18 only: at 2^16 and 2^17 that FFT gets the threaded table (DIF4,
+    D25) also with 8 or more threads. The complex FFT and a loaded tuning file are unchanged; the DCT follows the rule
+    through its real FFT. Spec RFFT-8.
+*   **Why:** with 8 and 12 threads on a Ryzen 9 3900X (AVX2 backend) the real FFT of 131,072 and 262,144 was slower
+    than with 2 to 6 threads (12 threads: 505 against 267 us and 868 against 573 us, resident input): exactly where
+    D35's rule switches the inner FFT to TwoPhase. Its input is written by one thread just before (the copy in
+    `RFFT::fwd0`), the case in which TwoPhase loses to DIF4 on this CPU (complex 2^16 fresh: 0.61x with DIF4). In the
+    library, 3 alternating rounds, the new time over the old: real 131,072 0.55 to 0.61, real 262,144 0.71 to 0.79,
+    DCT 131,072 0.58 to 0.65, DCT 262,144 0.81 to 0.93 (8 and 12 threads, both input modes). Against FFTW (12 threads)
+    the real FFT of 262,144 is now 1.9x with a resident input (was about 2.7x to 3.1x) and 0.91x with a fresh one.
+    Data: `docs/benchmarks.md`, "Real FFT: TwoPhase for the inner FFT from 2^18 only (D38)". The idea came from the plan
+    FFTW 3.3.10 prints for this case (`rdft/ct-hc2c.c`: independent sub-FFTs per thread); no FFTW code was used.
+*   **Rejected:** DIF4 at 2^16 and 2^17 for the complex FFT too (on this CPU it costs 12% at 2^17 with a resident
+    input, and D35 measured TwoPhase as faster there on a 9950X); threading the split and mirror of `RFFT` from 2^17
+    (perf loop iteration 1: 8 to 16% faster with 12 threads, up to 1.68x slower with 2 threads; a threshold per thread
+    count was rejected in D30).
+*   **Limit:** one CPU (the 3900X); the 9950X, on which D35 was measured, and the Intel notebook were not measured with
+    the real FFT. With 1 to 6 threads nothing changes (DIF4 was already chosen there). Lengths whose code did not change
+    moved by up to 17% between runs in one process (complex 2^20, bimodal) and were equal when run on their own.
+*   **Revisit when:** the 9950X or another CPU with 8 or more threads shows TwoPhase faster for the real FFT of 2^17 or
+    2^18; or `RFFT::fwd0` stops copying its input on one thread (then the inner FFT no longer gets data written by one
+    thread).
+D39: TwoPhase at 2^16 uses child FFTs of 256 values in strips of 4
+------------------------------------------------------------------
+*   **What:** the shape of TwoPhase (D35) at N = 2^16 is (log2 M, C) = (8, 4), was (9, 16) (`Shape<16>` in
+    `src/otfft_twophase.h`). Phase 1 now has 64 strips instead of 8, phase 2 64 instead of 32. Other lengths are
+    unchanged. Spec CFFT-17.
+*   **Why:** with (9, 16) phase 1 had 8 work items, so with 12 threads 4 threads had nothing to do, and with 16 threads
+    8. Sweep of 6 shapes on a Ryzen 9 3900X (AVX2 backend, complex forward, 3 rounds): (8, 4) needed 0.54 to 0.65 of
+    the time with a resident input and 0.80 to 0.84 with a fresh one, with 8, 12 and 16 threads. In the library
+    (`master` against this change, 3 alternating rounds): complex 65,536 0.75 / 0.56 (fresh / resident) with 12
+    threads and 0.82 / 0.59 with 8; against FFTW (12 threads, resident 107 us) that is 1.26x instead of 2.2x. The
+    real FFT and the DCT of 131,072 use this length inside (without D38): 0.70 to 0.94. FFTW 3.3.10 splits 2^16 into
+    64 sub-FFTs of 1,024 values for 12 threads (`dft-thr-ct-dit-x12/64`); no FFTW code was used. Data:
+    `docs/benchmarks.md`, "TwoPhase shape at 2^16 (D39)".
+*   **Rejected:** (10, 4) at 2^17 (0.90 to 0.97 with 8 and 12 threads, but 1.03 to 1.12 with 16, the thread count D35
+    was tuned for); (7, 4), (7, 8) at 2^16 (0.77 to 0.89, less than (8, 4)); C = 2 (the DIF8 kernel stops with an
+    error for s = 2).
+*   **Limit:** one CPU (the 3900X, 12 cores; 16 threads use SMT). The 9950X, on which D35 chose (9, 16) from a sweep of
+    ten shapes with 16 threads, was not measured again; with 16 threads (9, 16) leaves half of the threads idle in
+    phase 1 there too. TwoPhase gets 2^16 only from 8 threads (D35), so fewer threads are not affected. Lengths whose
+    code did not change moved by -9% to +7% between runs.
+*   **Revisit when:** a measurement on the 9950X or an Intel CPU with 8 or more threads shows (9, 16) faster at 2^16.
+D40: TwoPhaseMixed, a two-phase threaded FFT for lengths that are not a power of two
+------------------------------------------------------------------------------------
+*   **What:** a new algorithm class `TwoPhaseMixed` (`src/otfft_algo_twophasemixed.cpp`). N = R x M with M the largest
+    divisor of N up to sqrt(N): the R child FFTs of size M on strided input, then the M FFTs of size R after the twiddle
+    factors W_N^(r*k), both done by OTFFT's own plans of the factors (`FFT0`, mixed radix or power of two, serial at
+    these sizes), in strips of 4 values (one cache line per load and store), one parallel region, one barrier. The
+    plans of the factors are shared by the threads; each thread has its own tile and work area. `FFT0::setup` gives it
+    to lengths that are not a power of two with the AVX2 and AVX-512 backends, from 250,000 with 4 or more threads and
+    from 500,000 with 2 or more, if the length has a factor pair (M at least 32, R at most 16 M). The real FFT and the
+    DCT get it through their complex FFT of N/2. Spec CFFT-20 to CFFT-22.
+*   **Why:** the mixed radix class runs on one thread below 2^19 (D30) and gains only 1.9x with 12 threads above it,
+    so the real FFT of 1,000,000 (inner FFT 500,000) ran on one thread (6.5 ms with 1 thread, 6.3 ms with 12) and was
+    2.2x / 3.0x (fresh / resident) slower than FFTW. FFTW 3.3.10 splits these lengths into independent sub-FFTs per
+    thread (`rdft2-ct-dit/32`, 16 DFTs of 31,250, `dft-thr-vrank>=1-x8`); no FFTW code was used, and the structure is
+    that of TwoPhase (D35). Ryzen 9 3900X, library, new over old, 3 alternating rounds (fresh / resident): complex
+    1,000,000 0.32 / 0.17 with 12 threads, 0.48 / 0.34 with 4, 0.73 / 0.62 with 2; real 1,000,000 0.69 / 0.66 with 12;
+    DCT 1,000,000 0.79 / 0.78 with 12. Against FFTW with 12 threads: complex 1,000,000 0.67x / 0.48x (was 1.9x /
+    2.6x), real 1.32x / 1.93x (was 2.2x / 3.0x), DCT 1.11x / 1.15x (was 1.5x). Data: `docs/benchmarks.md`,
+    "TwoPhaseMixed for lengths that are not a power of two (D40)".
+*   **Rejected:** lowering the mixed radix threshold (its threaded passes scale badly: 1.9x with 12 threads); one rule
+    for all thread counts (with 2 threads the prototype lost up to 1.9x from 200,000 to 400,000, with 4 threads up to
+    1.1x at 100,000 to 200,000); `M` near sqrt(N) but `R` < `M` (500,000 as 500 x 1,000 was 8% slower than 1,000 x
+    500 in the prototype); the SSE2 and AVX backends (not measured; D35 did the same).
+*   **Limit:** one CPU (the 3900X) and the AVX2 backend. Only the smooth lengths of the benchmark (1,000,000) and the
+    prototype lengths 200,000 to 1,000,000 were timed. The twiddle multiply and the gathers are scalar code; the
+    prototype was 2x slower than the library at 3,000 and break-even at 10,080. With 2 threads the real FFT and the DCT
+    of 1,000,000 are unchanged (1.00 / 1.02). A length with a large prime factor keeps the mixed radix class (or
+    Bluestein, CFFT-7).
+*   **Revisit when:** another CPU or backend is measured; the rule's limits move with the thread count, so a CPU with
+    other core groups may want others; or the twiddle pass is vectorized (then shorter lengths may gain).
+D41: Bluestein makes the spectrum of its chirp kernel once, in setup
+--------------------------------------------------------------------
+*   **What:** `Bluestein::setup` stores the chirp c[p] = W_2N^(p^2) (N values) and the FFT of the kernel conj(c[|p|]),
+    padded to L and scaled by 1/L (L values). Each call multiplies by the chirp, does one forward FFT of length L,
+    multiplies by the stored spectrum (the inverse transform reads it mirrored and conjugated, which is the spectrum of
+    its kernel c[|p|]), does one unscaled inverse FFT, and multiplies by the chirp and the scale. The eight functions
+    share one implementation. Before, every call built the kernel again, transformed it (three FFTs of length L instead
+    of two), normalized with `invn` (one more pass) and computed `p*p % 2N` in 64 bits for every value. Memory is the
+    same (the kernel's spectrum replaces the second work array; the chirp table of N values replaces the table of 2N+1).
+    Spec BLU-7.
+*   **Why:** the complex FFT of the prime lengths 10,007 and 100,003 was 1.8x to 2.5x slower than FFTW (D37). Ryzen 9
+    3900X, AVX2, new over old, 3 alternating rounds, fresh / resident: 1 thread 1,009 0.60 / 0.59, 10,007 0.64 / 0.63,
+    100,003 0.58 / 0.61; 12 threads 0.58 to 0.63. Against FFTW: 1 thread 0.57x (1,009), 0.62x (10,007), 1.31x / 1.42x
+    (100,003); 12 threads 0.19x, 1.00x, 1.05x / 0.98x. This is the usual form of Bluestein's algorithm; it is not taken
+    from FFTW (which uses Rader's algorithm for primes). Data: `docs/benchmarks.md`, "Bluestein: the kernel's spectrum
+    made in setup (D41)".
+*   **Rejected:** a second stored spectrum for the inverse (the mirrored read gives it without L more values); keeping
+    the `invn` of the convolution (the 1/L goes into the stored spectrum for free).
+*   **Limit:** one CPU. The padded length is still the next power of two at or above 2N-1 (up to 2x the needed length; a
+    smooth length, for example 200,704 instead of 262,144 for 100,003, was not tried). `setup` does one more FFT of
+    length L.
+*   **Revisit when:** a smooth padded length is tried (Rader for primes is the other option).
+
+D42: Bluestein pads to a smooth length, not always to a power of two
+--------------------------------------------------------------------
+*   **What:** the length L of Bluestein's convolution (`Bluestein::paddedLength`) is the smallest 2^a 3^b 5^c with
+    b <= 3 and c <= 2 at or above 2N-1, which is done by the mixed radix code. With 4 or more OpenMP threads when the
+    plan is made it is the next power of two if that is 2^19 or more, or if it is 2^18 and the smooth length is more
+    than 3/4 of it. Spec BLU-8.
+*   **Why:** the next power of two is up to 2x the needed length (262,144 for N = 100,003, which needs 200,005). On a
+    Ryzen 9 3900X the mixed radix code takes 3.0 to 3.8 ns per value for these forms (2^a times 1, 3, 5, 9, 15, 25,
+    27, 45, 49; 2^2 3^4 5^4 4.5) from 2^15 to 2^18, the power-of-two code 2.6 to 2.9 ns at 2^15 and 2^16 and 4.0 to 6.0
+    ns from 2^17 with one thread (FFT of 262,144: 1,519 us, of 204,800: 790 us). With 4 and 12 threads the power-of-two
+    code is threaded and the mixed radix code is not below 2^19 (D30): 262,144 took 811 / 645 us, 204,800 829 / 773
+    us, 163,840 569 / 557 us, and from 2^19 the power of two wins (524,288 1,792 / 1,503 us against 409,600 2,146 /
+    2,144 us). In the library against D41 (3 alternating rounds, fresh / resident): 10,007 0.63 to 0.67 with 1, 4 and
+    12 threads; 100,003 0.57 / 0.56 with 1 thread; 1,009 and 100,003 with 4 or 12 threads keep their length (0.97 to
+    1.05, and 0.995 to 0.998 when run on their own). Against FFTW: 1 thread 0.39x (10,007), 0.72x (100,003; was 1.31x
+    / 1.42x); 12 threads 0.62x (10,007), about 1.0x (100,003). Data: `docs/benchmarks.md`, "Bluestein: a smooth padded
+    length (D42)".
+*   **Rejected:** a factor 7 (2^12 7^2 = 200,704 was as fast as 204,800, but 7 is a slower radix in general and was
+    not needed for these lengths); 3^4 and 5^3 or more (202,500 was 4.5 ns per value); timing both lengths in `setup`
+    (OTFFT plans do not measure).
+*   **Limit:** one CPU; the rule for 4 or more threads rests on lengths 2^15 to 2^19 measured with 1, 2, 4 and 12
+    threads. With D40 (TwoPhaseMixed) a smooth length from 250,000 with 4 or more threads is threaded, so the rule may
+    want to keep the smooth length there too. The plan's length depends on the thread count when it is made.
+*   **Revisit when:** D40 is merged (measure Bluestein from N = 125,000 with 4 or more threads), or another CPU is
+    measured.
+D43: TwoPhase with one thread from 2^20 to 2^22 (AVX2, AVX-512)
+--------------------------------------------------------------
+*   **What:** the built-in table gives TwoPhase (D35) to the AVX2 and AVX-512 backends with one OpenMP thread for the
+    lengths 2^20 to 2^22 (`SERIAL_TWOPHASE_MIN_LOG` in `src/otfft_algo.cpp`). Before it was DIF8 at 2^20 and 2^21
+    and DIF16 at 2^22. The real FFT and the DCT get it for their inner complex FFT, at 2^21 to 2^23. Spec CFFT-19.
+    This replaces the part of D35 that never used TwoPhase with one thread.
+*   **Why:** on a Ryzen 9 3900X (AVX2 backend, GCC) the one-thread complex FFT was 1.10 to 1.49x slower than FFTW
+    from 2^20 (perf loop, gap 7). With TwoPhase it needs 0.65 to 0.79 of the time from 2^20 to 2^22, and 0.85 to 0.97 of
+    FFTW's; the real FFT and DCT at 2^21 to 2^23 need 0.78 to 0.90 of the time. The radix-8 and radix-16 Stockham
+    code makes one pass over the whole array (16 MiB at 2^20, more than the 3900X's L3 slice) per step; TwoPhase
+    makes two, with child FFTs that fit in the cache. FFTW 3.3.10's one-thread plans (`FFTW_MEASURE`) split the same
+    way: at 2^20 a tiled transposition, 128 sub-transforms of 8,192 values and one buffered radix-128 step
+    (`dft-ct-dit/128`, `dftw-genericbuf/64-128-8192`, `dft-indirect-before`); at 2^22 radix 512 over 8,192
+    (`dft/ct.c`, `dft/dftw-genericbuf.c`, `dft/indirect.c`; the idea only, no code).
+    Data: `docs/benchmarks.md`, "TwoPhase with one thread (D43)".
+*   **Rejected:** TwoPhase with one thread from 2^17 to 2^19 (1.15 to 1.9x slower than DIF8 there: the whole array
+    fits in the L3 and the extra twiddle pass costs more than it saves); SixStep with one thread (0.80 to 0.91 of DIF8
+    only at 2^21 and 2^22, 1.14 to 1.68x slower below); a new tile shape for one thread (not needed for the gain, and
+    each shape is another case to test); 2^23 and 2^24 (TwoPhase exists only up to 2^22).
+*   **Limit:** measured on **one CPU** (Ryzen 9 3900X) and the AVX2 backend only. The one-thread table was tuned on an
+    Intel Core Ultra 7 268V and a Ryzen 9 9950X, and D35's prototype on the 9950X found TwoPhase 1.2 to 2.2x slower with
+    one thread (lengths not recorded); the AVX-512 backend gets the rule unmeasured. A tuning file restores the old
+    choice (`avx2 serial 20 DIF8`, FAC-9). 2^23 and 2^24 stay 1.25 to 1.43x slower than FFTW.
+*   **Revisit when:** a measurement on the 9950X or an Intel CPU disagrees (run `ffttune --threads 1`); or TwoPhase
+    is extended to 2^23 and 2^24.
+D44: the real FFT's split writes the mirrored half, and runs threaded when the inner FFT is TwoPhase
+---------------------------------------------------------------------------------------------------
+*   **What:** in `RFFT::fwd`, `fwd0` and `fwdu` (`src/otfft_algo.cpp`) step k of the split writes y[k] and
+    y[N/2-k] and also their conjugates y[N-k] and y[N/2+k]. Those two are z[N/2-k] and z[k], the inputs that step
+    has just read and that no other step reads, so the loop stays in place and race free; the separate mirror
+    loop over y[1..N/2-1] is gone. The split runs on all threads from 2^20 as before (D30), and below that when
+    the plan's complex FFT of length N/2 is TwoPhase with more than one thread (`RFFT::parallelSplit`, set in
+    `setup`). Spec RFFT-7, RFFT-9.
+*   **Why:** perf loop gap 3, the real FFT of 2^22 with 12 threads, was 1.16 / 1.22x slower than FFTW (fresh /
+    resident) on a Ryzen 9 3900X. Of its 16.8 ms the inner FFT took about 7.5 ms; the copy, the split and the
+    mirror (one more read and write of 32 MiB) the rest. FFTW's real FFT has no mirror pass at all (`rdft/ct-hc2c.c`
+    does the split inside the last pass and writes N/2+1 values; the idea of fewer passes only, no code); OTFFT's
+    API writes all N values, so the mirror is folded into the split instead. A first version kept the split on
+    one thread below 2^20: with 12 threads that made real 2^17 to 2^19 1.15 to 1.39x slower, because TwoPhase leaves
+    its output and the work buffer (the lower half of y) in the caches of all cores. With the threaded split
+    those lengths need 0.69 to 0.80 of the time of master.
+    Result, against master (2 rounds): with 12 threads real 0.69 to 0.92 from 2^17 (2^22: 0.87, against FFTW
+    1.02 / 1.06), DCT 0.83 to 0.97; with 4 and 2 threads 0.76 to 1.02; with 1 thread real and DCT 0.90 to 1.00
+    (single cases at 1.0 to 1.05 were noise when run on their own). Data: `docs/benchmarks.md`, "Real FFT: the
+    split writes the mirrored half (D44)".
+*   **Rejected:** the merged loop on one thread below 2^20 whatever the inner FFT (the slowdown above); the
+    threshold 2^17 for all thread counts (iteration 1 of the perf loop: 2 threads up to 1.68x slower with the old
+    two loops); a threaded input copy (no gain in the prototype, iteration 3); writing only N/2+1 values as FFTW
+    does (an API change: RFFT-1 promises the whole spectrum).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The rule for the threaded split follows the table's choice of
+    TwoPhase (D35), so a tuning file that gives TwoPhase changes it too. Only powers of two get the exception;
+    other lengths below 2^20 keep the split on one thread. The inverse functions are unchanged (they have no
+    mirror). N = 2 crashes, as before.
+*   **Revisit when:** the copy of the input (3.3 to 3.7 ms of the 2^22 case) is folded into the inner FFT's first
+    pass; or the real FFT gets a TwoPhase of its own with the split in phase 2, as FFTW's hc2c.
+
+D45: from 2^20 the real FFT's inner TwoPhase reads the input directly
+--------------------------------------------------------------------
+*   **What:** the internal interface `FFT_IF` gets `fwd0From(in, x, y)`: an FFT of the values at `in` into `x`,
+    `in` only read. Algorithms return `false` by default; TwoPhase implements it by gathering phase 1's strips
+    from `in` (`Pass::run` has a separate input pointer, `nullptr` for in place). `FFT0::fwd0From` falls back to
+    the copy and `fwd0`. `RFFT::inner` (`src/otfft_algo.cpp`) uses it from `OMP_THRESHOLD` = 2^20 in `fwd`,
+    `fwd0` and `fwdu`; below that it copies as before. Spec RFFT-10. Stacked on D44.
+*   **Why:** the real FFT first copied its input (N doubles) into the upper half of the output, and TwoPhase then
+    gathered from there: a whole extra read and write of the data, 3.3 to 3.7 ms of 16.8 ms at 2^22 with 12
+    threads. TwoPhase reads its input only in phase 1, so it can read the caller's array. FFTW's rdft2 solvers
+    also read the real input directly in their first pass (`rdft/rdft2-*.c`, `rdft/ct-hc2c.c`; the idea only).
+    Against D44 (Ryzen 9 3900X, 2 rounds): 2^20 to 2^23 with 12 threads real 0.62 to 0.90, DCT 0.66 to 0.91; with
+    4 and 2 threads 0.71 to 0.96; with 1 thread no change (TwoPhase is not used there on this branch). Against FFTW
+    with 12 threads: real 2^22 0.94 / 0.92 (D44: 1.02 / 1.06). Data: `docs/benchmarks.md`, "Real FFT: TwoPhase reads
+    the input directly (D45)".
+*   **Rejected:** reading the input directly at every length (with 12 threads real 2^17 to 2^19 with a fresh input
+    1.05 to 1.08x slower and DCT 2^17 to 2^19 1.08 to 1.22x: input just written by one thread is slower to gather
+    from all cores than to copy once on that thread); `memcpy` for the fallback copy (glibc's large copies bypass
+    the cache: real and DCT 2^24 with 2 threads 1.08x slower); the same for the other algorithms (their first
+    pass is a Stockham pass over the whole array that also writes it; it would need an out-of-place first pass in
+    every kernel class).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). Only TwoPhase reads directly, so the gain is where the real FFT's
+    inner FFT is TwoPhase (from 2^20 with 2 or more threads; with D43 also with 1 thread). With D40, TwoPhaseMixed
+    could do the same (not done). `in` must not overlap the output.
+*   **Revisit when:** TwoPhaseMixed (D40) is merged; or a measurement shows the 2^20 threshold wrong on another CPU.
+D46: TwoPhase for 2^23 and 2^24
+-------------------------------
+*   **What:** the TwoPhase class (D35) also takes the lengths 2^23 (M = 2^11) and 2^24 (M = 2^12), C = 4
+    (`Shape<23>`, `Shape<24>` in `src/otfft_twophase.h`; `Tuning::TWOPHASE_MAX_LOG` = 24). The built-in table gives it
+    to the AVX2 and AVX-512 backends with 2 or more threads there, as from 2^18 (before: SixStep). Tuning files may name
+    TwoPhase up to 2^24. Spec CFFT-17, CFFT-19, FAC-10. This replaces D35's upper limit of 2^22.
+*   **Why:** perf loop: with 12 threads the complex FFT of 2^23 and 2^24 was 1.36 to 1.74x slower than FFTW, and the real
+    FFT of 2^24 (inner 2^23) 1.48 / 1.55x after D44 and D45. SixStep moves the data through memory more often (D35).
+    Ryzen 9 3900X, against master (2 rounds): complex 2^23 and 2^24 0.37 to 0.53 with 12 threads, 0.48 to 0.56 with 4,
+    0.59 to 0.68 with 2; real 2^24 0.63 to 0.79; DCT 2^24 0.83 to 0.91; other lengths unchanged. Against FFTW with 12
+    threads: complex 2^23 0.72 / 0.67, 2^24 0.69 / 0.64 (were 1.36 / 1.46 and 1.59 / 1.74). Forced with one thread
+    through a tuning file it needed 0.72 to 0.81 of DIF16's time. Data: `docs/benchmarks.md`, "TwoPhase for 2^23 and
+    2^24 (D46)".
+*   **Rejected:** M = 2^11 at 2^24 (one thread 0.06 slower, R*C tile of 2^15 values) and M = 2^12 at 2^23 (within 0.02).
+    Larger lengths: the library's tables stop at 2^24.
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); the AVX-512 backend gets the rule unmeasured. The tiles are 2^13 and 2^14
+    values (128 and 256 KiB): a CPU with less than 512 KiB of L2 per core may prefer other shapes. **With D43 merged**,
+    whose one-thread rule ends at `TWOPHASE_MAX_LOG`, TwoPhase is also used with one thread at 2^23 and 2^24; that was
+    measured only through the tuning file (0.72 to 0.81 of DIF16), not as the merged default.
+*   **Revisit when:** D43 is merged (check the one-thread case), or another CPU disagrees.
+
+D47: the real FFT's split runs threaded when the inner FFT is TwoPhaseMixed
+--------------------------------------------------------------------------
+*   **What:** `RFFT::parallelSplit` (D44) is also set for lengths that are not a power of two when the complex FFT of
+    length N/2 gets TwoPhaseMixed (D40: AVX2/AVX-512, N/2 >= 250,000 with 4 or more threads, >= 500,000 with 2 or
+    more). Spec RFFT-7. Needs D40 and D44 (developed on the local integration branch of D38-D46).
+*   **Why:** the real FFT of 1,000,000 with 12 threads was 1.43 / 2.06x slower than FFTW with D40 and D44 merged: its
+    inner FFT of 500,000 runs on all threads, but N < 2^20 kept the split on one thread, which then fetched the
+    inner FFT's output from all cores' caches (the case D44 fixed for powers of two). Ryzen 9 3900X, against the
+    integration branch (3 rounds): real 1,000,000 0.58 (12 threads), 0.68 (4), 0.81-0.83 (2); DCT 1,000,000 0.74-0.83,
+    0.83-0.85, 0.91-0.92; 100,000 unchanged. Against FFTW with 12 threads: real 0.84 / 1.20, DCT 1.05 / 1.16. Data:
+    `docs/benchmarks.md`, "Real FFT: threaded split for TwoPhaseMixed (D47)".
+*   **Rejected:** a threshold by length alone (the inner algorithm decides where the data lies, D44).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The input copy is still not skipped for TwoPhaseMixed (D45 covers
+    TwoPhase only).
+*   **Revisit when:** its thresholds change. (TwoPhaseMixed reads the input directly since D48.)
+
+D48: TwoPhaseMixed reads the real FFT's input directly
+-----------------------------------------------------
+*   **What:** TwoPhaseMixed (D40) implements `FFT_IF::fwd0From` (D45): its first phase gathers the columns from the
+    separate input instead of from `x`. `RFFT::inner` calls it, and so skips the copy of the input into the output,
+    also below 2^20 when the length is not a power of two and the split is threaded (D47), which is exactly when the
+    inner FFT is TwoPhaseMixed. Spec CFFT-23, RFFT-10. Needs D40, D45 and D47 (developed on D47's branch).
+*   **Why:** perf loop: after D47 the real FFT of 1,000,000 with 12 threads was still 0.87 / 1.22x of FFTW and the
+    DCT 1.06 / 1.10x. The copy ran on one thread and left the data in one core's cache for a threaded phase 1. Ryzen
+    9 3900X, against D47 (3 rounds), fresh / resident: real 1,000,000 0.87 / 0.64 (12 threads), 0.87 / 0.68 (4),
+    0.89 / 0.78 (2); DCT 1,000,000 0.88 to 0.92; 100,000 (code unchanged) 0.96 to 1.03. Against FFTW with 12
+    threads: real 0.76 / 0.78, DCT 0.95 / 0.96. Data: `docs/benchmarks.md`, "TwoPhaseMixed reads the real input
+    directly (D48)".
+*   **Rejected:** a length threshold as in D45 (2^20): TwoPhaseMixed only runs from N/2 = 250,000, where reading the
+    input directly already wins.
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). `in` must not overlap the output (as D45).
+*   **Revisit when:** TwoPhaseMixed's thresholds change, or the real FFT's inner FFT gets another algorithm.
+
+D49: TwoPhaseMixed from 100,000 with 8 or more threads
+------------------------------------------------------
+*   **What:** the default rule of D40 gets a third case: a length that is not a power of two gets TwoPhaseMixed from
+    N = 100,000 when 8 or more OpenMP threads are available (AVX2/AVX-512, factor pair required as before). The cases
+    of D40 (250,000 with 4 threads, 500,000 with 2) stay. The real FFT and the DCT follow for their inner FFT of N/2,
+    and with it D47's threaded split and D48's direct input. Spec CFFT-22.
+*   **Why:** perf loop: with 12 threads the complex FFT of 100,000 was 2.44x slower than FFTW with the input in the
+    cache (386 vs 158 us): the mixed radix class runs on one thread below 2^19 (D30), so OTFFT gained nothing from
+    cached data. Ryzen 9 3900X, same binary with the rule switched by an environment variable (scratch only), 3
+    rounds, new over old, fresh / resident: complex 100,000 0.97-1.03 / 0.75-0.77 (8 threads), 0.95-1.00 / 0.71-0.75
+    (12); with a scratch program on the public API, complex 150,000 and 200,000 0.63-0.68 (8 and 12 threads), real
+    200,000 0.83-0.86 / 0.69-0.72; real and DCT 100,000 (inner 50,000, unchanged) and 1,000,000 0.98-1.01. Against
+    FFTW with 12 threads: complex 100,000 0.82 / about 1.8 (was 0.83 / 2.44). Data: `docs/benchmarks.md`,
+    "TwoPhaseMixed from 100,000 with 8 or more threads (D49)".
+*   **Rejected:** the same lower bound with 4 threads (complex 100,000 fresh 1.27, resident 1.03-1.04 slower); a
+    bound of 50,000, which also gives TwoPhaseMixed to the real FFT and the DCT of 100,000 (real fresh 1.13-1.33,
+    DCT 1.35-1.53 slower, with 4 and 12 threads).
+*   **Limit:** one CPU (Ryzen 9 3900X, 12 cores, AVX2); 9 to 11 threads and other CPUs are not measured. The complex
+    prime 100,003 looked 1.04-1.20 slower in a run after other lengths, but alone it is unchanged (0.99 / 1.00): with
+    4 or more threads its Bluestein FFT pads to 2^18 (D42), which the rule does not touch; the difference was the
+    process state the bench leaves behind.
+*   **Revisit when:** a CPU with fewer cores per L3 than the 3900X is measured, or the mixed radix class gets threaded
+    passes that scale (D30).

@@ -19,13 +19,14 @@ namespace OTFFT_SSE2 { int selectedAlgorithm(int log_N) noexcept; }
 namespace OTFFT_AVX { int selectedAlgorithm(int log_N) noexcept; }
 #endif
 #ifdef OTFFT_WITH_AVX2
-namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; }
+namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRealInnerAlgorithm(int log_N) noexcept; }
 #endif
 
 #ifdef OTFFT_WITH_AVX512
 namespace OTFFT_AVX512
 {
     int selectedAlgorithm(int log_N) noexcept;
+    int selectedRealInnerAlgorithm(int log_N) noexcept;
 #include "otfft_if.h"
     namespace OTFFT_AVXDIF8  { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_TwoPhase { extern std::unique_ptr<FFT_IF> instance(); }
@@ -109,6 +110,41 @@ namespace
             }
             CHECK_SMALL(std::sqrt(num / den), 1e-13);
         }
+    }
+
+    // fwd0From (D45) reads its input from a separate array, leaves it unchanged, and gives the same
+    // values as fwd0 of a copy, bit for bit (the same passes on the same values); the DIF8 class
+    // does not offer it and returns false without writing anything.
+    template <class Make2, class Make8>
+    void checkFwd0From(const char* name, Make2 makeTwoPhase, Make8 makeDif8, int log_n)
+    {
+        CAPTURE(name);
+        CAPTURE(log_n);
+        const int n = 1 << log_n;
+        auto two = makeTwoPhase();
+        auto dif8 = makeDif8();
+        two->setup(n);
+        dif8->setup(n);
+        const std::vector<complex_t> in = randomSignal(n);
+        std::vector<complex_t> source = in;
+        std::vector<complex_t> a(static_cast<std::size_t>(n), complex_t(7, 7));
+        std::vector<complex_t> b = in;
+        simd_array<complex_t> w1(n);
+        simd_array<complex_t> w2(n);
+        REQUIRE(two->fwd0From(source.data(), complex_vector{a.data()}, complex_vector{&w1}));
+        two->fwd0(complex_vector{b.data()}, complex_vector{&w2});
+        bool same = true;
+        bool untouched = true;
+        for (std::size_t i = 0; i < in.size(); ++i)
+        {
+            same = same && a[i].Re == b[i].Re && a[i].Im == b[i].Im;
+            untouched = untouched && source[i].Re == in[i].Re && source[i].Im == in[i].Im;
+        }
+        CHECK(same);
+        CHECK(untouched);
+        std::vector<complex_t> c(static_cast<std::size_t>(n), complex_t(7, 7));
+        CHECK_FALSE(dif8->fwd0From(source.data(), complex_vector{c.data()}, complex_vector{&w2}));
+        CHECK((c[0].Re == 7 && c[static_cast<std::size_t>(n) - 1].Im == 7));
     }
 
     // A plan keeps working when the thread count changes after setup: made with `planThreads`, run with
@@ -287,7 +323,7 @@ TEST_CASE("TestTwoPhaseBinsThreeThreads")
 TEST_CASE("TestTwoPhaseBinsEightThreads")
 {
     ClassTestThreads threads(8);
-    checkBinsAllBackends(16, 22);
+    checkBinsAllBackends(16, 24);
 }
 
 TEST_CASE("TestTwoPhaseWholeArraySmallLengthsFiveThreads")
@@ -298,10 +334,56 @@ TEST_CASE("TestTwoPhaseWholeArraySmallLengthsFiveThreads")
     compareAllBackends(19);
 }
 
+TEST_CASE("TestTwoPhaseWholeArrayTwoToTheSixteenTwelveThreads")
+{
+    // 2^16 has the shape (log2 M, C) = (8, 4) (D39): 64 strips in each phase, split unevenly over 12 threads
+    ClassTestThreads threads(12);
+    compareAllBackends(16);
+}
+
 TEST_CASE("TestTwoPhaseWholeArrayLargestLengthEightThreads")
 {
     ClassTestThreads threads(8);
     compareAllBackends(22);
+}
+
+TEST_CASE("TestTwoPhaseWholeArrayOneThread")
+{
+    // the lengths the default table gives TwoPhase with one thread (D43)
+    ClassTestThreads threads(1);
+    compareAllBackends(20);
+    compareAllBackends(21);
+}
+
+TEST_CASE("TestTwoPhaseFwd0FromSeparateInput")
+{
+    for (int threads : {1, 5})
+    {
+        ClassTestThreads count(threads);
+        CAPTURE(threads);
+        for (int log_n : {16, 19})
+        {
+#ifdef OTFFT_WITH_SSE2
+            checkFwd0From("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX
+            checkFwd0From("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX2
+            checkFwd0From("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX512
+            checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+#endif
+        }
+    }
+}
+
+TEST_CASE("TestTwoPhaseWholeArrayTwoToTheTwentyThreeEightThreads")
+{
+    // the lengths added in D46 (2^24 only in the bins test: five arrays of 2^24 values would need 1.3 GB)
+    ClassTestThreads threads(8);
+    compareAllBackends(23);
 }
 
 TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
@@ -321,16 +403,17 @@ TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
 TEST_CASE("TestTwoPhaseDefaultTable")
 {
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
-    // from 2^18 to 2^22 with 2 or more threads, 2^16 and 2^17 from 8 threads; never with one thread,
-    // never outside 2^16 to 2^22, and never to the SSE2 and AVX backends.
+    // from 2^18 to 2^24 with 2 or more threads (2^23 and 2^24 since D46), 2^16 and 2^17 from 8 threads, 2^20 to
+    // 2^24 with one thread (D43, D46); never outside 2^16 to 2^24, and never to the SSE2 and AVX backends.
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
-        {16, 16, true},  {16, 17, true},  {16, 20, true},  {16, 22, true},  {16, 15, false}, {16, 23, false}, {16, 24, false},
+        {16, 16, true},  {16, 17, true},  {16, 20, true},  {16, 22, true},  {16, 15, false}, {16, 23, true},  {16, 24, true},
         {8, 16, true},   {8, 17, true},   {8, 18, true},
         {4, 16, false},  {4, 17, false},  {4, 18, true},   {4, 22, true},
-        {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},
-        {1, 16, false},  {1, 20, false},  {1, 22, false}};
+        {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},   {2, 24, true},
+        {1, 16, false},  {1, 18, false},  {1, 19, false},  {1, 20, true},   {1, 21, true},   {1, 22, true},
+        {1, 23, true},   {1, 24, true}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {
@@ -353,6 +436,41 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 #endif
 }
 
+TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
+{
+    // The complex FFT of length N/2 inside the real FFT gets TwoPhase from 2^18 only (D38): 2^16 and
+    // 2^17 keep the threaded table also with 8 or more threads. Other lengths follow the default table.
+    TuningGuard guard;
+    struct Case { int threads; int log_n; bool twoPhase; };
+    const Case cases[] = {
+        {16, 16, false}, {16, 17, false}, {16, 18, true}, {16, 22, true}, {16, 23, true},  // 2^23 since D46
+        {12, 16, false}, {12, 17, false}, {12, 18, true},
+        {8, 16, false},  {8, 17, false},  {8, 18, true},
+        {2, 17, false},  {2, 18, true},   {1, 18, false}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.log_n);
+#ifdef OTFFT_WITH_AVX2
+        CHECK((OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (c.log_n < 18 && c.threads > 1) CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 1);   // DIF4
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK((OTFFT_AVX512::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
+#endif
+    }
+    // a tuning file still wins
+#ifdef OTFFT_WITH_AVX2
+    ClassTestThreads threads(12);
+    std::string error;
+    REQUIRE_MESSAGE(loadTuning("otfft-tuning 1\navx2 threaded 17 TwoPhase\n", error), error);
+    CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(17) == 8);
+#endif
+#endif
+}
+
 TEST_CASE("TestTwoPhaseTuningFileWinsOverDefaultTable")
 {
 #if defined(OTFFT_WITH_AVX2) && defined(_OPENMP)
@@ -367,9 +485,10 @@ TEST_CASE("TestTwoPhaseTuningFileWinsOverDefaultTable")
 
 TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
 {
-    // the class exists for 2^16 to 2^22 only; the tuning file loader and the table refuse the rest
+    // the class exists for 2^16 to 2^24 only (2^23 and 2^24 since D46); the tuning file loader and the table
+    // refuse the rest (the loader refuses lengths above 2^24 for every algorithm)
 #ifdef OTFFT_WITH_AVX2
-    for (int log_n : {1, 12, 15, 23, 24})
+    for (int log_n : {1, 12, 15})
     {
         CAPTURE(log_n);
         auto f = OTFFT_AVX2::OTFFT_TwoPhase::instance();
@@ -380,8 +499,8 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
     std::string error;
     CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 threaded 12 TwoPhase\n", error));
     CHECK(error.find("TwoPhase") != std::string::npos);
-    CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 serial 23 TwoPhase\n", error));
-    CHECK(loadTuning("otfft-tuning 1\navx2 threaded 16 TwoPhase\navx2 serial 22 TwoPhase\n", error));
+    CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 serial 15 TwoPhase\n", error));
+    CHECK(loadTuning("otfft-tuning 1\navx2 threaded 16 TwoPhase\navx2 serial 22 TwoPhase\navx2 serial 24 TwoPhase\n", error));
 }
 
 #ifdef OTFFT_WITH_SSE2

@@ -77,6 +77,7 @@ namespace OTFFT_NAMESPACE
     namespace OTFFT_AVXDIF16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_AVXDIT16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_MixedRadix { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_TwoPhaseMixed { extern std::unique_ptr<FFT_IF> instance(); int chooseM(int n) noexcept; }
 
     // see upstream otfft.cpp
     namespace FFT1 = OTFFT_AVXDIF4;
@@ -93,7 +94,7 @@ namespace OTFFT_NAMESPACE
     {
         // Algorithm per length 2^log_N (index log_N, 1 to 24), numbered as FFT1 to FFT7 above:
         // 1 DIF4, 2 DIT4, 3 DIF8, 4 DIT8, 5 DIF16, 6 DIT16, 7 SixStep, 8 TwoPhase (only for the
-        // lengths 2^16 to 2^22, threaded; D35).
+        // lengths 2^16 to 2^24, threaded; D35, D46).
         //
         // Used when more than one OpenMP thread is configured and the length is at least
         // THREADED_MIN_LOG: the upstream table (see upstream otfft_gen_*.h), except 2^16 and
@@ -120,8 +121,14 @@ namespace OTFFT_NAMESPACE
         // do not use threads there (their OMP_THRESHOLD is above these lengths).
         const int THREADED_MIN_LOG = 15;
 
+        // From this length (log2) to Tuning::TWOPHASE_MAX_LOG the AVX2 and AVX-512 backends use
+        // TwoPhase with one thread as well (D43).
+        const int SERIAL_TWOPHASE_MIN_LOG = 20;
+
         // The table is chosen when the plan is made, from the OpenMP thread count at that time.
-        int selectAlgorithm(int log_N) noexcept
+        // realInner: the plan is the complex FFT of length N/2 inside the real FFT (RFFT), whose
+        // input was just written by one thread (the copy in RFFT::fwd0).
+        int selectAlgorithm(int log_N, bool realInner = false) noexcept
         {
 #ifdef _OPENMP
             const bool threaded = omp_get_max_threads() > 1 && log_N >= THREADED_MIN_LOG;
@@ -147,12 +154,48 @@ namespace OTFFT_NAMESPACE
             // and for 2^16 and 2^17 from 8 threads: measured on a Ryzen 9 9950X (AVX2 backend, 2 to 16
             // threads) it needs 0.55 to 0.95 of the time of the table below there (1.02 at 2^19 with
             // 6 threads); below 2^18 with fewer than 8 threads it is slower (1.1 to 1.3 with 2 or 4).
+            // The complex FFT inside the real FFT gets TwoPhase from 2^18 only (D38): at 2^16 and
+            // 2^17 with 12 threads on a Ryzen 9 3900X the real FFT of 2^17 and 2^18 took 1.4x to 1.9x
+            // the time it takes with the table below (DIF4).
+            // At 2^23 and 2^24 (D46, Ryzen 9 3900X) 0.37 to 0.68 of the time of SixStep with 2 to 12 threads.
             if (threaded && log_N >= Tuning::TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG &&
-                (log_N >= 18 || omp_get_max_threads() >= 8))
+                (log_N >= 18 || (!realInner && omp_get_max_threads() >= 8)))
+                return 8;
+            // and with one thread from 2^20 to 2^22 (D43): on a Ryzen 9 3900X (AVX2 backend) it needs
+            // 0.79-0.83 of the time of DIF8 at 2^20 and 2^21 and 0.61-0.63 of DIF16 at 2^22: each phase
+            // works on child FFTs that fit in the cache, where the table's radix 8 and 16 make one pass
+            // over the whole array per step. From 2^17 to 2^19 it is 1.15-1.9 times slower than DIF8.
+            if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
                 return 8;
 #endif
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
         }
+    }
+
+    namespace
+    {
+        // Lengths that are not a power of two: TwoPhaseMixed (D40) instead of the mixed radix class
+        // with the AVX2 and AVX-512 backends, from 100,000 with 8 or more threads (D49), from 250,000
+        // with 4 or more and from 500,000 with 2 or more, if the length splits into two useful factors
+        // (OTFFT_TwoPhaseMixed::chooseM). Measured on a Ryzen 9 3900X: below these lengths it was slower
+        // than the mixed radix class, which runs on one thread there (D30).
+        bool useTwoPhaseMixed(int n) noexcept
+        {
+#if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
+            const int threads = omp_get_max_threads();
+            const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000);
+            return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
+#else
+            (void)n;
+            return false;
+#endif
+        }
+    }
+
+    // Whether a new plan of the length n (not a power of two) gets TwoPhaseMixed now (D40).
+    bool selectedTwoPhaseMixed(int n) noexcept
+    {
+        return useTwoPhaseMixed(n);
     }
 
     // The algorithm number (see ALGORITHM_THREADED) that a new plan of length 2^log_N gets now, with the
@@ -160,6 +203,12 @@ namespace OTFFT_NAMESPACE
     int selectedAlgorithm(int log_N) noexcept
     {
         return selectAlgorithm(log_N);
+    }
+
+    // The same for the complex FFT of length 2^log_N inside a real FFT (RFFT, D38).
+    int selectedRealInnerAlgorithm(int log_N) noexcept
+    {
+        return selectAlgorithm(log_N, true);
     }
 
     /******************************************************************************
@@ -178,7 +227,7 @@ namespace OTFFT_NAMESPACE
         obj.reset();
     }
 
-    void FFT0::setup(int n)
+    void FFT0::setup(int n, bool realInner)
     {
         obj.reset();
         for (N = n, log_N = 0; n > 1; n >>= 1) log_N++;
@@ -188,7 +237,7 @@ namespace OTFFT_NAMESPACE
             // see upstream otfft_gen_setup.h
             if (log_N >= 1 && log_N <= 24)
             {
-                switch (selectAlgorithm(log_N))
+                switch (selectAlgorithm(log_N, realInner))
                 {
                 case 1: obj = FFT1::instance(); break;
                 case 2: obj = FFT2::instance(); break;
@@ -203,7 +252,7 @@ namespace OTFFT_NAMESPACE
             }
             else if (log_N != 0)
             {
-                obj = FFT8::instance();
+                obj = useTwoPhaseMixed(N) ? OTFFT_TwoPhaseMixed::instance() : FFT8::instance();
                 obj->setup(N);
             }
         }
@@ -221,6 +270,14 @@ namespace OTFFT_NAMESPACE
 
     void FFT0::fwd0(complex_vector x, complex_vector y) const noexcept
     {
+        obj->fwd0(x, y);
+    }
+
+    void FFT0::fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
+    {
+        if (obj->fwd0From(in, x, y)) return;
+        // not memcpy: glibc's copies this large bypass the cache, and fwd0 reads x right after
+        for (int p = 0; p < N; p++) setpz(x[p], getpz(in[p]));
         obj->fwd0(x, y);
     }
 
@@ -370,9 +427,9 @@ namespace OTFFT_NAMESPACE
     *  Real FFT
     ******************************************************************************/
 
-    RFFT::RFFT() noexcept : N(0), fft(), weight(), U(0) {}
+    RFFT::RFFT() noexcept : N(0), parallelSplit(false), fft(), weight(), U(0) {}
 
-    RFFT::RFFT(int n) : N(0), fft(), weight(), U(0)
+    RFFT::RFFT(int n) : N(0), parallelSplit(false), fft(), weight(), U(0)
     {
         setup(n);
     }
@@ -388,7 +445,19 @@ namespace OTFFT_NAMESPACE
         int log_N;
         N = n;
         for (log_N = 0; n > 1; n >>= 1) log_N++;
-        fft.setup(N/2);
+        fft.setup(N/2, true);
+        // The split of the forward functions runs on all threads from OMP_THRESHOLD, and below it when
+        // the inner FFT is TwoPhase on several threads (D44): its output and work buffer are then
+        // spread over the caches of all cores, and one thread fetching them was 1.15-1.4x slower.
+        parallelSplit = N >= OMP_THRESHOLD;
+#ifdef _OPENMP
+        if (!parallelSplit && N == (1 << log_N) && log_N >= 2 && log_N <= 25 &&
+            omp_get_max_threads() > 1 && selectAlgorithm(log_N - 1, true) == 8)
+            parallelSplit = true;
+        // the same for the other lengths when the inner FFT is TwoPhaseMixed (D40, D47)
+        if (!parallelSplit && N != (1 << log_N) && N >= 4 && useTwoPhaseMixed(N/2))
+            parallelSplit = true;
+#endif
         weight.setup(N+1); U = &weight;
         const double theta0 = 2*M_PI/N;
         const int Nh = N/2;
@@ -445,6 +514,23 @@ namespace OTFFT_NAMESPACE
             }
     }
 
+    // z = FFT of x read as N/2 complex values; y is the work buffer. From OMP_THRESHOLD the inner FFT
+    // reads x itself if it can (TwoPhase, D45), which saves the copy into z. Below it the copy stays:
+    // with 12 threads, input just written by one thread (a fresh input, or the DCT's reordering)
+    // made the inner FFT reading it 1.05-1.2x slower than the copy and the FFT.
+    void RFFT::inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept
+    {
+        // also below it when the inner FFT is TwoPhaseMixed (a length that is not a power of two with a
+        // threaded split, D47): its phase 1 reads x directly as well (D48)
+        if (N >= OMP_THRESHOLD || (parallelSplit && (N & (N - 1)) != 0)) {
+            fft.fwd0From(reinterpret_cast<const complex_t*>(x), z, y);
+            return;
+        }
+        const int Nh = N/2;
+        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
+        fft.fwd0(z, y);
+    }
+
     void RFFT::fwd(const_double_vector x, complex_vector y) const noexcept
     {
         if (N < 1) return;
@@ -453,33 +539,37 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = (z[0].Re + z[0].Im) / N;
         z[0] = (z[0].Re - z[0].Im) / N;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rN,       subpz(a, c));
+                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rN,       subpz(a, c));
+                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 
@@ -490,33 +580,37 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = z[0].Re + z[0].Im;
         z[0] = z[0].Re - z[0].Im;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],          subpz(a, c));
-                setpz(y[Nh-k], cnjpz(addpz(b, c)));
+                const xmm lo = subpz(a, c);
+                const xmm hi = cnjpz(addpz(b, c));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],          subpz(a, c));
-                setpz(y[Nh-k], cnjpz(addpz(b, c)));
+                const xmm lo = subpz(a, c);
+                const xmm hi = cnjpz(addpz(b, c));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 
@@ -529,33 +623,37 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
-        fft.fwd0(z, y);
+        inner(x, z, y);
         y[0] = (z[0].Re + z[0].Im) / sN;
         z[0] = (z[0].Re - z[0].Im) / sN;
-        if (N < OMP_THRESHOLD) {
+        // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
+        // step has just read and no other step reads, so there is no separate pass over y.
+        if (!parallelSplit) {
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rsN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rsN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rsN,       subpz(a, c));
+                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
+        else {
+            #pragma omp parallel for schedule(static)
             for (int k = 1; k <= Nq; k++) {
                 const xmm a = getpz(z[k]);
                 const xmm b = cnjpz(getpz(z[Nh-k]));
                 const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                setpz(y[k],    mulpd(rsN,       subpz(a, c)));
-                setpz(y[Nh-k], mulpd(rsN, cnjpz(addpz(b, c))));
+                const xmm lo = mulpd(rsN,       subpz(a, c));
+                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
             }
-            #pragma omp for schedule(static)
-            for (int k = 1; k < Nh; k++) setpz(y[N-k], cnjpz(getpz(y[k])));
         }
     }
 
@@ -898,9 +996,9 @@ namespace OTFFT_NAMESPACE
     *  Bluestein's FFT
     ******************************************************************************/
 
-    Bluestein::Bluestein() noexcept : N(0), L(0), fft(), work1(), work2(), weight(), a(0), b(0), W(0) {}
+    Bluestein::Bluestein() noexcept : N(0), L(0), fft(), work1(), kernel(), chirp(), a(0), B(0), c(0) {}
 
-    Bluestein::Bluestein(int n) : N(0), L(0), fft(), work1(), work2(), weight(), a(0), b(0), W(0)
+    Bluestein::Bluestein(int n) : N(0), L(0), fft(), work1(), kernel(), chirp(), a(0), B(0), c(0)
     {
         setup(n);
     }
@@ -908,337 +1006,120 @@ namespace OTFFT_NAMESPACE
     Bluestein::~Bluestein()
     {
         work1.destroy();
-        work2.destroy();
-        weight.destroy();
+        kernel.destroy();
+        chirp.destroy();
     }
 
+    // The length L >= m of the convolution (D42). Candidates: the next power of two, and the smallest
+    // 2^a 3^b 5^c >= m with b <= 3 and c <= 2 (the mixed radix code takes 3.0 to 3.8 ns per value for
+    // these on a Ryzen 9 3900X, about as much as the power-of-two code with one thread, which is
+    // slower per value from 2^18). The power-of-two code uses threads from about 2^15 and the mixed
+    // radix code only from 2^19 (D30), so with 4 or more threads the power of two is kept from 2^19,
+    // and at 2^18 unless the other candidate is at most 3/4 of it.
+    int Bluestein::paddedLength(const int m) noexcept
+    {
+        int pow2 = 1;
+        while (pow2 < m) pow2 *= 2;
+        long long best = pow2;
+        for (int b = 0, f3 = 1; b <= 3; b++, f3 *= 3)
+            for (int c = 0, f5 = 1; c <= 2; c++, f5 *= 5) {
+                long long v = static_cast<long long>(f3) * f5;
+                while (v < m) v *= 2;
+                if (v < best) best = v;
+            }
+        int threads = 1;
+#ifdef _OPENMP
+        threads = omp_get_max_threads();
+#endif
+        if (threads >= 4 && (pow2 >= (1 << 19) || (pow2 == (1 << 18) && 4 * best > 3LL * pow2))) return pow2;
+        return static_cast<int>(best);
+    }
+
+    // for unit_tests/otfft_bluestein_test.cpp (D42)
+    int bluesteinPaddedLength(int m) noexcept
+    {
+        return Bluestein::paddedLength(m);
+    }
+
+    // X[k] = conj(c[k]) * sum_p (x[p] c[p]) conj(c[k-p]) with c[p] = W_2N^(p^2) for the forward
+    // transform (conjugates swapped for the inverse): a convolution of length L >= 2N-1. The kernel
+    // conj(c[|p|]) does not depend on x, so its spectrum is made once here, scaled by 1/L; each call
+    // does two FFTs of length L instead of three (D41).
     void Bluestein::setup(int n)
     {
         if (n < 1) return;
         N = n;
         const int N2 = 2*N;
-        for (L = 1; L < N2 - 1; L *= 2);
+        L = paddedLength(N2 - 1);
         fft.setup(L);
         work1.setup(L); a = &work1;
-        work2.setup(L); b = &work2;
-        weight.setup(N2+1); W = &weight;
+        kernel.setup(L); B = &kernel;
+        chirp.setup(N); c = &chirp;
         const double theta0 = M_PI/N;
-        W[0] = W[N2] = 1; W[N] = -1;
-        if (N < OMP_THRESHOLD_W) for (int p = 1; p < N; p++) {
-            const double theta = p * theta0;
-            const double c =  cos(theta);
-            const double s = -sin(theta);
-            W[p]    = complex_t(c,  s);
-            W[N2-p] = complex_t(c, -s);
+        // the same values as W_2N^pp = (cos(pp*pi/N), -sin(pp*pi/N)) of the table before D41
+        if (N < OMP_THRESHOLD_W) for (int p = 0; p < N; p++) {
+            const int pp = static_cast<int>(static_cast<int64_t>(p)*p % N2);
+            c[p] = complex_t(cos(pp*theta0), -sin(pp*theta0));
         }
         else
         #pragma omp parallel for schedule(static)
-        for (int p = 1; p < N; p++) {
-            const double theta = p * theta0;
-            const double c =  cos(theta);
-            const double s = -sin(theta);
-            W[p]    = complex_t(c,  s);
-            W[N2-p] = complex_t(c, -s);
+        for (int p = 0; p < N; p++) {
+            const int pp = static_cast<int>(static_cast<int64_t>(p)*p % N2);
+            c[p] = complex_t(cos(pp*theta0), -sin(pp*theta0));
         }
+        const double rL = 1.0/L;
+        for (int p = 0; p < L; p++) B[p] = 0;
+        for (int p = 0; p < N; p++) {
+            const complex_t v(c[p].Re*rL, -c[p].Im*rL);
+            B[p] = v;
+            if (p > 0) B[L-p] = v;
+        }
+        fft.fwd0(B);
     }
 
-    void Bluestein::fwd(complex_vector x) const noexcept
+    void Bluestein::transform(complex_vector x, const bool inverse, const double scale) const noexcept
     {
         if (N < 2) return;
-        const xmm rN = cmplx(1.0/N, 1.0/N);
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
+        const xmm s = cmplx(scale, scale);
         if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(rN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
+            if (inverse) for (int p = 0; p < N; p++) setpz(a[p], mulpz(getpz(x[p]), cnjpz(getpz(c[p]))));
+            else         for (int p = 0; p < N; p++) setpz(a[p], mulpz(getpz(x[p]), getpz(c[p])));
+            for (int p = N; p < L; p++) a[p] = 0;
+            fft.fwd0(a);
+            if (inverse) for (int k = 0; k < L; k++) setpz(a[k], mulpz(getpz(a[k]), cnjpz(getpz(B[k == 0 ? 0 : L-k]))));
+            else         for (int k = 0; k < L; k++) setpz(a[k], mulpz(getpz(a[k]), getpz(B[k])));
+            fft.inv0(a);
+            if (inverse) for (int p = 0; p < N; p++) setpz(x[p], mulpd(s, mulpz(getpz(a[p]), cnjpz(getpz(c[p])))));
+            else         for (int p = 0; p < N; p++) setpz(x[p], mulpd(s, mulpz(getpz(a[p]), getpz(c[p]))));
         }
         else {
+            #pragma omp parallel
+            {
+                #pragma omp for schedule(static)
+                for (int p = 0; p < N; p++)
+                    setpz(a[p], mulpz(getpz(x[p]), inverse ? cnjpz(getpz(c[p])) : getpz(c[p])));
+                #pragma omp for schedule(static)
+                for (int p = N; p < L; p++) a[p] = 0;
+            }
+            fft.fwd0(a);
             #pragma omp parallel for schedule(static)
             for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
+                setpz(a[k], mulpz(getpz(a[k]), inverse ? cnjpz(getpz(B[k == 0 ? 0 : L-k])) : getpz(B[k])));
+            fft.inv0(a);
             #pragma omp parallel for schedule(static)
             for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(rN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
+                setpz(x[p], mulpd(s, mulpz(getpz(a[p]), inverse ? cnjpz(getpz(c[p])) : getpz(c[p]))));
         }
     }
 
-    void Bluestein::fwd0(complex_vector x) const noexcept
-    {
-        if (N < 2) return;
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
-        if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpz(getpz(a[p]), cnjpz(getpz(x[p]))));
-        }
-        else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpz(getpz(a[p]), cnjpz(getpz(x[p]))));
-        }
-    }
-
-    void Bluestein::fwdu(complex_vector x) const noexcept
-    {
-        if (N < 2) return;
-        const double ssrN = sqrt(1.0/N);
-        const xmm srN = cmplx(ssrN, ssrN);
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
-        if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[pp];
-                b[p] = x[p] = W[N2-pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(srN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-        else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(srN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-    }
-
+    void Bluestein::fwd(complex_vector x) const noexcept  { transform(x, false, 1.0/N); }
+    void Bluestein::fwd0(complex_vector x) const noexcept { transform(x, false, 1.0); }
+    void Bluestein::fwdu(complex_vector x) const noexcept { transform(x, false, sqrt(1.0/N)); }
     void Bluestein::fwdn(complex_vector x) const noexcept { fwd(x); }
-
-    void Bluestein::inv(complex_vector x) const noexcept
-    {
-        if (N < 2) return;
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
-        if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpz(getpz(a[p]), cnjpz(getpz(x[p]))));
-        }
-        else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpz(getpz(a[p]), cnjpz(getpz(x[p]))));
-        }
-    }
-
+    void Bluestein::inv(complex_vector x) const noexcept  { transform(x, true, 1.0); }
     void Bluestein::inv0(complex_vector x) const noexcept { inv(x); }
-
-    void Bluestein::invu(complex_vector x) const noexcept
-    {
-        if (N < 2) return;
-        const double ssrN = sqrt(1.0/N);
-        const xmm srN = cmplx(ssrN, ssrN);
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
-        if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(srN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-        else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(srN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-    }
-
-    void Bluestein::invn(complex_vector x) const noexcept
-    {
-        if (N < 2) return;
-        const xmm rN = cmplx(1.0/N, 1.0/N);
-        const int N2 = 2*N;
-        a[0] = x[0]; b[0] = x[0] = 1;
-        if (N < OMP_THRESHOLD) {
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        else
-        #pragma omp parallel
-        {
-            #pragma omp for schedule(static)
-            for (int p = 1; p < L; p++) a[p] = b[p] = 0;
-            #pragma omp for schedule(static)
-            for (int p = 1; p < N; p++) {
-                const int64_t q = p;
-                const int pp = static_cast<int>(q*q % N2);
-                a[p] = x[p]*W[N2-pp];
-                b[p] = x[p] = W[pp];
-                b[L-p] = b[p];
-            }
-        }
-        fft.fwd0(a); fft.fwd0(b);
-        if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(rN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-        else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < L; k++)
-                setpz(a[k], mulpz(getpz(a[k]), getpz(b[k])));
-            fft.invn(a);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < N; p++)
-                setpz(x[p], mulpd(rN, mulpz(getpz(a[p]), cnjpz(getpz(x[p])))));
-        }
-    }
+    void Bluestein::invu(complex_vector x) const noexcept { transform(x, true, sqrt(1.0/N)); }
+    void Bluestein::invn(complex_vector x) const noexcept { transform(x, true, 1.0/N); }
 
     void unique_ptr_deleter(ComplexFFT *raw_pointer)
     {

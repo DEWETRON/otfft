@@ -1,0 +1,3 @@
+otfft-tuning 1
+avx2 threaded 16 TwoPhase
+avx2 threaded 17 TwoPhase

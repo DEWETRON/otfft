@@ -49,14 +49,20 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     // log2 of the child size M and the strip width C for each length. Chosen with the sweep of
     // docs/benchmarks.md ("Two-phase FFT"): the tile of M*C values and the tile of R*C values
     // both stay at or below 2^13 values (128 KB), so they fit in the L2 cache with the weights.
+    // 2^16: (8, 4) since D39 (was (9, 16), whose phase 1 had only 8 strips: with 8 to 16 threads
+    // on a Ryzen 9 3900X (8, 4) needs 0.54 to 0.65 of the time with a resident input).
     template <int LOGN> struct Shape;
-    template <> struct Shape<16> { static constexpr int logm =  9, c = 16; };
+    template <> struct Shape<16> { static constexpr int logm =  8, c =  4; };
     template <> struct Shape<17> { static constexpr int logm =  9, c =  4; };
     template <> struct Shape<18> { static constexpr int logm =  9, c =  4; };
     template <> struct Shape<19> { static constexpr int logm = 10, c =  4; };
     template <> struct Shape<20> { static constexpr int logm = 10, c =  8; };
     template <> struct Shape<21> { static constexpr int logm = 10, c =  4; };
     template <> struct Shape<22> { static constexpr int logm = 11, c =  4; };
+    // 2^23 and 2^24 (D46): tiles of 2^13 and 2^14 values; M = 2^11 or 2^12 gave the same speed within 0.02
+    // at 2^23, M = 2^12 was 0.06 faster at 2^24 with one thread (Ryzen 9 3900X)
+    template <> struct Shape<23> { static constexpr int logm = 11, c =  4; };
+    template <> struct Shape<24> { static constexpr int logm = 12, c =  4; };
 
     // everything the passes read; owned by FFT0 in otfft_algo_twophase.cpp
     struct Context
@@ -100,8 +106,10 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         static constexpr int N = 1 << LOGN;
         static constexpr int R = N / M;
 
-        static void run(const Context& cx, complex_vector x, complex_vector y) noexcept
+        // in: the input, read in phase 1 only; nullptr for a transform in place, which reads x (D45)
+        static void run(const Context& cx, const complex_t* in, complex_vector x, complex_vector y) noexcept
         {
+            const complex_t* const src = in ? in : x;
 #ifdef _OPENMP
             // never more threads than tiles (set at plan time) or than the user allows now
             const int nthreads = cx.ntiles < omp_get_max_threads() ? cx.ntiles : omp_get_max_threads();
@@ -121,7 +129,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
 #endif
                 for (int r0 = 0; r0 < R; r0 += C) {
                     for (int m = 0; m < M; m++)
-                        std::memcpy(t1 + size_t(m)*C, x + size_t(R)*m + r0, C*sizeof(complex_t));
+                        std::memcpy(t1 + size_t(m)*C, src + size_t(R)*m + r0, C*sizeof(complex_t));
                     Kernel<M,C,inv>::run(t1, t2, cx.W1);
                     for (int k = 0; k < M; k++)
                         std::memcpy(y + size_t(k)*R + r0, t1 + size_t(k)*C, C*sizeof(complex_t));

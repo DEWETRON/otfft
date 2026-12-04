@@ -3329,3 +3329,445 @@ Not measured: a tuning file, the SSE2 and AVX backends on their own (they are in
 
 Raw results: `docs/benchmark-data/2026-11-30-ryzen3900x-linux/input-handling/` (`bench-t1.csv` and
 `bench-t12.csv` with their logs, `tables.md`, `tables-no-copy.md`, `load.txt`, `planning-limit.c` and `.txt`).
+
+Real FFT: TwoPhase for the inner FFT from 2^18 only (D38)
+---------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds
+complex,real,dct --sizes pow2all --min-n 32768 --threads T --input fresh,resident --lib OTFFT-avx2`, the binary of
+master (d795d02) and the binary with D38 alternating, 3 rounds each, medians of the 3 medians.
+
+**Thread sweep, library before D38** (one run, us, fresh / resident; the inner FFT of the real FFT of N has N/2 points
+and gets TwoPhase from 8 threads at N/2 = 2^16 and 2^17):
+
+| Case | 2 thr | 4 thr | 6 thr | 8 thr | 12 thr |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Complex 65,536 | 223 / 202 | 208 / 181 | 206 / 187 | 334 / 233 | 333 / 241 |
+| Complex 131,072 | 463 / 416 | 438 / 392 | 459 / 410 | 546 / 337 | 526 / 342 |
+| Real 131,072 | 287 / 267 | 292 / 267 | 295 / 274 | 460 / 444 | 526 / 505 |
+| Real 262,144 | 642 / 625 | 654 / 579 | 659 / 573 | 817 / 764 | 914 / 868 |
+
+**In the library, D38 over before** (fresh / resident):
+
+| Case | 12 threads | 8 threads |
+| --- | ---: | ---: |
+| Real 131,072 | 0.56 / 0.55 (528 -> 296 us / 496 -> 274 us) | 0.61 / 0.59 |
+| Real 262,144 | 0.79 / 0.74 (839 -> 661 us / 794 -> 586 us) | 0.75 / 0.71 |
+| DCT 131,072 | 0.62 / 0.58 | 0.65 / 0.63 |
+| DCT 262,144 | 0.91 / 0.81 | 0.93 / 0.89 |
+| Real, DCT 2^15, 2^16, 2^19, 2^20 (code unchanged) | 0.97 to 1.01 | 0.96 to 1.10, on their own 1.00 to 1.02 |
+| Complex 2^15 to 2^20 (code unchanged) | 1.00 to 1.17 | 0.97 to 1.06 |
+
+The complex cases did not change in code; the largest moves (2^20 with 12 threads, 1.16 and 1.17) are bimodal in
+both binaries (3.2 ms or 3.7 ms per run). Real 2^19 and 2^20 with 8 threads, run on their own in 3 rounds: 1.00 to 1.02.
+
+**Before the change, a tuning file** (`avx2 threaded 16 DIF4`, `avx2 threaded 17 DIF4`, 12 threads, 3 rounds) showed
+the same for the real FFT and the DCT and, for the complex FFT: 2^16 0.61 / 0.83, 2^17 0.84 / **1.12**. So the change
+is for the real FFT only.
+
+**Against FFTW** (12 threads, FFTW-measure from the 2026-12-03 baseline run of the same build): real 262,144
+661 / 586 us against 729 / 312 us, 0.91x fresh and 1.88x resident (was 1.35x and 3.06x).
+
+What is not measured: 1 to 6 threads (the code path is the same there by construction), other CPUs, the inverse
+transform, the SSE2 and AVX backends (they never choose TwoPhase).
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-inner-twophase/` (`sweep-t*.csv`, `lib-base-*`,
+`lib-d38-*`, `iso8-*`, the tuning-file runs `tw-*` with `dif4.txt`, `base-real-t12-*` with FFTW, `compare.py`, and `plan.c`, which prints FFTW's
+plan).
+TwoPhase shape at 2^16 (D39)
+----------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Shapes (log2 M, C) compiled into
+separate `otfft_bench` binaries; `--kinds complex --sizes pow2all --min-n 65536 --max-run-ms 2 --input
+fresh,resident`, 3 rounds with the binaries in turn, medians of the 3 medians, time over the shape before (9, 16).
+
+**Shape sweep, 2^16** (fresh / resident; all results within 5e-16 of the reference):
+
+| Shape | 8 threads | 12 threads | 16 threads |
+| --- | ---: | ---: | ---: |
+| (9, 4) | 0.87 / 0.83 | 0.84 / 0.83 | 0.79 / 0.81 |
+| **(8, 4)** | **0.80 / 0.60** | **0.84 / 0.63** | **0.80 / 0.54** |
+| (8, 8) | 0.81 / 0.65 | 0.81 / 0.68 | |
+| (7, 4) | 0.84 / 0.77 | 0.88 / 0.85 | 0.85 / 0.80 |
+| (7, 8) | 0.84 / 0.79 | 0.89 / 0.84 | 0.83 / 0.82 |
+| (10, 4) | 0.90 / 0.86 | 0.92 / 0.93 | |
+
+**Shape sweep, 2^17** (before: (9, 4)): (10, 4) 0.96 / 0.98 with 8 threads, 0.92 to 0.96 / 0.90 to 0.93 with 12,
+**1.10 / 1.03** with 16; (11, 4), (10, 8), (9, 8) and (8, 8) 0.98 to 1.29. Not changed.
+
+**In the library** (`master` against D39, `--kinds complex,real,dct --sizes pow2all --min-n 32768 --max-run-ms 5`,
+3 alternating rounds, new over old, fresh / resident):
+
+| Case | 12 threads | 8 threads |
+| --- | ---: | ---: |
+| Complex 65,536 | 0.75 / 0.56 (342 -> 258 us / 239 -> 135 us) | 0.82 / 0.59 |
+| Real 131,072 (inner FFT 2^16) | 0.72 / 0.70 | 0.92 / 0.92 |
+| DCT 131,072 | 0.86 / 0.76 | 0.92 / 0.94 |
+| Unchanged lengths, same run | 0.76 to 1.05 | 0.95 to 1.06 |
+| Unchanged lengths, run on their own (8 threads, 2^18 to 2^20) | | 0.91 to 1.07 |
+
+Against FFTW-measure (12 threads, 2026-12-03 run of the same build): complex 65,536 resident 135 against 107 us
+(1.26x, was 2.2x), fresh 258 against 306 us (0.84x).
+
+Not measured: other CPUs, 2 to 6 threads (TwoPhase gets 2^16 from 8 threads only), the inverse transform.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-shape-2p16/` (`sh-*`: first sweep, variants
+v0 = (9,16)/(9,4), v1 = (9,4)/(10,4), v2 = (8,8)/(8,4), v3 = (8,4)/(9,8), v4 = (10,4)/(8,8) for 2^16/2^17; `sh2-*`:
+second sweep with v5 = (7,4)/(11,4), v6 = (7,8)/(10,8), v8 = (8,4)/(10,4); `d39-*`: library; `iso39-*`: unchanged
+lengths on their own; `compare.py`).
+TwoPhaseMixed for lengths that are not a power of two (D40)
+-----------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Before:** the real FFT of 1,000,000 took the same time with 1 and 12 threads (resident 6,538 and 6,301 us; its
+complex FFT of 500,000 is below the mixed radix threshold 2^19, D30); the complex FFT of 1,000,000 gained 1.9x with
+12 threads (15.4 to 8.2 ms).
+
+**Prototype** (scratchpad program `tpmix.cpp`, public API: per-thread plans of `createComplexFFT(M)` and `(R)`, the
+input copied by one thread before each call, blocks of 25 calls, median), time over the library's complex FFT:
+
+| N (R x M) | 2 thr | 4 thr | 12 thr |
+| --- | ---: | ---: | ---: |
+| 100,000 (400 x 250) | 1.10 | 1.09 | 0.85 |
+| 200,000 (400 x 500) | 1.94 | 1.11 | 0.67 |
+| 250,000 (500 x 500) | 1.40 | 0.80 | 0.45 |
+| 300,000 (500 x 600) | 1.56 | 0.88 | 0.59 |
+| 400,000 (625 x 640) | 1.20 | 0.73 | 0.49 |
+| 500,000 (500 x 1,000) | 0.85 | 0.54 | 0.33 |
+| 1,000,000 (1,000 x 1,000) | 0.74 | 0.45 | 0.23 |
+
+At 12 threads, 10,080 (96 x 105) was 1.1x and 3,000 (60 x 50) 2.0x. 500,000 as 1,000 x 500 was 8% faster than as
+500 x 1,000, and as 250 x 2,000 35% slower.
+
+**In the library** (`otfft_bench --kinds complex,real,dct --sizes smooth --threads T --input fresh,resident --lib
+OTFFT-avx2`, master and D40 alternating, 3 rounds, medians; new over old, fresh / resident):
+
+| Case | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: |
+| Complex 1,000,000 | 0.32 / 0.17 (9,662 -> 3,109 us / 8,335 -> 1,429 us) | 0.48 / 0.34 | 0.73 / 0.62 |
+| Real 1,000,000 | 0.69 / 0.66 (7,332 -> 5,076 us / 5,765 -> 3,829 us) | 0.79 / 0.77 | 0.92 / 1.00 |
+| DCT 1,000,000 | 0.79 / 0.78 | 0.87 / 0.84 | 1.01 / 1.02 |
+| 480 to 100,000 (code unchanged) | 0.98 to 1.03 | 0.98 to 1.00 | 0.96 to 1.01 |
+
+**Against FFTW-measure** (12 threads, same build, one run): complex 1,000,000 3,136 / 1,429 us against 4,709 / 2,979
+us, **0.67x / 0.48x**; real 1,000,000 1.32x / 1.93x; DCT 1,000,000 1.11x / 1.15x.
+
+Not measured: other CPUs, the SSE2 and AVX backends, lengths between the benchmark's smooth lengths in the library,
+the inverse transform.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-mixed/` (`d40-base-*`, `d40-new-*`,
+`d40-fftw-t12.csv`, `sm-t1.csv` and `sm-t12.csv` (1 against 12 threads before), the prototype `tpmix.cpp`,
+Bluestein: the kernel's spectrum made in setup (D41)
+----------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds complex --sizes
+prime --threads T --input fresh,resident --lib OTFFT-avx2`, master and D41 alternating, 3 rounds, medians, new over old
+(fresh / resident), and the D41 build against FFTW-measure (one run):
+
+| N | 1 thread | 12 threads | vs FFTW, 1 thread | vs FFTW, 12 threads |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,009 | 0.60 / 0.59 (18.0 -> 10.7 us) | 0.59 / 0.58 | 0.57 / 0.56 | 0.19 / 0.19 |
+| 10,007 | 0.64 / 0.63 (385 -> 246 us) | 0.63 / 0.62 | 0.61 / 0.62 | 1.00 / 1.00 |
+| 100,003 | 0.58 / 0.61 (6,347 -> 3,648 us) | 0.62 / 0.61 | 1.31 / 1.42 | 1.05 / 0.98 |
+
+A note on the evaluation: with one thread `otfft_bench` also runs the reference (PocketFFT) and writes it to the same
+CSV; a script that keys the rows by kind, length and input without the library takes the PocketFFT row. The scripts
+in this data folder filter by library.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-precompute/` (`d41-base-*`, `d41-new-*`,
+`d41-fftw-t1.csv`, `d41-fftw-t12.csv`, `blu.cpp` (direct timing of `createComplexFFT` with 1 and 12 threads),
+`compare.py`, `ratio.py`).
+
+Bluestein: a smooth padded length (D42)
+---------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**FFT of candidate padded lengths** (scratch program `lpad.cpp`, `createComplexFFT(L)->fwd0`, median of 100 calls, us):
+
+| L | 1 thr | 2 thr | 4 thr | 12 thr |
+| ---: | ---: | ---: | ---: | ---: |
+| 65,536 = 2^16 | 188 | 198 | 197 | 225 |
+| 40,960 = 2^13 5 | 138 | 135 | 135 | 133 |
+| 131,072 = 2^17 | 522 | 431 | 423 | 452 |
+| 81,920 = 2^14 5 | 278 | 275 | 267 | 273 |
+| 262,144 = 2^18 | 1,573 | 1,284 | 811 | 645 |
+| 204,800 = 2^13 25 | 819 | 821 | 829 | 773 |
+| 163,840 = 2^15 5 | 589 | 587 | 569 | 557 |
+| 524,288 = 2^19 | 4,418 | 2,922 | 1,792 | 1,503 |
+| 409,600 = 2^14 25 | 2,192 | 2,189 | 2,146 | 2,144 |
+
+Other forms with one thread, ns per value: 2^a 3 3.0 to 3.6, 2^a 9 3.0 to 3.4, 2^a 15 3.3 to 3.8, 2^a 27 3.2 to 3.8,
+2^a 45 3.3 to 3.6, 2^12 7^2 3.8, 2^2 3^4 5^4 4.5.
+
+**In the library** (`otfft_bench --kinds complex --sizes prime --threads T --input fresh,resident --lib OTFFT-avx2`,
+D41 and D42 alternating, 3 rounds, medians, D42 over D41, fresh / resident):
+
+| N | L (1 thr / 12 thr) | 1 thread | 4 threads | 12 threads |
+| ---: | --- | ---: | ---: | ---: |
+| 1,009 | 2,048 / 2,048 | 1.01 / 1.02 | 1.01 / 1.00 | 1.01 / 1.01 |
+| 10,007 | 20,480 / 20,480 | 0.64 / 0.67 (242 -> 155 us) | 0.64 / 0.63 | 0.63 / 0.63 |
+| 100,003 | 204,800 / 262,144 | 0.57 / 0.56 (3,589 -> 2,058 us) | 1.04 / 1.05 | 0.97 / 1.01 |
+
+100,003 with 4 threads (the same length in both), 4 rounds on its own: 0.998 / 0.995.
+
+**Against FFTW-measure** (from the D41 run of the same machine): 1 thread 0.57x (1,009), 0.39x (10,007), 0.72x
+(100,003); 12 threads 0.19x, 0.62x, 1.05x / 0.98x.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/bluestein-smooth-length/` (`d42-base-*` = D41,
+`d42-new-*`, `d42i-*` (100,003 with 4 threads on its own), `lpad.cpp`, `compare.py`, `ratio.py`).
+TwoPhase with one thread (D43)
+------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 1 thread, 2026-12-04.
+
+**All algorithms through a tuning file** (`otfft_bench --kinds complex --sizes pow2all --min-n 131072 --threads 1
+--tuning tuning-<A>.txt`, one run each, time over DIF8's, fresh / resident):
+
+| N | DIF8 (us) | TwoPhase | SixStep | DIF16 |
+| ---: | ---: | ---: | ---: | ---: |
+| 2^17 | 543 / 501 | 1.82 / 1.89 | 1.45 / 1.50 | 1.39 / 1.47 |
+| 2^18 | 1,624 / 1,554 | 1.29 / 1.25 | 1.68 / 1.64 | 1.28 / 1.21 |
+| 2^19 | 5,051 / 4,380 | 1.17 / 1.15 | 1.56 / 1.67 | 1.03 / 1.01 |
+| 2^20 | 15,583 / 14,385 | **0.81 / 0.79** | 1.15 / 1.14 | 1.02 / 1.01 |
+| 2^21 | 33,141 / 30,247 | **0.83 / 0.81** | 0.81 / 0.80 | 1.27 / 1.30 |
+| 2^22 | 78,768 / 74,116 | **0.68 / 0.66** | 0.91 / 0.90 | 1.08 / 1.08 |
+
+The table chose DIF8 at 2^20 and 2^21 and DIF16 at 2^22 (TwoPhase: 0.63 / 0.61 of DIF16 there). The files list
+2^17 to 2^22 only (TwoPhase exists up to 2^22).
+
+**In the library** (master against D43, alternating, 2 rounds, medians, `OTFFT-avx2` rows, D43 over master,
+fresh / resident; FFTW-measure with 1 thread from one run):
+
+| Kind | N | master (us) | D43 / master | OTFFT / FFTW before | after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| complex | 2^18 | 1,705 / 1,549 | 0.95 / 0.97 (same code) | 1.03 / 1.08 | 0.98 / 1.04 |
+| complex | 2^19 | 5,278 / 4,572 | 0.96 / 0.98 (same code) | 0.77 / 0.83 | 0.74 / 0.81 |
+| complex | 2^20 | 16,159 / 14,858 | **0.77 / 0.75** | 1.10 / 1.15 | **0.85 / 0.86** |
+| complex | 2^21 | 34,185 / 31,888 | **0.79 / 0.76** | 1.21 / 1.24 | **0.95 / 0.94** |
+| complex | 2^22 | 82,526 / 79,115 | **0.69 / 0.65** | 1.41 / 1.49 | **0.97 / 0.97** |
+| complex | 2^23 | 167,133 / 158,339 | 1.00 / 1.01 | 1.34 / 1.43 | 1.35 / 1.43 |
+| complex | 2^24 | 317,848 / 304,478 | 0.99 / 0.96 | 1.26 / 1.32 | 1.25 / 1.27 |
+| real | 2^18 to 2^20 | | 0.97 to 1.01 | | |
+| real | 2^21 | 22,416 / 20,735 | **0.81 / 0.80** | | |
+| real | 2^22 | 47,505 / 44,589 | **0.82 / 0.81** | | |
+| real | 2^23 | 104,137 / 98,566 | **0.79 / 0.78** | | |
+| real | 2^24 | 211,770 / 205,336 | 1.01 / 0.98 | | |
+| dct | 2^18 to 2^20 | | 0.98 to 1.06 | | |
+| dct | 2^21 | 28,160 / 26,798 | **0.84 / 0.84** | | |
+| dct | 2^22 | 60,801 / 58,056 | **0.86 / 0.86** | | |
+| dct | 2^23 | 129,436 / 123,613 | **0.89 / 0.90** | | |
+| dct | 2^24 | 254,559 / 243,998 | 1.00 / 0.99 | | |
+
+The DCT of 2^18 (1.06 fresh, same code) on its own, 3 alternating rounds: 1.056, 1.002, 1.007 fresh; 0.989, 0.976,
+1.013 resident.
+
+FFTW's one-thread plans (`fftw-plans-t1.txt`): 2^20 `dft-ct-dit/128` with `dftw-genericbuf/64-128-8192` over a
+tiled transposition (`dft-indirect-before`) and 128 sub-transforms of 8,192; 2^22 the same with radix 512.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-serial/` (`algo-*.csv` with `tuning-*.txt`,
+`ab_base_*`, `ab_d43_*`, `dct_*`, `fftw.csv`, `fftw-plan.c`, `fftw-plans-t1.txt`, `cmp.py`). The `ab_*` files also
+hold the SSE2, AVX and PocketFFT rows: filter by library.
+Real FFT: the split writes the mirrored half (D44)
+--------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Phases of the real FFT of 2^22 with 12 threads** (scratch program `phases2.cpp`, the steps of `RFFT::fwd0` rebuilt
+on the public API, blocks of 50 calls, medians, us; the library row is the first D44 version):
+
+| Variant | Total | Copy | Inner FFT | Split | Mirror |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| library | 16,623 | | | | |
+| parallel split, then parallel mirror (as master) | 18,555 | 3,406 | 7,665 | 4,544 | 2,969 |
+| split and mirror in one parallel loop | 16,110 | 3,704 | 7,704 | 4,725 | 0 |
+
+With 1 thread: 38,015 against 35,336 us. At 2^17 to 2^19 with 12 threads the merged loop is fastest on all threads
+(317, 506, 866 us) and the library's one-thread version was slow (526, 819, 2,077 us).
+
+**In the library** (`otfft_bench --kinds real,dct --sizes pow2all,smooth --input fresh,resident --lib OTFFT-avx2`,
+master and D44 alternating, 2 rounds, medians, D44 over master, fresh / resident):
+
+| Kind | N | 12 threads | 4 threads | 2 threads | 1 thread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| real | 32,768 | 0.97 / 0.97 | 0.95 / 0.96 | 0.96 / 0.96 | 0.96 / 0.96 |
+| real | 131,072 | **0.74 / 0.73** | 0.96 / 0.96 | 0.96 / 0.96 | 0.99 / 1.02 |
+| real | 262,144 | **0.80 / 0.78** | 0.96 / 0.95 | 0.95 / 0.95 | 0.98 / 0.99 |
+| real | 524,288 | **0.69 / 0.74** | **0.76 / 0.80** | 0.88 / 0.93 | 1.00 / 0.97 |
+| real | 1,000,000 | 0.93 / 0.92 | 0.95 / 0.95 (alone, 3 rounds) | 0.95 / 0.93 | 0.96 / 0.94 |
+| real | 2^20 | **0.85 / 0.81** | **0.81 / 0.81** | 0.97 / 0.94 | 0.93 / 0.92 (alone, 3 rounds) |
+| real | 2^21 | **0.83 / 0.81** | **0.85 / 0.82** | 0.91 / 0.90 | 0.93 / 0.93 |
+| real | 2^22 | **0.88 / 0.87** | **0.87 / 0.85** | 0.91 / 0.90 | 0.93 / 0.94 |
+| real | 2^24 | 0.92 / 0.90 | 0.92 / 0.91 | 0.94 / 0.94 (alone, 3 rounds) | 0.94 / 0.94 |
+| dct | 131,072 | **0.83 / 0.84** | 0.94 / 0.94 | 0.98 / 0.96 | 1.02 / 0.99 |
+| dct | 262,144 | **0.85 / 0.85** | 0.97 / 0.97 | 0.97 / 0.97 | 0.93 / 0.90 |
+| dct | 524,288 | **0.89 / 0.86** | **0.88 / 0.87** | 0.98 / 0.97 (alone, 3 rounds) | 1.00 / 1.00 |
+| dct | 2^20 | **0.85 / 0.85** | 0.91 / 0.87 | 1.02 / 1.01 | 0.99 / 0.97 |
+| dct | 2^22 | 0.94 / 0.94 | 0.86 / 0.86 | 0.95 / 0.95 | 0.95 / 0.94 |
+
+The 1-thread column is from the first D44 version, whose code is the same with one thread. Below 32,768 (1 and 12
+threads, first version) real and DCT need 0.91 to 1.00 of the time.
+
+**Against FFTW, real FFT, 12 threads** (FFTW-measure, one run, OTFFT medians from above, fresh / resident):
+
+| N | master | D44 |
+| ---: | ---: | ---: |
+| 131,072 | 1.52 / 3.54 | 1.13 / 2.60 |
+| 262,144 | 1.08 / 2.64 | 0.86 / 2.06 |
+| 524,288 | 1.07 / 2.27 | 0.74 / 1.69 |
+| 1,000,000 | 1.93 / 3.34 | 1.80 / 3.07 |
+| 2^20 | 1.04 / 1.68 | 0.88 / 1.37 |
+| 2^21 | 1.07 / 1.15 | 0.89 / 0.92 |
+| 2^22 | 1.16 / 1.22 | **1.02 / 1.06** |
+| 2^23 | 1.16 / 1.25 | 1.03 / 1.06 |
+| 2^24 | 1.60 / 1.71 | 1.46 / 1.53 |
+
+These are master's numbers without D38 and D40 (other branches), which change 2^18 and 1,000,000.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-fused-mirror/` (`ab_*`: first version, 1 and 12
+threads; `b_*`: final, 2, 4 and 12 threads; `c1`-`c4`: single cases rerun; `fftw_real_t12.csv`; `phases2.cpp`;
+`cmp9.py`).
+
+Real FFT: TwoPhase reads the input directly (D45)
+-------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. `otfft_bench --kinds real,dct
+--sizes pow2all --min-n 131072 --input fresh,resident --lib OTFFT-avx2`, D44 and D45 alternating, 2 rounds, medians,
+D45 over D44, fresh / resident. Below 2^20 the code is the same as D44 (those cells show the noise).
+
+| Kind | N | 12 threads | 4 threads | 2 threads | 1 thread |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| real | 2^19 | 0.99 / 1.04 | 0.91 / 0.99 | 1.06 / 0.98 | 1.02 / 1.02 |
+| real | 2^20 | **0.82 / 0.62** | **0.86 / 0.71** | **0.83 / 0.78** | 1.01 / 0.99 |
+| real | 2^21 | **0.83 / 0.70** | **0.85 / 0.78** | 0.92 / 0.88 | 1.01 / 1.01 |
+| real | 2^22 | **0.86 / 0.85** | **0.87 / 0.83** | 0.91 / 0.88 | 1.01 / 1.01 |
+| real | 2^23 | **0.90 / 0.87** | **0.87 / 0.85** | 0.90 / 0.89 | 1.00 / 1.00 |
+| real | 2^24 | 0.98 / 0.98 | 1.03 / 1.03 | 1.01 / 1.01 | 1.00 / 1.00 |
+| dct | 2^19 | 0.95 / 0.95 | 0.99 / 1.00 | 1.00 / 1.00 | 1.00 / 1.00 |
+| dct | 2^20 | **0.72 / 0.66** | **0.86 / 0.84** | **0.89 / 0.87** | 0.98 / 0.99 |
+| dct | 2^21 | 0.91 / 0.91 | 0.96 / 0.96 | 0.96 / 0.95 | 1.01 / 1.01 |
+| dct | 2^22 | **0.86 / 0.86** | 0.90 / 0.89 | 0.89 / 0.88 | 1.00 / 1.00 |
+| dct | 2^23 | **0.86 / 0.85** | 0.88 / 0.88 | 0.89 / 0.88 | 1.01 / 1.01 |
+| dct | 2^24 | 1.02 / 1.02 | 1.00 / 1.01 | 0.95 / 0.97 | 0.99 / 0.99 |
+
+The first version read the input directly at every length and used `memcpy` for the fallback (files `a_*`): with 12
+threads real 2^17 to 2^19 fresh 1.05 to 1.08 (resident 0.66 to 0.75) and DCT 2^17 to 2^19 1.08 to 1.22; real and DCT
+2^24 with 2 threads 1.08 to 1.09.
+
+Against FFTW-measure, real, 12 threads (FFTW from the D44 run, `rfft-fused-mirror/fftw_real_t12.csv`): 2^20 0.78 /
+0.87, 2^21 0.78 / 0.69, 2^22 0.94 / 0.92, 2^23 0.94 / 0.95 (D44: 0.88 / 1.37, 0.89 / 0.92, 1.02 / 1.06, 1.03 / 1.06).
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-direct-input/` (`a_*` first version, `b_*` final;
+`base` is D44; `cmp9.py`).
+TwoPhase for 2^23 and 2^24 (D46)
+--------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Forced through a tuning file** (`avx2 serial|threaded 23|24 TwoPhase`, one run each, time over the built-in choice:
+SixStep with threads, DIF16 with one thread; fresh / resident):
+
+| Threads | N | built-in (us) | M = 2^11 | M = 2^12 |
+| ---: | ---: | ---: | ---: | ---: |
+| 12 | 2^23 | 86,422 / 77,251 | 0.49 / 0.41 | 0.49 / 0.42 |
+| 12 | 2^24 | 196,630 / 177,290 | 0.47 / 0.40 | 0.47 / 0.40 |
+| 4 | 2^23 | 87,355 / 82,067 | 0.56 / 0.47 | 0.57 / 0.48 |
+| 4 | 2^24 | 192,718 / 174,110 | 0.54 / 0.48 | 0.56 / 0.50 |
+| 1 | 2^23 | 164,406 / 154,714 | 0.74 / 0.73 | 0.76 / 0.72 |
+| 1 | 2^24 | 335,821 / 305,266 | 0.77 / 0.81 | 0.76 / 0.75 |
+
+**In the library** (master against D46, alternating, 2 rounds, medians, D46 over master, fresh / resident):
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| complex | 2^22 | 1.00 / 1.00 | 1.00 / 1.00 | 1.00 / 0.99 |
+| complex | 2^23 | **0.53 / 0.46** | **0.56 / 0.50** | **0.63 / 0.59** |
+| complex | 2^24 | **0.43 / 0.37** | **0.54 / 0.48** | **0.68 / 0.65** |
+| real | 2^22 | 0.93 / 0.92 | 0.99 / 1.00 | 1.00 / 1.01 (alone, 3 rounds) |
+| real | 2^23 | 0.97 / 0.98 | 0.99 / 1.00 | 1.00 / 0.99 (alone, 3 rounds) |
+| real | 2^24 | **0.66 / 0.63** | **0.70 / 0.68** | **0.79 / 0.79** |
+| dct | 2^22 | 0.97 / 0.98 | 0.97 / 0.97 | 0.91 / 0.90 (alone, 3 rounds) |
+| dct | 2^23 | 0.98 / 0.97 | 0.95 / 0.95 | 1.01 / 1.00 |
+| dct | 2^24 | **0.91 / 0.89** | **0.88 / 0.87** | **0.84 / 0.83** |
+
+Real and DCT 2^22 with 2 threads (same code) first showed 1.05 to 1.09; on their own, 3 rounds, 0.90 to 1.01.
+
+**Against FFTW-measure, complex, 12 threads** (one FFTW run): 2^23 master 1.36 / 1.46, D46 **0.72 / 0.67**; 2^24 master
+1.59 / 1.74, D46 **0.69 / 0.64**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-2p24/` (`def_*`, `s11_11_*`, `s12_12_*` with
+`tp.txt`; `a_*` library A/B; `c_*` rerun; `fftw_c_t12.csv`).
+
+Real FFT: threaded split for TwoPhaseMixed (D47)
+------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Base: the local integration branch
+(D38 to D46 merged). `otfft_bench --kinds real,dct --sizes smooth --min-n 100000 --input fresh,resident
+--lib OTFFT-avx2`, alternating, 3 rounds, medians, D47 over base, fresh / resident:
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| real | 100,000 | 1.00 / 1.00 | 1.01 / 1.01 | 0.99 / 0.98 |
+| real | 1,000,000 | **0.58 / 0.59** | **0.68 / 0.68** | **0.83 / 0.81** |
+| dct | 100,000 | 0.97 / 0.97 | 1.00 / 1.01 | 0.99 / 0.98 |
+| dct | 1,000,000 | **0.83 / 0.74** | **0.85 / 0.83** | **0.92 / 0.91** |
+
+Against FFTW-measure with 12 threads (FFTW from the integration run): real 1,000,000 1.43 / 2.06 -> **0.84 / 1.20**,
+DCT 1,000,000 1.26 / 1.56 -> **1.05 / 1.16**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/rfft-split-mixed/`.
+
+TwoPhaseMixed reads the real input directly (D48)
+-------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Base: D47. `otfft_bench --kinds
+real,dct --sizes smooth --min-n 100000 --input fresh,resident --lib OTFFT-avx2`, alternating, 3 rounds, medians, D48
+over base, fresh / resident:
+
+| Kind | N | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: | ---: |
+| real | 100,000 | 1.03 / 1.00 | 1.01 / 1.00 | 0.96 / 0.97 |
+| real | 1,000,000 | **0.87 / 0.64** | **0.87 / 0.68** | **0.89 / 0.78** |
+| dct | 100,000 | 1.03 / 1.02 | 1.00 / 1.01 | 1.00 / 1.01 |
+| dct | 1,000,000 | **0.90 / 0.88** | **0.90 / 0.87** | **0.92 / 0.92** |
+
+The 100,000 lengths run the same code as before (their inner FFT is not TwoPhaseMixed). Against FFTW-measure with
+12 threads (FFTW from the integration run): real 1,000,000 0.87 / 1.22 -> **0.76 / 0.78**, DCT 1,000,000
+1.06 / 1.10 -> **0.95 / 0.96**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/mixed-direct-input/`.
+
+TwoPhaseMixed from 100,000 with 8 or more threads (D49)
+-------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. One binary (D48 plus a scratch
+environment switch for the rule), so both variants run the same code apart from the rule. `otfft_bench --kinds
+complex --sizes smooth,prime --min-n 100000 --input fresh,resident --lib OTFFT-avx2`, alternating, 3 rounds,
+medians, new rule over old, fresh / resident:
+
+| Kind | N | 8 threads | 12 threads |
+| --- | ---: | ---: | ---: |
+| complex | 100,000 | 0.97 / **0.75** | 0.95 / **0.71** |
+| complex | 100,003 (alone) | 0.99 / 1.00 | |
+| complex | 1,000,000 | 0.99 / 0.99 | 0.98 / 0.98 |
+| real | 100,000 | 1.01 / 1.01 | 1.00 / 1.01 |
+| dct | 100,000 | 1.00 / 1.00 | 1.00 / 1.00 |
+
+Lengths the bench does not have, scratch program on the public API (fresh: input rewritten by one thread before each
+call; resident: input already in the cache), 3 rounds, medians:
+
+| Kind | N | 8 threads | 12 threads |
+| --- | ---: | ---: | ---: |
+| complex | 150,000 | **0.65 / 0.65** | **0.65 / 0.65** |
+| complex | 200,000 | **0.63 / 0.64** | **0.68 / 0.66** |
+| real | 150,000 (inner 75,000, unchanged) | 0.99 / 1.01 | 1.04 / 1.03 |
+| real | 200,000 | **0.83 / 0.69** | **0.86 / 0.72** |
+
+Rejected bounds (same method): 100,000 with 4 threads, complex 100,000 1.27 / 1.04; 50,000 (real and DCT of 100,000
+get it too) real 1.13 / 0.75 and DCT 1.35 / 1.37 with 12 threads, 1.33 / 0.94 and 1.52 / 1.53 with 4.
+
+Against FFTW-measure with 12 threads (FFTW from the integration run): complex 100,000 0.83 / 2.44 -> **0.82 / 1.8**.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophasemixed-100k/` (`a_*`: bounds 100,000 and 50,000
+with 4 and 12 threads; `b_*`, `c_*`: 8 and 12 threads; `p_*`: 100,003 alone; `t200.txt`: 150,000 and 200,000).

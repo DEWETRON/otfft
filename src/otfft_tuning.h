@@ -19,7 +19,7 @@ namespace OTFFT
         // The lengths 2^TWOPHASE_MIN_LOG to 2^TWOPHASE_MAX_LOG are the ones the algorithm TwoPhase
         // (number 8, otfft_twophase.h, D35) exists for.
         constexpr int TWOPHASE_MIN_LOG = 16;
-        constexpr int TWOPHASE_MAX_LOG = 22;
+        constexpr int TWOPHASE_MAX_LOG = 24;
 
         // Algorithm number (1 to 8, as in otfft_algo.cpp) loaded for this backend, table and
         // length 2^log_N, or 0 if none: then the built-in table applies. Thread safe.
