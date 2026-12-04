@@ -299,6 +299,13 @@ TEST_CASE("TestTwoPhaseWholeArraySmallLengthsFiveThreads")
     compareAllBackends(19);
 }
 
+TEST_CASE("TestTwoPhaseWholeArrayTwoToTheSixteenTwelveThreads")
+{
+    // 2^16 has the shape (log2 M, C) = (8, 4) (D39): 64 strips in each phase, split unevenly over 12 threads
+    ClassTestThreads threads(12);
+    compareAllBackends(16);
+}
+
 TEST_CASE("TestTwoPhaseWholeArrayLargestLengthEightThreads")
 {
     ClassTestThreads threads(8);

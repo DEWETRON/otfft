@@ -3374,3 +3374,44 @@ transform, the SSE2 and AVX backends (they never choose TwoPhase).
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-inner-twophase/` (`sweep-t*.csv`, `lib-base-*`,
 `lib-d38-*`, `iso8-*`, the tuning-file runs `tw-*` with `dif4.txt`, `base-real-t12-*` with FFTW, `compare.py`, and `plan.c`, which prints FFTW's
 plan).
+TwoPhase shape at 2^16 (D39)
+----------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04. Shapes (log2 M, C) compiled into
+separate `otfft_bench` binaries; `--kinds complex --sizes pow2all --min-n 65536 --max-run-ms 2 --input
+fresh,resident`, 3 rounds with the binaries in turn, medians of the 3 medians, time over the shape before (9, 16).
+
+**Shape sweep, 2^16** (fresh / resident; all results within 5e-16 of the reference):
+
+| Shape | 8 threads | 12 threads | 16 threads |
+| --- | ---: | ---: | ---: |
+| (9, 4) | 0.87 / 0.83 | 0.84 / 0.83 | 0.79 / 0.81 |
+| **(8, 4)** | **0.80 / 0.60** | **0.84 / 0.63** | **0.80 / 0.54** |
+| (8, 8) | 0.81 / 0.65 | 0.81 / 0.68 | |
+| (7, 4) | 0.84 / 0.77 | 0.88 / 0.85 | 0.85 / 0.80 |
+| (7, 8) | 0.84 / 0.79 | 0.89 / 0.84 | 0.83 / 0.82 |
+| (10, 4) | 0.90 / 0.86 | 0.92 / 0.93 | |
+
+**Shape sweep, 2^17** (before: (9, 4)): (10, 4) 0.96 / 0.98 with 8 threads, 0.92 to 0.96 / 0.90 to 0.93 with 12,
+**1.10 / 1.03** with 16; (11, 4), (10, 8), (9, 8) and (8, 8) 0.98 to 1.29. Not changed.
+
+**In the library** (`master` against D39, `--kinds complex,real,dct --sizes pow2all --min-n 32768 --max-run-ms 5`,
+3 alternating rounds, new over old, fresh / resident):
+
+| Case | 12 threads | 8 threads |
+| --- | ---: | ---: |
+| Complex 65,536 | 0.75 / 0.56 (342 -> 258 us / 239 -> 135 us) | 0.82 / 0.59 |
+| Real 131,072 (inner FFT 2^16) | 0.72 / 0.70 | 0.92 / 0.92 |
+| DCT 131,072 | 0.86 / 0.76 | 0.92 / 0.94 |
+| Unchanged lengths, same run | 0.76 to 1.05 | 0.95 to 1.06 |
+| Unchanged lengths, run on their own (8 threads, 2^18 to 2^20) | | 0.91 to 1.07 |
+
+Against FFTW-measure (12 threads, 2026-12-03 run of the same build): complex 65,536 resident 135 against 107 us
+(1.26x, was 2.2x), fresh 258 against 306 us (0.84x).
+
+Not measured: other CPUs, 2 to 6 threads (TwoPhase gets 2^16 from 8 threads only), the inverse transform.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-shape-2p16/` (`sh-*`: first sweep, variants
+v0 = (9,16)/(9,4), v1 = (9,4)/(10,4), v2 = (8,8)/(8,4), v3 = (8,4)/(9,8), v4 = (10,4)/(8,8) for 2^16/2^17; `sh2-*`:
+second sweep with v5 = (7,4)/(11,4), v6 = (7,8)/(10,8), v8 = (8,4)/(10,4); `d39-*`: library; `iso39-*`: unchanged
+lengths on their own; `compare.py`).

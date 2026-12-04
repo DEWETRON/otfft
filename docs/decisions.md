@@ -750,3 +750,24 @@ D38: the complex FFT inside the real FFT gets TwoPhase from 2^18 only
 *   **Revisit when:** the 9950X or another CPU with 8 or more threads shows TwoPhase faster for the real FFT of 2^17 or
     2^18; or `RFFT::fwd0` stops copying its input on one thread (then the inner FFT no longer gets data written by one
     thread).
+D39: TwoPhase at 2^16 uses child FFTs of 256 values in strips of 4
+------------------------------------------------------------------
+*   **What:** the shape of TwoPhase (D35) at N = 2^16 is (log2 M, C) = (8, 4), was (9, 16) (`Shape<16>` in
+    `src/otfft_twophase.h`). Phase 1 now has 64 strips instead of 8, phase 2 64 instead of 32. Other lengths are
+    unchanged. Spec CFFT-17.
+*   **Why:** with (9, 16) phase 1 had 8 work items, so with 12 threads 4 threads had nothing to do, and with 16 threads
+    8. Sweep of 6 shapes on a Ryzen 9 3900X (AVX2 backend, complex forward, 3 rounds): (8, 4) needed 0.54 to 0.65 of
+    the time with a resident input and 0.80 to 0.84 with a fresh one, with 8, 12 and 16 threads. In the library
+    (`master` against this change, 3 alternating rounds): complex 65,536 0.75 / 0.56 (fresh / resident) with 12
+    threads and 0.82 / 0.59 with 8; against FFTW (12 threads, resident 107 us) that is 1.26x instead of 2.2x. The
+    real FFT and the DCT of 131,072 use this length inside (without D38): 0.70 to 0.94. FFTW 3.3.10 splits 2^16 into
+    64 sub-FFTs of 1,024 values for 12 threads (`dft-thr-ct-dit-x12/64`); no FFTW code was used. Data:
+    `docs/benchmarks.md`, "TwoPhase shape at 2^16 (D39)".
+*   **Rejected:** (10, 4) at 2^17 (0.90 to 0.97 with 8 and 12 threads, but 1.03 to 1.12 with 16, the thread count D35
+    was tuned for); (7, 4), (7, 8) at 2^16 (0.77 to 0.89, less than (8, 4)); C = 2 (the DIF8 kernel stops with an
+    error for s = 2).
+*   **Limit:** one CPU (the 3900X, 12 cores; 16 threads use SMT). The 9950X, on which D35 chose (9, 16) from a sweep of
+    ten shapes with 16 threads, was not measured again; with 16 threads (9, 16) leaves half of the threads idle in
+    phase 1 there too. TwoPhase gets 2^16 only from 8 threads (D35), so fewer threads are not affected. Lengths whose
+    code did not change moved by -9% to +7% between runs.
+*   **Revisit when:** a measurement on the 9950X or an Intel CPU with 8 or more threads shows (9, 16) faster at 2^16.

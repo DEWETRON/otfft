@@ -49,8 +49,10 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     // log2 of the child size M and the strip width C for each length. Chosen with the sweep of
     // docs/benchmarks.md ("Two-phase FFT"): the tile of M*C values and the tile of R*C values
     // both stay at or below 2^13 values (128 KB), so they fit in the L2 cache with the weights.
+    // 2^16: (8, 4) since D39 (was (9, 16), whose phase 1 had only 8 strips: with 8 to 16 threads
+    // on a Ryzen 9 3900X (8, 4) needs 0.54 to 0.65 of the time with a resident input).
     template <int LOGN> struct Shape;
-    template <> struct Shape<16> { static constexpr int logm =  9, c = 16; };
+    template <> struct Shape<16> { static constexpr int logm =  8, c =  4; };
     template <> struct Shape<17> { static constexpr int logm =  9, c =  4; };
     template <> struct Shape<18> { static constexpr int logm =  9, c =  4; };
     template <> struct Shape<19> { static constexpr int logm = 10, c =  4; };
