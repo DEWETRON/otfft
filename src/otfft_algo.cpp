@@ -175,10 +175,10 @@ namespace OTFFT_NAMESPACE
     namespace
     {
         // Lengths that are not a power of two: TwoPhaseMixed (D40) instead of the mixed radix class
-        // with the AVX2 and AVX-512 backends, from 250,000 with 4 or more threads and from 500,000
-        // with 2 or more, if the length splits into two useful factors (OTFFT_TwoPhaseMixed::chooseM).
-        // Measured on a Ryzen 9 3900X: below these lengths it was slower than the mixed radix class,
-        // which runs on one thread there (D30).
+        // with the AVX2 and AVX-512 backends, from 100,000 with 8 or more threads (D49), from 250,000
+        // with 4 or more and from 500,000 with 2 or more, if the length splits into two useful factors
+        // (OTFFT_TwoPhaseMixed::chooseM). Measured on a Ryzen 9 3900X: below these lengths it was slower
+        // than the mixed radix class, which runs on one thread there (D30).
         bool useTwoPhaseMixed(int n) noexcept
         {
 #if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
