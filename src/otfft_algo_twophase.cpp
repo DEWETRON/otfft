@@ -50,7 +50,7 @@ namespace OTFFT_NAMESPACE
             void setup2(const int n)
             {
                 if (n < MIN_LOG || n > MAX_LOG)
-                    throw std::domain_error("OTFFT TwoPhase supports the lengths 2^16 to 2^22 only");
+                    throw std::domain_error("OTFFT TwoPhase supports the lengths 2^16 to 2^24 only");
                 log_N = n; N = 1 << n;
                 int logm = 0, C = 0;
                 shape(n, logm, C);
@@ -94,7 +94,9 @@ namespace OTFFT_NAMESPACE
                 case 19: logm = Shape<19>::logm; c = Shape<19>::c; break;
                 case 20: logm = Shape<20>::logm; c = Shape<20>::c; break;
                 case 21: logm = Shape<21>::logm; c = Shape<21>::c; break;
-                default: logm = Shape<22>::logm; c = Shape<22>::c; break;
+                case 22: logm = Shape<22>::logm; c = Shape<22>::c; break;
+                case 23: logm = Shape<23>::logm; c = Shape<23>::c; break;
+                default: logm = Shape<24>::logm; c = Shape<24>::c; break;
                 }
             }
 
@@ -116,6 +118,8 @@ namespace OTFFT_NAMESPACE
                 case 20: Pass<20,inv>::run(c, x, y); break;
                 case 21: Pass<21,inv>::run(c, x, y); break;
                 case 22: Pass<22,inv>::run(c, x, y); break;
+                case 23: Pass<23,inv>::run(c, x, y); break;
+                case 24: Pass<24,inv>::run(c, x, y); break;
                 }
             }
 

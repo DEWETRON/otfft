@@ -287,7 +287,7 @@ TEST_CASE("TestTwoPhaseBinsThreeThreads")
 TEST_CASE("TestTwoPhaseBinsEightThreads")
 {
     ClassTestThreads threads(8);
-    checkBinsAllBackends(16, 22);
+    checkBinsAllBackends(16, 24);
 }
 
 TEST_CASE("TestTwoPhaseWholeArraySmallLengthsFiveThreads")
@@ -302,6 +302,13 @@ TEST_CASE("TestTwoPhaseWholeArrayLargestLengthEightThreads")
 {
     ClassTestThreads threads(8);
     compareAllBackends(22);
+}
+
+TEST_CASE("TestTwoPhaseWholeArrayTwoToTheTwentyThreeEightThreads")
+{
+    // the lengths added in D46 (2^24 only in the bins test: five arrays of 2^24 values would need 1.3 GB)
+    ClassTestThreads threads(8);
+    compareAllBackends(23);
 }
 
 TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
@@ -321,16 +328,16 @@ TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
 TEST_CASE("TestTwoPhaseDefaultTable")
 {
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
-    // from 2^18 to 2^22 with 2 or more threads, 2^16 and 2^17 from 8 threads; never with one thread,
-    // never outside 2^16 to 2^22, and never to the SSE2 and AVX backends.
+    // from 2^18 to 2^24 with 2 or more threads (2^23 and 2^24 since D46), 2^16 and 2^17 from 8 threads; never
+    // with one thread, never outside 2^16 to 2^24, and never to the SSE2 and AVX backends.
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
-        {16, 16, true},  {16, 17, true},  {16, 20, true},  {16, 22, true},  {16, 15, false}, {16, 23, false}, {16, 24, false},
+        {16, 16, true},  {16, 17, true},  {16, 20, true},  {16, 22, true},  {16, 15, false}, {16, 23, true},  {16, 24, true},
         {8, 16, true},   {8, 17, true},   {8, 18, true},
         {4, 16, false},  {4, 17, false},  {4, 18, true},   {4, 22, true},
-        {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},
-        {1, 16, false},  {1, 20, false},  {1, 22, false}};
+        {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},   {2, 24, true},
+        {1, 16, false},  {1, 20, false},  {1, 22, false},  {1, 24, false}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {
@@ -367,9 +374,10 @@ TEST_CASE("TestTwoPhaseTuningFileWinsOverDefaultTable")
 
 TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
 {
-    // the class exists for 2^16 to 2^22 only; the tuning file loader and the table refuse the rest
+    // the class exists for 2^16 to 2^24 only (2^23 and 2^24 since D46); the tuning file loader and the table
+    // refuse the rest (the loader refuses lengths above 2^24 for every algorithm)
 #ifdef OTFFT_WITH_AVX2
-    for (int log_n : {1, 12, 15, 23, 24})
+    for (int log_n : {1, 12, 15})
     {
         CAPTURE(log_n);
         auto f = OTFFT_AVX2::OTFFT_TwoPhase::instance();
@@ -380,8 +388,8 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
     std::string error;
     CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 threaded 12 TwoPhase\n", error));
     CHECK(error.find("TwoPhase") != std::string::npos);
-    CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 serial 23 TwoPhase\n", error));
-    CHECK(loadTuning("otfft-tuning 1\navx2 threaded 16 TwoPhase\navx2 serial 22 TwoPhase\n", error));
+    CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 serial 15 TwoPhase\n", error));
+    CHECK(loadTuning("otfft-tuning 1\navx2 threaded 16 TwoPhase\navx2 serial 22 TwoPhase\navx2 serial 24 TwoPhase\n", error));
 }
 
 #ifdef OTFFT_WITH_SSE2

@@ -1,0 +1,5 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+FFTW-measure,complex,pow2all,8388608,12,61083499.0,60708017.0,15793.0,368904753.7,6.19e-16,1,ok,10141693.0,fresh
+FFTW-measure,complex,pow2all,8388608,12,50456692.0,49703736.0,19119.2,368904753.7,6.19e-16,1,ok,0.0,resident
+FFTW-measure,complex,pow2all,16777216,12,119403873.0,116269274.0,16861.0,826744454.5,5.51e-16,1,ok,20672653.0,fresh
+FFTW-measure,complex,pow2all,16777216,12,97990270.0,94739240.0,20545.6,826744454.5,5.51e-16,1,ok,0.0,resident

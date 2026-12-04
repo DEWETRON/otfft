@@ -1,0 +1,5 @@
+otfft-tuning 1
+avx2 serial 23 TwoPhase
+avx2 serial 24 TwoPhase
+avx2 threaded 23 TwoPhase
+avx2 threaded 24 TwoPhase

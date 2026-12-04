@@ -156,7 +156,7 @@ namespace OTFFT
             }
             if (algorithm == 8 && (log_N < Tuning::TWOPHASE_MIN_LOG || log_N > Tuning::TWOPHASE_MAX_LOG))
             {
-                error = lineError(line, "TwoPhase exists for the lengths 2^16 to 2^22 only");
+                error = lineError(line, "TwoPhase exists for the lengths 2^16 to 2^24 only");
                 return false;
             }
             scratch[backend][w[1] == "threaded" ? 1 : 0][log_N] = algorithm;

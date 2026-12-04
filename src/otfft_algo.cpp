@@ -93,7 +93,7 @@ namespace OTFFT_NAMESPACE
     {
         // Algorithm per length 2^log_N (index log_N, 1 to 24), numbered as FFT1 to FFT7 above:
         // 1 DIF4, 2 DIT4, 3 DIF8, 4 DIT8, 5 DIF16, 6 DIT16, 7 SixStep, 8 TwoPhase (only for the
-        // lengths 2^16 to 2^22, threaded; D35).
+        // lengths 2^16 to 2^24, threaded; D35, D46).
         //
         // Used when more than one OpenMP thread is configured and the length is at least
         // THREADED_MIN_LOG: the upstream table (see upstream otfft_gen_*.h), except 2^16 and
@@ -147,6 +147,7 @@ namespace OTFFT_NAMESPACE
             // and for 2^16 and 2^17 from 8 threads: measured on a Ryzen 9 9950X (AVX2 backend, 2 to 16
             // threads) it needs 0.55 to 0.95 of the time of the table below there (1.02 at 2^19 with
             // 6 threads); below 2^18 with fewer than 8 threads it is slower (1.1 to 1.3 with 2 or 4).
+            // At 2^23 and 2^24 (D46, Ryzen 9 3900X) 0.37 to 0.68 of the time of SixStep with 2 to 12 threads.
             if (threaded && log_N >= Tuning::TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG &&
                 (log_N >= 18 || omp_get_max_threads() >= 8))
                 return 8;
