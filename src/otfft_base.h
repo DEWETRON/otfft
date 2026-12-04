@@ -174,12 +174,16 @@ private:
     static const int OMP_THRESHOLD   = 1<<15;
     static const int OMP_THRESHOLD_W = 1<<16;
 
+    // all eight functions: chirp, FFT of length L, product with the kernel's spectrum, inverse FFT,
+    // chirp and scale (D41)
+    void transform(complex_vector x, bool inverse, double scale) const noexcept;
+
     int N, L;
     FFT fft;
     simd_array<complex_t> work1;
-    simd_array<complex_t> work2;
-    simd_array<complex_t> weight;
+    simd_array<complex_t> kernel;   // the spectrum of the chirp kernel, times 1/L (made in setup)
+    simd_array<complex_t> chirp;    // W_2N^(p^2), p < N
     complex_t* a;
-    complex_t* b;
-    complex_t* W;
+    complex_t* B;
+    complex_t* c;
 };

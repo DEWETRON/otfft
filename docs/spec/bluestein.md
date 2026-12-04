@@ -17,6 +17,12 @@ Rules
 *   **BLU-5** `[built]` Normalisation is that of `complex.md` (CFFT-4).
 *   **BLU-6** `[done]` `createComplexFFT` uses it by itself for lengths with a
     prime factor above 100 (CFFT-7, D13).
+*   **BLU-7** `[done]` All eight functions (`fwd`, `fwd0`, `fwdu`, `fwdn`, `inv`,
+    `inv0`, `invu`, `invn`) match the direct sum with their scale at prime
+    lengths 17 to 100,003, below and above the length from which its loops use
+    threads (2^15), with 1 and 4 threads. Each call does two FFTs of the padded
+    length; the spectrum of the chirp kernel, scaled by its 1/L, is made once by
+    `setup` (D41). (`otfft_bluestein_test: TestBluesteinAllFunctionsPrimeLengths`)
 
 Seen in upstream
 ----------------
@@ -27,6 +33,7 @@ Decided
 -------
 
 *   D5. D13: `createComplexFFT` switches to Bluestein for large prime factors.
+*   D41: the kernel's spectrum is made once in `setup`.
 
 Questions
 ---------
