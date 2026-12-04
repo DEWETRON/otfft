@@ -443,7 +443,7 @@ TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
-        {16, 16, false}, {16, 17, false}, {16, 18, true}, {16, 22, true}, {16, 23, false},
+        {16, 16, false}, {16, 17, false}, {16, 18, true}, {16, 22, true}, {16, 23, true},  // 2^23 since D46
         {12, 16, false}, {12, 17, false}, {12, 18, true},
         {8, 16, false},  {8, 17, false},  {8, 18, true},
         {2, 17, false},  {2, 18, true},   {1, 18, false}};
