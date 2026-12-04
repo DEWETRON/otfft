@@ -3415,3 +3415,47 @@ Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-shape-2p1
 v0 = (9,16)/(9,4), v1 = (9,4)/(10,4), v2 = (8,8)/(8,4), v3 = (8,4)/(9,8), v4 = (10,4)/(8,8) for 2^16/2^17; `sh2-*`:
 second sweep with v5 = (7,4)/(11,4), v6 = (7,8)/(10,8), v8 = (8,4)/(10,4); `d39-*`: library; `iso39-*`: unchanged
 lengths on their own; `compare.py`).
+TwoPhaseMixed for lengths that are not a power of two (D40)
+-----------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-04.
+
+**Before:** the real FFT of 1,000,000 took the same time with 1 and 12 threads (resident 6,538 and 6,301 us; its
+complex FFT of 500,000 is below the mixed radix threshold 2^19, D30); the complex FFT of 1,000,000 gained 1.9x with
+12 threads (15.4 to 8.2 ms).
+
+**Prototype** (scratchpad program `tpmix.cpp`, public API: per-thread plans of `createComplexFFT(M)` and `(R)`, the
+input copied by one thread before each call, blocks of 25 calls, median), time over the library's complex FFT:
+
+| N (R x M) | 2 thr | 4 thr | 12 thr |
+| --- | ---: | ---: | ---: |
+| 100,000 (400 x 250) | 1.10 | 1.09 | 0.85 |
+| 200,000 (400 x 500) | 1.94 | 1.11 | 0.67 |
+| 250,000 (500 x 500) | 1.40 | 0.80 | 0.45 |
+| 300,000 (500 x 600) | 1.56 | 0.88 | 0.59 |
+| 400,000 (625 x 640) | 1.20 | 0.73 | 0.49 |
+| 500,000 (500 x 1,000) | 0.85 | 0.54 | 0.33 |
+| 1,000,000 (1,000 x 1,000) | 0.74 | 0.45 | 0.23 |
+
+At 12 threads, 10,080 (96 x 105) was 1.1x and 3,000 (60 x 50) 2.0x. 500,000 as 1,000 x 500 was 8% faster than as
+500 x 1,000, and as 250 x 2,000 35% slower.
+
+**In the library** (`otfft_bench --kinds complex,real,dct --sizes smooth --threads T --input fresh,resident --lib
+OTFFT-avx2`, master and D40 alternating, 3 rounds, medians; new over old, fresh / resident):
+
+| Case | 12 threads | 4 threads | 2 threads |
+| --- | ---: | ---: | ---: |
+| Complex 1,000,000 | 0.32 / 0.17 (9,662 -> 3,109 us / 8,335 -> 1,429 us) | 0.48 / 0.34 | 0.73 / 0.62 |
+| Real 1,000,000 | 0.69 / 0.66 (7,332 -> 5,076 us / 5,765 -> 3,829 us) | 0.79 / 0.77 | 0.92 / 1.00 |
+| DCT 1,000,000 | 0.79 / 0.78 | 0.87 / 0.84 | 1.01 / 1.02 |
+| 480 to 100,000 (code unchanged) | 0.98 to 1.03 | 0.98 to 1.00 | 0.96 to 1.01 |
+
+**Against FFTW-measure** (12 threads, same build, one run): complex 1,000,000 3,136 / 1,429 us against 4,709 / 2,979
+us, **0.67x / 0.48x**; real 1,000,000 1.32x / 1.93x; DCT 1,000,000 1.11x / 1.15x.
+
+Not measured: other CPUs, the SSE2 and AVX backends, lengths between the benchmark's smooth lengths in the library,
+the inverse transform.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophase-mixed/` (`d40-base-*`, `d40-new-*`,
+`d40-fftw-t12.csv`, `sm-t1.csv` and `sm-t12.csv` (1 against 12 threads before), the prototype `tpmix.cpp`,
+`compare.py`, `ratio.py`).

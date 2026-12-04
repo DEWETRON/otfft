@@ -771,3 +771,33 @@ D39: TwoPhase at 2^16 uses child FFTs of 256 values in strips of 4
     phase 1 there too. TwoPhase gets 2^16 only from 8 threads (D35), so fewer threads are not affected. Lengths whose
     code did not change moved by -9% to +7% between runs.
 *   **Revisit when:** a measurement on the 9950X or an Intel CPU with 8 or more threads shows (9, 16) faster at 2^16.
+D40: TwoPhaseMixed, a two-phase threaded FFT for lengths that are not a power of two
+------------------------------------------------------------------------------------
+*   **What:** a new algorithm class `TwoPhaseMixed` (`src/otfft_algo_twophasemixed.cpp`). N = R x M with M the largest
+    divisor of N up to sqrt(N): the R child FFTs of size M on strided input, then the M FFTs of size R after the twiddle
+    factors W_N^(r*k), both done by OTFFT's own plans of the factors (`FFT0`, mixed radix or power of two, serial at
+    these sizes), in strips of 4 values (one cache line per load and store), one parallel region, one barrier. The
+    plans of the factors are shared by the threads; each thread has its own tile and work area. `FFT0::setup` gives it
+    to lengths that are not a power of two with the AVX2 and AVX-512 backends, from 250,000 with 4 or more threads and
+    from 500,000 with 2 or more, if the length has a factor pair (M at least 32, R at most 16 M). The real FFT and the
+    DCT get it through their complex FFT of N/2. Spec CFFT-20 to CFFT-22.
+*   **Why:** the mixed radix class runs on one thread below 2^19 (D30) and gains only 1.9x with 12 threads above it,
+    so the real FFT of 1,000,000 (inner FFT 500,000) ran on one thread (6.5 ms with 1 thread, 6.3 ms with 12) and was
+    2.2x / 3.0x (fresh / resident) slower than FFTW. FFTW 3.3.10 splits these lengths into independent sub-FFTs per
+    thread (`rdft2-ct-dit/32`, 16 DFTs of 31,250, `dft-thr-vrank>=1-x8`); no FFTW code was used, and the structure is
+    that of TwoPhase (D35). Ryzen 9 3900X, library, new over old, 3 alternating rounds (fresh / resident): complex
+    1,000,000 0.32 / 0.17 with 12 threads, 0.48 / 0.34 with 4, 0.73 / 0.62 with 2; real 1,000,000 0.69 / 0.66 with 12;
+    DCT 1,000,000 0.79 / 0.78 with 12. Against FFTW with 12 threads: complex 1,000,000 0.67x / 0.48x (was 1.9x /
+    2.6x), real 1.32x / 1.93x (was 2.2x / 3.0x), DCT 1.11x / 1.15x (was 1.5x). Data: `docs/benchmarks.md`,
+    "TwoPhaseMixed for lengths that are not a power of two (D40)".
+*   **Rejected:** lowering the mixed radix threshold (its threaded passes scale badly: 1.9x with 12 threads); one rule
+    for all thread counts (with 2 threads the prototype lost up to 1.9x from 200,000 to 400,000, with 4 threads up to
+    1.1x at 100,000 to 200,000); `M` near sqrt(N) but `R` < `M` (500,000 as 500 x 1,000 was 8% slower than 1,000 x
+    500 in the prototype); the SSE2 and AVX backends (not measured; D35 did the same).
+*   **Limit:** one CPU (the 3900X) and the AVX2 backend. Only the smooth lengths of the benchmark (1,000,000) and the
+    prototype lengths 200,000 to 1,000,000 were timed. The twiddle multiply and the gathers are scalar code; the
+    prototype was 2x slower than the library at 3,000 and break-even at 10,080. With 2 threads the real FFT and the DCT
+    of 1,000,000 are unchanged (1.00 / 1.02). A length with a large prime factor keeps the mixed radix class (or
+    Bluestein, CFFT-7).
+*   **Revisit when:** another CPU or backend is measured; the rule's limits move with the thread count, so a CPU with
+    other core groups may want others; or the twiddle pass is vectorized (then shorter lengths may gain).

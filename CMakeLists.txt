@@ -165,6 +165,7 @@ set(OTFFT_SOURCE_FILES_ALGO
   src/otfft_algo_mixed.cpp
   src/otfft_algo_sixstep.cpp
   src/otfft_algo_twophase.cpp
+  src/otfft_algo_twophasemixed.cpp
 )
 
 source_group("Source Files" FILES
