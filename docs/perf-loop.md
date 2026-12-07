@@ -31,6 +31,10 @@ the `build` directory is a Debug build, see iteration 18).
 real 1,000,000 0.76 / 0.78; DCT 1,000,000 0.95 / 0.96; complex 2^20 0.71 / 0.64, 2^22 0.71 / 0.68, 2^23 0.72 / 0.67,
 2^24 0.69 / 0.64; real 2^20 0.90 / 0.80, 2^22 0.97 / 0.98. One thread - Bluestein 10,007 0.39, 100,003 0.72.
 
+**After the stop:** iterations 20 and 21 tried FFTW's structure for the real FFT (decimation in time with a combining
+pass, branch `perf/real-dit`): faster with the input in the cache, slower with input just written by one thread and in
+the DCT; refuted.
+
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
 1.62 / 1.67, real 2^22 1.28 / 1.32, real 1,000,000 1.39, real and complex mixed lengths 1.11-1.46, complex 2^18
@@ -486,3 +490,68 @@ Iterations
     misaligned ranges share cache lines). G = 1 worse everywhere (up to 1.23). Data:
     `docs/benchmark-data/2026-12-04-ryzen3900x-linux/refuted-twophasemixed-balance/`.
 *   **Streak:** 3 iterations without a kept change -> **STOP**.
+
+### 20. 2026-12-04, after the stop: prototype of a real-input first pass (FFTW-style decimation in time)
+
+Started on request after the summary above, as the "larger design change" named there.
+
+*   **Idea** (from FFTW's `rdft/ct-hc2c.c` and `rdft/ct-hc2c-direct.c`, ideas only): read the N real values as
+    h = N/2 complex values, split them into P = 8 sequences of m = h/8 (gather `B_j[t] = z[j + 8t]`), run 8
+    independent complex FFTs of length m (OTFFT's own plans), then one pass over the columns k1 and m-k1 that does the
+    twiddles, a radix-8 DFT and the real/complex split together and writes all N outputs. No inner FFT of N/2 and no
+    separate split pass.
+*   **Prototype:** scratchpad `rdit/rdit.cpp` (AVX2 intrinsics, linked against `libotfft.a`, FFTW r2c with
+    `FFTW_PATIENT` in the same program, median of 3 alternating rounds). Max error against OTFFT's real FFT 3e-16.
+*   **Pitfalls found:** the 8 sequences and the 32 output streams lie a power of two apart: padding the sequences by
+    4 values and buffering the outputs in blocks of 32 columns cut the combining pass by a third. One shared
+    `ComplexFFT` object for parallel sub-FFTs gave wrong results (shared work buffer): one work area per sequence.
+    Non-temporal stores help from 2^20 (output beyond the L3) and hurt below it.
+*   **Result, 12 threads** (OTFFT / FFTW and prototype / FFTW, resident / fresh):
+
+    | N | OTFFT today | prototype | prototype / OTFFT |
+    | --- | --- | --- | --- |
+    | 65,536 | 1.87 / 1.55 | 1.32 / 1.02 | 0.71 |
+    | 100,000 | 1.67 / 1.28 | 1.06 / 0.81 | 0.63 |
+    | 262,144 | 1.60 / 1.25 | 0.90 / 0.72 | 0.56 |
+
+    From 2^20 with 12 threads it loses (1.2-1.3x OTFFT's TwoPhase path: only 8 of 12 threads in the sub-FFTs, and the
+    gather is memory traffic).
+*   **Result, 1 thread:** 1.4-1.5x slower than OTFFT below 2^20 (gather and combining pass cost more than they save);
+    2^20 0.68-0.83, 2^22 0.69-1.02 of OTFFT, still 1.55-1.66x FFTW. Not worth it on one thread without FFTW's strided
+    sub-FFTs (no gather) and a radix-16 combine.
+*   **Decision:** build it into the library for 2+ threads below 2^20 only, as D50 (branch `perf/real-dit`).
+
+### 21. 2026-12-07, D50 in the library (branch `perf/real-dit`): A/B with otfft_bench
+
+*   **Code:** class `RealDIT` (`src/otfft_algo_realdit.cpp`), used by `RFFT`'s forward functions with 2+ threads
+    (AVX2 / AVX-512) for N = 2^15 to 2^19, N a multiple of 32; the sub-FFTs are planned for one thread
+    (`FFT0::setup(n, realInner, oneThread)`). New test suite `otfft_realdit_test` (whole spectrum, 2 to 12 threads,
+    thread-count change, round trip); Release ctest passes.
+*   **A/B:** master `b039176` against the branch, both built the same way in scratch directories, OTFFT-avx2 only,
+    real + DCT from 2^15, 3 alternating rounds, 12 / 4 / 2 threads. Data: `docs/benchmark-data/
+    2026-12-04-ryzen3900x-linux/refuted-real-dit/`. New over base, fresh / resident:
+
+    | N | 12 threads | 4 threads | 2 threads |
+    | --- | --- | --- | --- |
+    | real 32,768 | 2.04 / 1.58 | 1.82 / 1.39 | 1.93 / 1.67 |
+    | real 65,536 | 1.03 / 0.74 | 1.04 / 0.76 | 1.14 / 0.96 |
+    | real 100,000 | 1.29 / 0.92 | 1.15 / 0.94 | 1.42 / 1.22 |
+    | real 131,072 | 1.29 / 0.93 | 1.47 / 1.08 | 1.61 / 1.38 |
+    | real 262,144 | 1.09 / 0.79 | 1.28 / 0.99 | 1.46 / 1.32 |
+    | real 524,288 | 1.08 / 0.79 | 0.92 / 0.88 | 0.80 / 0.82 |
+    | DCT 32,768 to 262,144 | 1.18 to 2.21 | 1.20 to 2.04 | 1.57 to 2.54 |
+
+    Lengths from 2^20 (code unchanged) moved by up to +-12% between rounds (process state).
+*   **Why the prototype looked better:** its "fresh" input came from main memory (rotating buffers). otfft_bench's
+    fresh input is written by the calling thread just before the call (D37), so it sits dirty in one core's cache;
+    eight threads gathering it pull it across the CCXs. The old path reads it on that one thread. The DCT is the same
+    case twice: its reordering writes the real FFT's input on one thread, and its post-processing reads the output
+    (written by all threads) on one thread. Below 65,536 the three barriers of the parallel region cost more than
+    the transform.
+*   **Verdict under the loop's rule** (>= 5% faster on the target, <= 3% slower elsewhere): **not kept as is**. It
+    wins only with the input in the cache (12 threads: 0.74 to 0.93) and loses with input just written by one
+    thread and in the DCT.
+*   **Result: refuted** (user decision 2026-12-07). No Dn entry, spec or benchmarks.md section. The code stays on
+    branch `perf/real-dit` (committed, not merged) as a reference. A later attempt would have to avoid moving input
+    written by one thread across the cores before the sub-FFTs, e.g. sub-FFTs that read the input with a stride (as
+    FFTW does) started on the calling thread's CCX, and keep the DCT on the old path.
