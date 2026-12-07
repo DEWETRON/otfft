@@ -51,6 +51,16 @@ Rules
     stays. The result is the same as with the copy, bit for bit. (`otfft_twophase_test:
     TestTwoPhaseFwd0FromSeparateInput`; `otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`;
     `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`)
+*   **RFFT-11** `[done]` With the AVX2 and AVX-512 backends and one OpenMP thread at plan time, the forward
+    functions for N = 2^20, 2^21 and 2^22 do not run a complex FFT of length N/2 and a split. They read `x` as N/2
+    complex values, gather them into 8 sequences of N/16 values, transform these, and combine them with the split
+    in one pass that writes all N bins (D50). The inverse functions, other lengths, other backends and more threads
+    keep the inner complex FFT. A plan keeps working if the thread count changes later (the 8 sequences are then
+    transformed in parallel). The plan holds a work array of N/2 values and a table of N/2 twiddle factors.
+    Every bin of the four forward functions matches the complex FFT of the same data; the DCT, which runs a real
+    FFT of its length, follows. (`otfft_realdit_test: TestRealDitDefaultRule,
+    TestRealDitWholeSpectrumAllForwardFunctions, TestRealDitInverseRoundTrip,
+    TestRealDitPlanSurvivesThreadCountChange`)
 
 Seen in upstream
 ----------------

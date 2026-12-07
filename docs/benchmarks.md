@@ -3771,3 +3771,36 @@ Against FFTW-measure with 12 threads (FFTW from the integration run): complex 10
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/twophasemixed-100k/` (`a_*`: bounds 100,000 and 50,000
 with 4 and 12 threads; `b_*`, `c_*`: 8 and 12 threads; `p_*`: 100,003 alone; `t200.txt`: 150,000 and 200,000).
+
+Real FFT by decimation in time with one thread (D50)
+----------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, OTFFT-avx2, 2026-12-07. Master (`b039176`) and the branch
+built the same way in scratch directories. The branch binary had a wider A/B rule (one thread, 2^19 to 2^24, N a
+multiple of 32), narrowed afterwards to 2^20 to 2^22. `otfft_bench --kinds real,dct --sizes pow2all,smooth --min-n
+262144 --input fresh,resident --lib OTFFT-avx2 --threads 1`, alternating, 3 rounds, medians, new over master, fresh /
+resident:
+
+| N | real | dct |
+| ---: | ---: | ---: |
+| 262,144 (not selected) | 1.00 / 0.99 | 1.01 / 1.02 |
+| 524,288 (rejected) | 1.26 / 1.21 | 1.16 / 1.19 |
+| 1,000,000 (rejected) | 1.16 / 1.28 | 1.08 / 1.08 |
+| 2^20 | **0.83 / 0.77** | **0.87 / 0.87** |
+| 2^21 | **0.87 / 0.88** | **0.91 / 0.91** |
+| 2^22 | **0.84 / 0.84** | **0.91 / 0.91** |
+| 2^23 (rejected) | 1.03 / 1.05 | 0.85 / 0.84 |
+| 2^24 (rejected) | 1.13 / 1.13 | 0.76 / 0.74 |
+
+Against FFTW-measure with one thread (FFTW measured once with the branch binary), OTFFT / FFTW, master -> D50:
+
+| N | real | dct |
+| ---: | ---: | ---: |
+| 2^20 | 1.51 / 1.56 -> **1.25 / 1.21** | 0.87 / 0.86 -> 0.75 / 0.74 |
+| 2^21 | 1.32 / 1.35 -> **1.15 / 1.18** | 0.78 / 0.77 -> 0.72 / 0.70 |
+| 2^22 | 1.41 / 1.44 -> **1.19 / 1.21** | 0.61 / 0.60 -> 0.56 / 0.55 |
+
+The several-thread variant (2^15 to 2^19, rejected) is in `docs/perf-loop.md`, iteration 21.
+
+Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-dit-serial/` (`s50-base-*`, `s50-new-*`: the
+A/B rounds; `s50-fftw-t1.csv`: FFTW).

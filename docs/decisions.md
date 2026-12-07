@@ -1008,3 +1008,28 @@ D49: TwoPhaseMixed from 100,000 with 8 or more threads
     process state the bench leaves behind.
 *   **Revisit when:** a CPU with fewer cores per L3 than the 3900X is measured, or the mixed radix class gets threaded
     passes that scale (D30).
+
+D50: The real FFT by decimation in time with one thread at 2^20 to 2^22
+-----------------------------------------------------------------------
+*   **What:** new class `RealDIT` (`src/otfft_algo_realdit.cpp`). With the AVX2 and AVX-512 backends and one OpenMP
+    thread, `RFFT`'s forward functions for N = 2^20, 2^21 and 2^22 read the input as h = N/2 complex values, gather
+    them into P = 8 sequences of m = h/8 (padded by 4 values against cache-set conflicts), transform each with a plan
+    of length m made for one thread (new `oneThread` flag of `FFT0::setup`), and then make one pass over the column
+    pairs k1, m-k1 that does the twiddles, a radix-8 DFT and the real/complex split and writes all N bins, buffered
+    in runs of 32 values per output stream, with streaming stores. The inverse functions keep the inner complex FFT.
+    The idea is FFTW's `rdft2` with a hc2c combining pass (`rdft/ct-hc2c.c`, `rdft/ct-hc2c-direct.c`, FFTW 3.3.10);
+    the code is OTFFT's own. Spec RFFT-11.
+*   **Why:** perf loop (iterations 20 to 22): the one-thread real FFT was 1.3 to 1.6x slower than FFTW at 2^20 to
+    2^22: its inner complex FFT of N/2 and the split each pass over the whole array. Ryzen 9 3900X, against master
+    (3 alternating rounds), fresh / resident: real 2^20 0.83 / 0.77, 2^21 0.87 / 0.88, 2^22 0.84 / 0.84; DCT 0.87 /
+    0.87, 0.91 / 0.91, 0.91 / 0.91. Against FFTW-measure: real 2^20 1.51 / 1.56 -> 1.25 / 1.21, 2^21 1.32 / 1.35 ->
+    1.15 / 1.18, 2^22 1.41 / 1.44 -> 1.19 / 1.21. Data: `docs/benchmarks.md`, "Real FFT by decimation in time with
+    one thread (D50)".
+*   **Rejected:** with several threads at 2^15 to 2^19 (perf-loop iteration 21): 0.74 to 0.93 with the input in the
+    cache, but up to 2.0x slower when the input was just written by one thread, and the DCT 1.2 to 2.5x slower (the
+    gather moves the input across the CCXs). With one thread: 2^19 (real 1.21 to 1.26), 1,000,000 (1.16 to 1.28),
+    2^23 and 2^24 (real 1.03 to 1.13; the DCT gained 0.76 to 0.85 there, but a rule per kind was not worth it).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); AVX-512 unmeasured. A plan of these lengths holds about 16N bytes
+    more (work array and twiddle table). The output must be 16-byte aligned (as everywhere in OTFFT).
+*   **Revisit when:** sub-FFTs that read the input with a stride (no gather) or a radix-16 combining pass are tried,
+    or another CPU is measured; then also 2^23, 2^24 and the DCT.
