@@ -33,7 +33,7 @@ real 1,000,000 0.76 / 0.78; DCT 1,000,000 0.95 / 0.96; complex 2^20 0.71 / 0.64,
 
 **After the stop:** iterations 20 and 21 tried FFTW's structure for the real FFT (decimation in time with a combining
 pass, branch `perf/real-dit`): faster with the input in the cache, slower with input just written by one thread and in
-the DCT; refuted.
+the DCT; refuted. Iteration 22 kept it with one thread at 2^20 to 2^22 (D50, branch `perf/real-dit-serial`).
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -555,3 +555,17 @@ Started on request after the summary above, as the "larger design change" named 
     branch `perf/real-dit` (committed, not merged) as a reference. A later attempt would have to avoid moving input
     written by one thread across the cores before the sub-FFTs, e.g. sub-FFTs that read the input with a stride (as
     FFTW does) started on the calling thread's CCX, and keep the DCT on the old path.
+
+### 22. 2026-12-07, RealDIT with one thread (D50, branch `perf/real-dit-serial`)
+
+*   **Hypothesis:** what sank iteration 21 (input moved between cores) cannot happen with one thread, and the
+    prototype was 0.68 to 0.83 of OTFFT at 2^20 with one thread and streaming stores.
+*   **Change:** RealDIT for one thread only, streaming stores from 2^20; A/B rule 2^19 to 2^24, N a multiple of 32.
+*   **Result (3 rounds, new / master, fresh / resident):** real 2^20 0.83 / 0.77, 2^21 0.87 / 0.88, 2^22 0.84 / 0.84;
+    DCT 0.87 to 0.91. Slower: 2^19 1.21 to 1.26, 1,000,000 1.16 to 1.28, real 2^23 and 2^24 1.03 to 1.13. Rule
+    narrowed to N = 2^20, 2^21, 2^22. Against FFTW: real 2^20 1.25 / 1.21, 2^21 1.15 / 1.18, 2^22 1.19 / 1.21 (were
+    1.51 / 1.56, 1.32 / 1.35, 1.41 / 1.44).
+*   **Kept** as D50: test suite `otfft_realdit_test`, spec RFFT-11, `docs/benchmarks.md` section, Release ctest
+    passes. Data: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-dit-serial/`.
+*   **Next candidates:** the remaining one-thread gap (1.15 to 1.25) needs sub-FFTs that read the input with a stride
+    and a radix-16 combine; 2^23 / 2^24 for the DCT only.

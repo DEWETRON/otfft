@@ -27,6 +27,7 @@ set(UNIT_TEST_SOURCES
   otfft_prime_test.cpp
   otfft_radix35_test.cpp
   otfft_radix7_test.cpp
+  otfft_realdit_test.cpp
   otfft_sixstep_test.cpp
   otfft_transform_test.cpp
   otfft_tuning_test.cpp

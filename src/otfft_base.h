@@ -22,7 +22,9 @@ struct FFT0
     ~FFT0() noexcept;
 
     // realInner: the complex FFT inside the real FFT (RFFT), which picks its algorithm differently (D38)
-    void setup(int n, bool realInner = false);
+    // oneThread: the plan is run inside a parallel region by one thread (RealDIT, D50): the algorithm
+    // is chosen as for one OpenMP thread
+    void setup(int n, bool realInner = false, bool oneThread = false);
 
     void fwd(complex_vector  x, complex_vector y) const noexcept;
     void fwd0(complex_vector x, complex_vector y) const noexcept;
@@ -72,6 +74,31 @@ private:
 *  Real FFT
 ******************************************************************************/
 
+// The forward real FFT by decimation in time (D50), used by RFFT for some lengths with one thread
+// (RealDIT::selected). The N real values are read as h = N/2 complex values; these are split into
+// P = 8 sequences of length m = h/P, which are transformed independently, and one pass combines
+// them with the real/complex split into all N outputs.
+class RealDIT
+{
+public:
+    static const int P = 8;
+
+    // whether RFFT::setup uses this class for the length n now (thread count, backend, length)
+    static bool selected(int n) noexcept;
+
+    explicit RealDIT(int n);
+
+    // y[0..N-1] = scale * (the forward spectrum of x). x is read before y is written, so they may overlap.
+    void fwd(const_double_vector x, complex_vector y, double scale) const noexcept;
+
+private:
+    int N, h, m, ms;                  // ms: the distance of the sequences in blocks (m plus padding)
+    FFT0 sub;                         // the plan of length m, made for one thread
+    simd_array<complex_t> blocks;     // the P sequences, P*ms values
+    simd_array<complex_t> twiddles;   // per k1 in [1, m/2): 16 values, see otfft_algo_realdit.cpp
+    simd_array<complex_t> edge;       // W_h^(j*k) for the columns k1 = 0 and m/2: 2*P*P values
+};
+
 class RFFT : public RealFFT
 {
 public:
@@ -101,6 +128,7 @@ private:
     FFT0 fft;
     simd_array<complex_t> weight;
     complex_t* U;
+    std::unique_ptr<RealDIT> dit;   // set: the forward functions use it (D50)
 };
 
 /******************************************************************************

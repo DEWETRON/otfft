@@ -128,10 +128,11 @@ namespace OTFFT_NAMESPACE
         // The table is chosen when the plan is made, from the OpenMP thread count at that time.
         // realInner: the plan is the complex FFT of length N/2 inside the real FFT (RFFT), whose
         // input was just written by one thread (the copy in RFFT::fwd0).
-        int selectAlgorithm(int log_N, bool realInner = false) noexcept
+        // oneThread: the plan runs on one thread inside a parallel region (RealDIT, D50).
+        int selectAlgorithm(int log_N, bool realInner = false, bool oneThread = false) noexcept
         {
 #ifdef _OPENMP
-            const bool threaded = omp_get_max_threads() > 1 && log_N >= THREADED_MIN_LOG;
+            const bool threaded = !oneThread && omp_get_max_threads() > 1 && log_N >= THREADED_MIN_LOG;
 #else
             const bool threaded = false;
 #endif
@@ -227,7 +228,7 @@ namespace OTFFT_NAMESPACE
         obj.reset();
     }
 
-    void FFT0::setup(int n, bool realInner)
+    void FFT0::setup(int n, bool realInner, bool oneThread)
     {
         obj.reset();
         for (N = n, log_N = 0; n > 1; n >>= 1) log_N++;
@@ -237,7 +238,7 @@ namespace OTFFT_NAMESPACE
             // see upstream otfft_gen_setup.h
             if (log_N >= 1 && log_N <= 24)
             {
-                switch (selectAlgorithm(log_N, realInner))
+                switch (selectAlgorithm(log_N, realInner, oneThread))
                 {
                 case 1: obj = FFT1::instance(); break;
                 case 2: obj = FFT2::instance(); break;
@@ -252,7 +253,7 @@ namespace OTFFT_NAMESPACE
             }
             else if (log_N != 0)
             {
-                obj = useTwoPhaseMixed(N) ? OTFFT_TwoPhaseMixed::instance() : FFT8::instance();
+                obj = (!oneThread && useTwoPhaseMixed(N)) ? OTFFT_TwoPhaseMixed::instance() : FFT8::instance();
                 obj->setup(N);
             }
         }
@@ -446,6 +447,10 @@ namespace OTFFT_NAMESPACE
         N = n;
         for (log_N = 0; n > 1; n >>= 1) log_N++;
         fft.setup(N/2, true);
+        // The forward functions use the decimation in time with one thread at 2^20 to 2^22 (D50); the
+        // inverse ones keep the inner FFT and the split below.
+        dit.reset();
+        if (RealDIT::selected(N)) dit.reset(new RealDIT(N));
         // The split of the forward functions runs on all threads from OMP_THRESHOLD, and below it when
         // the inner FFT is TwoPhase on several threads (D44): its output and work buffer are then
         // spread over the caches of all cores, and one thread fetching them was 1.15-1.4x slower.
@@ -535,6 +540,7 @@ namespace OTFFT_NAMESPACE
     {
         if (N < 1) return;
         else if (N == 1) { y[0] = x[0]; return; }
+        if (dit) { dit->fwd(x, y, 1.0/N); return; }
         const xmm rN = cmplx(1.0/N, 1.0/N);
         const int Nh = N/2;
         const int Nq = N/4;
@@ -577,6 +583,7 @@ namespace OTFFT_NAMESPACE
     {
         if (N < 1) return;
         else if (N == 1) { y[0] = x[0]; return; }
+        if (dit) { dit->fwd(x, y, 1.0); return; }
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
@@ -618,6 +625,7 @@ namespace OTFFT_NAMESPACE
     {
         if (N < 1) return;
         else if (N == 1) { y[0] = x[0]; return; }
+        if (dit) { dit->fwd(x, y, 1.0/sqrt(double(N))); return; }
         const double sN = sqrt(double(N));
         const xmm rsN = cmplx(1.0/sN, 1.0/sN);
         const int Nh = N/2;
