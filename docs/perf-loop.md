@@ -36,7 +36,7 @@ pass, branch `perf/real-dit`): faster with the input in the cache, slower with i
 the DCT; refuted. Iteration 22 kept it with one thread at 2^20 to 2^22 (D50, branch `perf/real-dit-serial`).
 Iteration 23 checked D50 on a Core Ultra 7 268V: 2^21 and 2^22 hold, 2^20 is neutral there.
 Iteration 24 found that TwoPhase depends on the physical memory layout (scattered pages: up to 2x slower with one
-thread); `otfft_bench` gets `--fragment` and `--contiguous` (D51).
+thread); `otfft_bench` gets `--fragment` and `--contiguous` (D51). Iteration 25: one thread at 2^23 and 2^24 back to DIF16 (D52).
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -612,3 +612,15 @@ Started on request after the summary above, as the "larger design change" named 
     OTFFT 1.3 to 1.6x slower when scattered, OTFFT / FFTW from 0.67-0.86 to 0.90-1.14.
 *   **Next:** one thread at 2^23 and 2^24 back to DIF16 (user's decision: not 2^22, where TwoPhase wins on a clean
     machine); later a TwoPhase with buffered batches of columns (as FFTW's `dftw-genericbuf`).
+
+### 25. 2026-12-08, DIF16 with one thread at 2^23 and 2^24 (D52)
+
+*   **Hypothesis:** from the D51 grid, DIF16 beats TwoPhase with one thread at 2^23 and 2^24 in both memory states.
+*   **Change:** `SERIAL_TWOPHASE_MAX_LOG` = 22, DIF16 above it with one thread (AVX2, AVX-512). Branch
+    `perf/serial-dif16-large`, on `perf/bench-fragment`.
+*   **Result: kept.** 3 alternating rounds, both states: complex 2^23 0.65 to 0.67 contiguous, 0.33 / 0.34 scattered;
+    2^24 0.68 / 0.69 and 0.26 / 0.27; real 2^24 0.55 / 0.56 and 0.33 / 0.34; DCT 2^24 1.01 and 0.51 / 0.52. Unchanged
+    lengths 0.97 to 1.01, except real 2^23 contiguous 1.05 / 1.06 (same code in both binaries). Load average 1.8 at the
+    start (after the builds). `docs/benchmarks.md` "DIF16 with one thread at 2^23 and 2^24 (D52)".
+*   **Next:** TwoPhase with buffered batches of columns (FFTW's `dftw-genericbuf/64`), for several threads and for one
+    thread at 2^20 to 2^22.

@@ -951,6 +951,7 @@ D46: TwoPhase for 2^23 and 2^24
     whose one-thread rule ends at `TWOPHASE_MAX_LOG`, TwoPhase is also used with one thread at 2^23 and 2^24; that was
     measured only through the tuning file (0.72 to 0.81 of DIF16), not as the merged default.
 *   **Revisit when:** D43 is merged (check the one-thread case), or another CPU disagrees.
+*   **Superseded in part** by D52: with one thread 2^23 and 2^24 get DIF16 again.
 
 D47: the real FFT's split runs threaded when the inner FFT is TwoPhaseMixed
 --------------------------------------------------------------------------
@@ -1063,3 +1064,23 @@ D51: The benchmark measures with scattered and with contiguous physical memory
     merges the TLB entries of contiguous pages); Intel CPUs may be less sensitive to the difference.
 *   **Revisit when:** a TwoPhase with wider strided passes (batches of columns through a buffer) is tried; on another CPU;
     if a way to compact memory without root is found.
+
+D52: DIF16 with one thread at 2^23 and 2^24
+-------------------------------------------
+*   **What:** with one OpenMP thread the AVX2 and AVX-512 backends use DIF16 for the complex FFT of 2^23 and 2^24
+    (`SERIAL_TWOPHASE_MAX_LOG` = 22 in `src/otfft_algo.cpp`); TwoPhase stays at 2^20 to 2^22 with one thread (D43) and
+    at all its lengths with several threads. The complex FFT inside the real FFT follows the same rule, so the real FFT
+    of 2^24 with one thread gets an inner DIF16. Spec CFFT-19. Supersedes D46 for one thread.
+*   **Why:** with D43 and D46 merged, TwoPhase also ran with one thread at 2^23 and 2^24, measured only through a tuning
+    file on a machine with contiguous memory. With scattered physical memory (D51) it needs about twice its time there,
+    DIF16 does not. Ryzen 9 3900X, one thread pinned, against master (3 alternating rounds, `--contiguous` /
+    `--fragment 8`), fresh / resident: complex 2^23 0.67 / 0.65 and 0.34 / 0.33, 2^24 0.69 / 0.68 and 0.27 / 0.26; real
+    2^24 0.56 / 0.55 and 0.34 / 0.33; DCT 2^24 1.01 / 1.01 and 0.52 / 0.51. Data: `docs/benchmarks.md`, "DIF16 with
+    one thread at 2^23 and 2^24 (D52)".
+*   **Rejected:** DIF16 at 2^22 as well (with scattered memory 0.45 of TwoPhase, but on a freshly started machine TwoPhase
+    needed only 0.61 to 0.63 of DIF16 there, D43; kept for now); changing
+    `ALGORITHM_SERIAL` (it also serves the SSE2 and AVX backends, which were not measured; it has DIF8 at 2^24).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); the AVX-512 backend gets the rule unmeasured. The real FFT of 2^23 (inner
+    2^22, code unchanged) came out at 1.05 / 1.06 with contiguous memory in all three rounds, 0.97 / 0.98 with
+    scattered memory: a difference of the binaries, not of the rule.
+*   **Revisit when:** TwoPhase gets wider strided passes (batches of columns through a buffer, D51), or on another CPU.

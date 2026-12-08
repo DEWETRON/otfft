@@ -5,6 +5,7 @@
 // are split over the threads with a static schedule, so 3 and 8 threads give an uneven split.
 #include "otfft_class_check.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <random>
@@ -355,6 +356,55 @@ TEST_CASE("TestTwoPhaseWholeArrayOneThread")
     compareAllBackends(21);
 }
 
+TEST_CASE("TestOneThreadTwoToTheTwentyThreeThroughTheFactory")
+{
+    // 2^23 with one thread gets DIF16 since D52 (before: TwoPhase); its spectrum equals the one of the plan made
+    // with 4 threads (TwoPhase), for every backend the factory offers
+    TuningGuard guard;
+    const int n = 1 << 23;
+    std::vector<OTFFT::complex_t> input(static_cast<std::size_t>(n));
+    std::mt19937_64 rng(23);
+    std::uniform_real_distribution<double> dist(-1.0, 1.0);
+    for (auto& v : input) v = OTFFT::complex_t(dist(rng), dist(rng));
+    std::vector<OTFFT::OptimizationType> types;
+#ifdef OTFFT_WITH_AVX2
+    types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2);
+#endif
+#ifdef OTFFT_WITH_AVX512
+    types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512);
+#endif
+    for (OTFFT::OptimizationType type : types)
+    {
+        OTFFT::ComplexFFTPtr serial, threaded;
+        {
+            ClassTestThreads threads(1);
+            serial = OTFFT::Factory::createComplexFFT(n, type);
+        }
+        {
+            ClassTestThreads threads(4);
+            threaded = OTFFT::Factory::createComplexFFT(n, type);
+        }
+        if (!serial || !threaded) continue;   // backend not built or not supported by this CPU
+        std::vector<OTFFT::complex_t> a(input), b(input);
+        {
+            ClassTestThreads threads(1);
+            serial->fwd0(OTFFT::complex_vector{a.data()});
+        }
+        {
+            ClassTestThreads threads(4);
+            threaded->fwd0(OTFFT::complex_vector{b.data()});
+        }
+        double worst = 0, largest = 0;
+        for (std::size_t k = 0; k < a.size(); ++k)
+        {
+            largest = std::max(largest, std::max(std::fabs(b[k].Re), std::fabs(b[k].Im)));
+            worst = std::max(worst, std::max(std::fabs(a[k].Re - b[k].Re), std::fabs(a[k].Im - b[k].Im)));
+        }
+        CAPTURE(static_cast<int>(type));
+        CHECK(worst / largest < 1e-13);
+    }
+}
+
 TEST_CASE("TestTwoPhaseFwd0FromSeparateInput")
 {
     for (int threads : {1, 5})
@@ -404,7 +454,8 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 {
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
     // from 2^18 to 2^24 with 2 or more threads (2^23 and 2^24 since D46), 2^16 and 2^17 from 8 threads, 2^20 to
-    // 2^24 with one thread (D43, D46); never outside 2^16 to 2^24, and never to the SSE2 and AVX backends.
+    // 2^22 with one thread (D43; 2^23 and 2^24 get DIF16 since D52); never outside 2^16 to 2^24, and never to the
+    // SSE2 and AVX backends.
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
@@ -413,7 +464,7 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         {4, 16, false},  {4, 17, false},  {4, 18, true},   {4, 22, true},
         {2, 16, false},  {2, 17, false},  {2, 18, true},   {2, 21, true},   {2, 24, true},
         {1, 16, false},  {1, 18, false},  {1, 19, false},  {1, 20, true},   {1, 21, true},   {1, 22, true},
-        {1, 23, true},   {1, 24, true}};
+        {1, 23, false},  {1, 24, false}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {
@@ -422,9 +473,11 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         CAPTURE(c.log_n);
 #ifdef OTFFT_WITH_AVX2
         CHECK((OTFFT_AVX2::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (c.threads == 1 && c.log_n >= 23) CHECK(OTFFT_AVX2::selectedAlgorithm(c.log_n) == 5);   // DIF16 (D52)
 #endif
 #ifdef OTFFT_WITH_AVX512
         CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (c.threads == 1 && c.log_n >= 23) CHECK(OTFFT_AVX512::selectedAlgorithm(c.log_n) == 5);
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::selectedAlgorithm(c.log_n) != 8);
@@ -446,7 +499,8 @@ TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
         {16, 16, false}, {16, 17, false}, {16, 18, true}, {16, 22, true}, {16, 23, true},  // 2^23 since D46
         {12, 16, false}, {12, 17, false}, {12, 18, true},
         {8, 16, false},  {8, 17, false},  {8, 18, true},
-        {2, 17, false},  {2, 18, true},   {1, 18, false}};
+        {2, 17, false},  {2, 18, true},   {1, 18, false},
+        {1, 22, true},   {1, 23, false}};   // the real FFT of 2^24 with one thread: inner DIF16 (D52)
 #ifdef _OPENMP
     for (const Case& c : cases)
     {

@@ -90,10 +90,10 @@ Rules
     (`TestTwoPhasePlanSurvivesThreadCountChange`, `TestTwoPhaseOtherLengthsAreRefused`)
 *   **CFFT-19** `[done]` The built-in table gives TwoPhase to the AVX2 and AVX-512 backends when more than one
     OpenMP thread is configured: for 2^18 to 2^24 (2^23 and 2^24 since D46), and for 2^16 and 2^17 with 8 or more
-    threads. With one thread it gives TwoPhase for 2^20 to 2^24 (D43, D46). Never outside 2^16 to 2^24, never for the
+    threads. With one thread it gives TwoPhase for 2^20 to 2^22 (D43) and DIF16 for 2^23 and 2^24 (D52). Never outside 2^16 to 2^24, never for the
     SSE2 and AVX backends. A tuning file wins over this rule. The rule comes from two CPUs (a Ryzen 9 9950X, AVX2
     backend, 2 to 16 threads; the one-thread part and 2^23 and 2^24 from a Ryzen 9 3900X). The complex FFT inside the
-    real FFT has its own rule (RFFT-8, D38). (`TestTwoPhaseDefaultTable, TestTwoPhaseTuningFileWinsOverDefaultTable,
+    real FFT has its own rule (RFFT-8, D38). (`TestTwoPhaseDefaultTable, TestOneThreadTwoToTheTwentyThreeThroughTheFactory, TestTwoPhaseTuningFileWinsOverDefaultTable,
     TestTwoPhaseWholeArrayOneThread`; the speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-20** `[done]` The TwoPhaseMixed class (D40) is a threaded complex FFT in two parallel phases for lengths
     that are not a power of two: N = R x M with M the largest divisor of N up to sqrt(N), the R child FFTs of size M and
