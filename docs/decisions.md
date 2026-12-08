@@ -1036,3 +1036,30 @@ D50: The real FFT by decimation in time with one thread at 2^20 to 2^22
 *   **Revisit when:** sub-FFTs that read the input with a stride (no gather) or a radix-16 combining pass are tried,
     or another CPU is measured; then also 2^23, 2^24 and the DCT. If 2^20 does not gain on a third CPU either, drop
     it from the rule or tie it to the L3 size.
+
+D51: The benchmark measures with scattered and with contiguous physical memory
+------------------------------------------------------------------------------
+*   **What:** two new options of `otfft_bench` (Linux only; elsewhere they stop with an error). `--fragment GIB`
+    touches GIB of memory before the runs and gives back every other 4 KB page (`madvise(MADV_DONTNEED)`); the other
+    half stays allocated until the process ends, so the pages given back cannot merge, and the arrays the runs allocate
+    afterwards are made of single scattered pages, as in a program that has run for a long time. `--contiguous` does the
+    opposite: it allocates and keeps as much memory as `/proc/buddyinfo` lists in free blocks below 2 MiB, so the
+    arrays come from large, physically contiguous blocks. Both mappings are `MADV_NOHUGEPAGE`. Without either option the
+    state is whatever the machine has.
+*   **Why:** on 2026-12-08 the same build measured the one-thread complex FFT of 2^24 at 262 ms in a small test program
+    and at 480 to 736 ms in `otfft_bench` (Ryzen 9 3900X). The difference was the physical memory: TwoPhase (D35) and
+    SixStep read and write columns 32 to 64 KB apart, one cache line per 4 KB page and visit, which is cheap only while
+    the pages are contiguous (the CPU then holds several pages in one TLB entry). On scattered pages (a test program that
+    first scattered 2 GiB) TwoPhase took 3.9 times as long at 2^22 and 1.8 times at 2^24, FFTW 1.0 to 1.1 times; in the
+    benchmark grid DIF16 took 0.8 to 1.0 times its time with contiguous memory (its strided passes work on 64 columns at a time through a buffer). Whether a benchmark saw the
+    fast or the slow case depended on what had run before on the machine, also inside the same `otfft_bench` run
+    (setup and the PocketFFT reference scatter memory). With one thread and scattered memory OTFFT was 2.3 to 5.1 times
+    slower than FFTW from 2^22. Data: `docs/benchmarks.md`, "Scattered and contiguous physical memory (D51)".
+*   **Rejected:** dropping the page cache or compacting memory (`/proc/sys/vm/compact_memory`; needs root, and the
+    scattered case is the one to measure); huge pages for the benchmark's arrays (a caller's buffers are usually not
+    on huge pages, and they would hide the effect).
+*   **Limit:** `--contiguous` does not give back the state of a freshly started machine: complex 2^22 with one thread
+    took 87 to 131 ms with it after a day of use, 57 ms in the morning. Measured on one CPU (Ryzen 9 3900X, AMD, which
+    merges the TLB entries of contiguous pages); Intel CPUs may be less sensitive to the difference.
+*   **Revisit when:** a TwoPhase with wider strided passes (batches of columns through a buffer) is tried; on another CPU;
+    if a way to compact memory without root is found.

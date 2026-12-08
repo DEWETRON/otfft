@@ -35,6 +35,8 @@ real 1,000,000 0.76 / 0.78; DCT 1,000,000 0.95 / 0.96; complex 2^20 0.71 / 0.64,
 pass, branch `perf/real-dit`): faster with the input in the cache, slower with input just written by one thread and in
 the DCT; refuted. Iteration 22 kept it with one thread at 2^20 to 2^22 (D50, branch `perf/real-dit-serial`).
 Iteration 23 checked D50 on a Core Ultra 7 268V: 2^21 and 2^22 hold, 2^20 is neutral there.
+Iteration 24 found that TwoPhase depends on the physical memory layout (scattered pages: up to 2x slower with one
+thread); `otfft_bench` gets `--fragment` and `--contiguous` (D51).
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -588,3 +590,25 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Pitfalls:** the Windows bench prints "optimised build: NO" with MSVC (it tests GCC's `__OPTIMIZE__`); the
     build was Release. Windows PowerShell 5.1 writes `Tee-Object` files as UTF-16 and formats numbers in the
     user's locale; the filed `windows/summary.txt` was recomputed from the CSVs.
+
+### 24. 2026-12-08, one-thread gap scan; TwoPhase and the physical memory layout (D51)
+
+*   **Scan** (master `712a68c`, one thread, all sizes from n = 4): largest gaps complex 2^24 1.66 / 1.70, real 2^24
+    1.70 / 1.76, real 2^23 1.34 / 1.38; complex 2^23 1.05. (Complex 2^23 / 2^24 had been closed since D43 + D46.)
+    `--sizes pow2all` with the real FFT crashes at n = 2 (known, `createRealFFT(2)`); scan from `--min-n 4`.
+*   **Finding:** complex 2^24 with one thread took 262 ms in a test program, 480 to 736 ms in `otfft_bench`. Not page
+    faults (they are in setup and the PocketFFT reference). Profile: the gather/scatter code of `Pass<24>::run` took
+    9x the cycles of the kernels in the benchmark, 3x in the test program. A test program that first scatters 2 GiB of
+    free memory: TwoPhase 2^22 58 -> 227 ms, 2^24 230 -> 1,250 ms; FFTW 60 -> 67 ms and 266 -> 286 ms (same buffer, same
+    pages). DIF16 on scattered memory: 2^22 89 ms, 2^24 337 ms; SixStep as slow as TwoPhase. FFTW's plan at 2^22 (one
+    thread): `dft-ct-dit/2048` with `dftw-genericbuf/64` and an in-place tiled square transpose (`ip-sq-tiledbuf`):
+    64 columns per strided pass, about 1 KB per page visit; TwoPhase's strips of C = 4 make it 64 bytes.
+*   **Pitfall:** the scattering tests left the machine's free memory scattered: afterwards plain runs were slow too
+    (complex 2^22 57 -> 192 ms). Without root the machine cannot be compacted; `--contiguous` brings back part of it.
+*   **Change:** `otfft_bench --fragment GIB` and `--contiguous` (D51), branch `perf/bench-fragment`.
+*   **Grid** (both states, 1 and 12 threads, OTFFT, FFTW and DIF16 at 2^22 to 2^24 with one thread): `docs/benchmarks.md`
+    "Scattered and contiguous physical memory (D51)". One thread: TwoPhase 1.8 to 2.05x slower when scattered from
+    2^21; DIF16 0.66 / 0.70 of TwoPhase at 2^23 / 2^24 even with `--contiguous`, 0.28 to 0.45 scattered. 12 threads:
+    OTFFT 1.3 to 1.6x slower when scattered, OTFFT / FFTW from 0.67-0.86 to 0.90-1.14.
+*   **Next:** one thread at 2^23 and 2^24 back to DIF16 (user's decision: not 2^22, where TwoPhase wins on a clean
+    machine); later a TwoPhase with buffered batches of columns (as FFTW's `dftw-genericbuf`).

@@ -2289,7 +2289,8 @@ and run `otfft_bench_upstream` with the same options; `benchmarks/compare_upstre
 turns pairs of CSV files into the ratio tables above. `--min-n N` skips
 smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
 `--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
-`--input fresh,resident`, `--fftw-time-limit SECONDS`. `--kinds real` or `dct` together with
+`--input fresh,resident`, `--fftw-time-limit SECONDS`, `--fragment GIB` or `--contiguous` (the physical memory
+layout, Linux only, D51). `--kinds real` or `dct` together with
 `--sizes pow2all` stops at N = 2 (see "Problems found"); add `--min-n 4`.
 
 The raw results and logs of this run are in
@@ -3844,3 +3845,45 @@ when").
 
 Raw results: `docs/benchmark-data/2026-12-08-coreultra7-268v/` (`wsl/`, `windows/`: `base-r*`, `new-r*` the A/B
 rounds, `summary.txt` the medians and spread, `machine.txt` the machine; `wsl/fftw.csv`: FFTW).
+
+Scattered and contiguous physical memory (D51)
+----------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, master `712a68c` with the new options, 2026-12-08, after a day
+of use (`--contiguous` used up 4.8 to 5.1 GiB of small free blocks). `otfft_bench --kinds complex,real,dct --sizes
+pow2all,smooth --min-n 262144 --input fresh,resident --threads T --lib L`, once with `--contiguous` and once with
+`--fragment 8`; with one thread pinned (`taskset -c 2`), also OTFFT with a tuning file that selects DIF16 at 2^22 to
+2^24 (`dif16.txt`). One run per case; one-thread runs differ by up to 40% between runs of the same code below 2^22.
+
+One thread, resident, ms, OTFFT / FFTW (ratio):
+
+| N | contiguous | scattered | slower when scattered: OTFFT / FFTW | DIF16 / TwoPhase: contiguous / scattered |
+| --- | ---: | ---: | ---: | ---: |
+| complex 2^21 | 55 / 28 (1.97) | 101 / 30 (3.42) | 1.84 / 1.06 | (same code) |
+| complex 2^22 | 87 / 71 (1.22) | 174 / 76 (2.27) | 1.99 / 1.07 | 0.89 / 0.45 |
+| complex 2^23 | 245 / 140 (1.74) | 502 / 118 (4.26) | 2.05 / 0.84 | 0.66 / 0.32 |
+| complex 2^24 | 672 / 287 (2.34) | 1,313 / 256 (5.13) | 1.95 / 0.89 | 0.70 / 0.28 |
+| real 2^23 | 132 / 65 (2.03) | 269 / 65 (4.14) | 2.04 / 1.00 | 0.85 / 0.42 |
+| real 2^24 | 415 / 146 (2.85) | 543 / 140 (3.89) | 1.31 / 0.96 | 0.56 / 0.35 |
+| DCT 2^23 | 193 / 154 (1.25) | 198 / 151 (1.31) | 1.03 / 0.98 | 0.81 / 0.58 |
+| DCT 2^24 | 391 / 316 (1.24) | 490 / 313 (1.56) | 1.25 / 0.99 | 0.94 / 0.47 |
+
+12 threads, resident, OTFFT / FFTW, and how much slower each library is with scattered memory:
+
+| N | contiguous | scattered | slower when scattered: OTFFT / FFTW |
+| --- | ---: | ---: | ---: |
+| complex 2^21 | 0.78 | 0.98 | 1.39 / 1.10 |
+| complex 2^22 | 0.86 | 1.14 | 1.56 / 1.18 |
+| complex 2^23 | 0.77 | 0.90 | 1.45 / 1.25 |
+| complex 2^24 | 0.67 | 1.11 | 1.37 / 0.82 |
+| real 2^22 | 0.83 | 0.77 | 1.21 / 1.31 |
+| real 2^24 | 0.83 | 0.98 | 1.08 / 0.91 |
+| DCT 2^22 | 0.56 | 0.61 | 1.13 / 1.05 |
+| DCT 2^24 | 0.47 | 0.67 | 1.08 / 0.76 |
+
+FFTW hardly depends on the memory state (0.76 to 1.31, mostly within the noise). OTFFT's TwoPhase does: with one thread
+it takes about twice as long from 2^21 on scattered memory, with 12 threads 1.3 to 1.6 times (each core has its own
+TLB). With one thread DIF16 is faster than TwoPhase at 2^23 and 2^24 in both states.
+
+Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/memory-state/` (`contiguous-*`, `fragment-*`: `t1` /
+`t12` threads; `*-dif16.*`: OTFFT with `dif16.txt`; the `.log` files hold the environment lines).
