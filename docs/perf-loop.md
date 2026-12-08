@@ -37,6 +37,8 @@ the DCT; refuted. Iteration 22 kept it with one thread at 2^20 to 2^22 (D50, bra
 Iteration 23 checked D50 on a Core Ultra 7 268V: 2^21 and 2^22 hold, 2^20 is neutral there.
 Iteration 24 found that TwoPhase depends on the physical memory layout (scattered pages: up to 2x slower with one
 thread); `otfft_bench` gets `--fragment` and `--contiguous` (D51). Iteration 25: one thread at 2^23 and 2^24 back to DIF16 (D52).
+Iteration 26 corrected the cause: L2 cache-set conflicts, not the TLB; contiguous pages are a bad case for TwoPhase,
+pages in random order a good one; `--scatter` added; D52 kept for its robustness (D53).
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -624,3 +626,19 @@ Started on request after the summary above, as the "larger design change" named 
     start (after the builds). `docs/benchmarks.md` "DIF16 with one thread at 2^23 and 2^24 (D52)".
 *   **Next:** TwoPhase with buffered batches of columns (FFTW's `dftw-genericbuf/64`), for several threads and for one
     thread at 2^20 to 2^22.
+
+### 26. 2026-12-08, after a reboot: the cause is L2 set conflicts (D53)
+
+*   **Check after reboot:** complex 2^22, one thread: 54 ms without an option, 129 ms with `--contiguous`, 263 ms with
+    `--fragment 8`. `--contiguous` was the slow case on a fresh machine, against D51's explanation.
+*   **Counters** (test program, 2^22): TLB misses 3.2 M in every state; L2 misses 4.5 / 5.7 / 8.9 / 14.5 M (none /
+    random half / contiguous / every other page), cycles in step. Cause: TwoPhase's columns are a power of two apart
+    (32 to 64 KB); the L2 is physically indexed, so contiguous memory puts a column's accesses in the same few sets.
+*   **Change:** `otfft_bench --scatter GIB` (a random half of the pages given back), comments of the other two options
+    corrected (branch `perf/bench-scatter`).
+*   **Grid** (4 states, 1 and 12 threads, 2 rounds; TwoPhase forced at 2^23 / 2^24; FFTW with `--scatter`):
+    `docs/benchmarks.md` "Physical page layout: the cause and a random state (D53)". With random pages TwoPhase needs
+    0.69 to 0.71 of DIF16's time at 2^23 / 2^24, so D52 costs 41 to 46% there; with contiguous or every-other pages D52
+    gains 1.5 to 3.8 times. Kept D52 for its robustness (user's decision); D51 and D52 marked.
+*   **Next:** TwoPhase without the conflicts: pad its own work array (the rows of y) and / or wider strips; measure in
+    all four states; then revisit D52.

@@ -673,7 +673,8 @@ struct Options
     std::size_t minN = 0;
     std::vector<Input> inputs{Input::Fresh, Input::Resident};
     double fftwTimeLimit = 0.0; // seconds per plan; 0: no limit
-    double fragmentGiB = 0.0;   // --fragment: scatter this much free memory before the runs (D51); 0: off
+    double fragmentGiB = 0.0;   // --fragment: give back every other page of this much memory (D51, D53); 0: off
+    double scatterGiB = 0.0;    // --scatter: give back a random half of the pages of this much memory (D53); 0: off
     bool contiguous = false;    // --contiguous: use up the small free blocks first (D51)
 };
 
@@ -914,6 +915,7 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "--sizes") o.categories = split(next(), ',');
         else if (a == "--fftw-time-limit") o.fftwTimeLimit = std::atof(next().c_str());
         else if (a == "--fragment") o.fragmentGiB = std::atof(next().c_str());
+        else if (a == "--scatter") o.scatterGiB = std::atof(next().c_str());
         else if (a == "--contiguous") o.contiguous = true;
         else if (a == "--input")
         {
@@ -945,21 +947,26 @@ bool parseArgs(int argc, char** argv, Options& o)
                          "                   [--lib NAME] [--threads T] [--samples S] [--target-ms MS]\n                   [--max-run-ms MS]\n"
                          "                   [--csv FILE] [--quick] [--min-n N] [--tuning FILE]\n"
                          "                   [--input fresh,resident] [--fftw-time-limit SECONDS]\n"
-                         "                   [--fragment GIB | --contiguous]\n");
+                         "                   [--fragment GIB | --scatter GIB | --contiguous]\n");
             return false;
         }
     }
     return true;
 }
 
-// --fragment (D51): a long-running program's free memory is scattered over single 4 KB pages,
-// while a fresh process on an idle machine gets physically contiguous pages. Some algorithms
-// are much slower on scattered pages (TLB misses on strided access; AMD CPUs merge the TLB
-// entries of contiguous pages). This touches GiB of memory and gives back every other 4 KB
-// page; the rest stays allocated until the process ends, so the pages given back cannot merge
-// into larger free blocks, and the arrays the runs allocate afterwards come from them.
-// Linux only. Returns the bytes given back (0 if not done).
-std::size_t fragmentFreeMemory(double gib)
+// The physical layout of the arrays (D51, D53). The L2 cache is indexed by physical address, so
+// where an array's 4 KB pages lie decides which cache sets its strided accesses use: on
+// physically contiguous memory a power-of-two stride of 32 KB or more maps every access to the
+// same few sets, on pages in random order the accesses spread over all sets. These functions
+// prepare the free memory before the runs; the arrays allocated afterwards come from it.
+//
+// --fragment (random = false): touches GiB of memory and gives back every other 4 KB page, so
+// the free pages all have the same lowest page-number bit: half of the page colours, a bad case
+// for strided access. --scatter (random = true): gives back a random half of the pages instead
+// (fixed seed): pages of all colours in random order, as in a machine whose free memory is
+// mixed. The rest stays allocated until the process ends, so the pages given back cannot merge
+// into larger free blocks. Linux only. Returns the bytes given back (0 if not done).
+std::size_t fragmentFreeMemory(double gib, bool random)
 {
 #if defined(__linux__)
     const std::size_t page = 4096;
@@ -977,22 +984,41 @@ std::size_t fragmentFreeMemory(double gib)
     char* c = static_cast<char*>(m);
     madvise(c, bytes, MADV_NOHUGEPAGE);   // single 4 KB pages, also with transparent huge pages "always"
     std::memset(c, 1, bytes);
-    for (std::size_t off = 0; off < bytes; off += 2 * page)
+    const std::size_t pages = bytes / page;
+    if (random)
     {
-        madvise(c + off, page, MADV_DONTNEED);
+        std::vector<std::size_t> order(pages);
+        for (std::size_t i = 0; i < pages; ++i)
+        {
+            order[i] = i;
+        }
+        std::shuffle(order.begin(), order.end(), std::mt19937_64(53));
+        for (std::size_t i = 0; i < pages / 2; ++i)
+        {
+            madvise(c + order[i] * page, page, MADV_DONTNEED);
+        }
+    }
+    else
+    {
+        for (std::size_t off = 0; off < bytes; off += 2 * page)
+        {
+            madvise(c + off, page, MADV_DONTNEED);
+        }
     }
     return bytes / 2;   // the mapping stays: the other half keeps the given-back pages apart
 #else
     (void)gib;
+    (void)random;
     return 0;
 #endif
 }
 
-// --contiguous (D51): the opposite state, as on a freshly started machine. The kernel serves a
-// page from the smallest free block, so the free blocks below 2 MiB (listed in /proc/buddyinfo)
-// are taken first: this allocates and keeps that much memory, and the arrays allocated
-// afterwards come from large, physically contiguous blocks. Linux only. Returns the bytes kept
-// (0 if not done).
+// --contiguous (D51, D53): physically contiguous arrays. The kernel serves a page from the
+// smallest free block, so the free blocks below 2 MiB (listed in /proc/buddyinfo) are taken
+// first: this allocates and keeps that much memory, and the arrays allocated afterwards come
+// from large, physically contiguous blocks. This is not the state of a freshly started machine
+// (whose small free blocks give pages in mixed order), and for power-of-two strides it is a bad
+// case. Linux only. Returns the bytes kept (0 if not done).
 std::size_t useUpSmallFreeBlocks()
 {
 #if defined(__linux__)
@@ -1073,9 +1099,9 @@ int main(int argc, char** argv)
 #endif
 
     printEnvironment(o);
-    if (o.fragmentGiB > 0 && o.contiguous)
+    if ((o.fragmentGiB > 0) + (o.scatterGiB > 0) + o.contiguous > 1)
     {
-        std::fprintf(stderr, "--fragment and --contiguous exclude each other\n");
+        std::fprintf(stderr, "--fragment, --scatter and --contiguous exclude each other\n");
         return 1;
     }
     if (o.contiguous)
@@ -1091,14 +1117,25 @@ int main(int argc, char** argv)
     }
     if (o.fragmentGiB > 0)
     {
-        const std::size_t given = fragmentFreeMemory(o.fragmentGiB);
+        const std::size_t given = fragmentFreeMemory(o.fragmentGiB, false);
         if (given == 0)
         {
             std::fprintf(stderr, "--fragment: not available on this system\n");
             return 1;
         }
-        std::fprintf(stderr, "# fragment: %.1f GiB touched, %.1f GiB given back as single 4 KB pages\n",
+        std::fprintf(stderr, "# fragment: %.1f GiB touched, every other 4 KB page given back (%.1f GiB)\n",
                      o.fragmentGiB, static_cast<double>(given) / (1024.0 * 1024.0 * 1024.0));
+    }
+    if (o.scatterGiB > 0)
+    {
+        const std::size_t given = fragmentFreeMemory(o.scatterGiB, true);
+        if (given == 0)
+        {
+            std::fprintf(stderr, "--scatter: not available on this system\n");
+            return 1;
+        }
+        std::fprintf(stderr, "# scatter: %.1f GiB touched, a random half of the 4 KB pages given back (%.1f GiB)\n",
+                     o.scatterGiB, static_cast<double>(given) / (1024.0 * 1024.0 * 1024.0));
     }
 
     std::FILE* csv = stdout;

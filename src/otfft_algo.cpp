@@ -169,10 +169,11 @@ namespace OTFFT_NAMESPACE
             // over the whole array per step. From 2^17 to 2^19 it is 1.15-1.9 times slower than DIF8.
             if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= SERIAL_TWOPHASE_MAX_LOG)
                 return 8;
-            // At 2^23 and 2^24 with one thread DIF16 (D52, Ryzen 9 3900X): TwoPhase reads and writes columns 32 to
-            // 64 KB apart and needs about twice its time when the physical pages are scattered, as in a program that
-            // has run for a while; DIF16 passes over the array in order and took 0.26 to 0.34 of TwoPhase's time
-            // there, and 0.55 to 0.69 with contiguous pages (D51). D46 had extended TwoPhase to these lengths.
+            // At 2^23 and 2^24 with one thread DIF16 (D52, D53, Ryzen 9 3900X): TwoPhase reads and writes columns 32
+            // to 64 KB apart; on physically contiguous pages, or with half of the page colours, these accesses meet
+            // in a few L2 sets and TwoPhase needs 1.5 to 3.8 times DIF16's time. With pages in random order it needs
+            // only 0.7 of it. DIF16 passes over the array in order and hardly depends on the page layout, so it is
+            // kept until TwoPhase avoids the conflicts. D46 had extended TwoPhase to these lengths.
             if (!threaded && log_N > SERIAL_TWOPHASE_MAX_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
                 return 5;
 #endif
