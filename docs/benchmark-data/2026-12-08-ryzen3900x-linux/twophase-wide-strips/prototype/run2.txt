@@ -1,0 +1,280 @@
+state 0, 2^20
+  library default                  11.4 ms   err 0.0e+00
+  library DIF16                    14.4 ms   err 1.1e-15
+  C=4  (lib shape)                 13.4 ms   err 0.0e+00
+  C=8                              13.2 ms   err 0.0e+00
+  C=16                             11.9 ms   err 0.0e+00
+  C=32                             12.1 ms   err 0.0e+00
+state 1, 2^20
+  library default                  11.0 ms   err 0.0e+00
+  library DIF16                    38.2 ms   err 1.1e-15
+  C=4  (lib shape)                 13.6 ms   err 0.0e+00
+  C=8                              12.2 ms   err 0.0e+00
+  C=16                             12.1 ms   err 0.0e+00
+  C=32                             15.3 ms   err 0.0e+00
+state 2, 2^20
+  library default                  12.9 ms   err 0.0e+00
+  library DIF16                    39.0 ms   err 1.1e-15
+  C=4  (lib shape)                 25.8 ms   err 0.0e+00
+  C=8                              13.7 ms   err 0.0e+00
+  C=16                             16.4 ms   err 0.0e+00
+  C=32                             17.7 ms   err 0.0e+00
+state 3, 2^20
+  library default                  11.5 ms   err 0.0e+00
+  library DIF16                    14.5 ms   err 1.1e-15
+  C=4  (lib shape)                 13.1 ms   err 0.0e+00
+  C=8                              12.6 ms   err 0.0e+00
+  C=16                             11.7 ms   err 0.0e+00
+  C=32                             11.9 ms   err 0.0e+00
+state 0, 2^21
+  library default                  23.9 ms   err 0.0e+00
+  library DIF16                    37.7 ms   err 9.3e-16
+  C=4  (lib shape)                 23.5 ms   err 0.0e+00
+  C=8                              22.2 ms   err 0.0e+00
+  C=16                             20.6 ms   err 0.0e+00
+  C=32                             21.5 ms   err 0.0e+00
+state 1, 2^21
+  library default                  39.0 ms   err 0.0e+00
+  library DIF16                    50.6 ms   err 9.3e-16
+  C=4  (lib shape)                 37.8 ms   err 0.0e+00
+  C=8                              22.8 ms   err 0.0e+00
+  C=16                             23.3 ms   err 0.0e+00
+  C=32                             24.4 ms   err 0.0e+00
+state 2, 2^21
+  library default                  61.5 ms   err 0.0e+00
+  library DIF16                    43.5 ms   err 9.3e-16
+  C=4  (lib shape)                 60.6 ms   err 0.0e+00
+  C=8                              39.4 ms   err 0.0e+00
+  C=16                             43.8 ms   err 0.0e+00
+  C=32                             62.1 ms   err 0.0e+00
+state 3, 2^21
+  library default                  23.5 ms   err 0.0e+00
+  library DIF16                    38.3 ms   err 9.3e-16
+  C=4  (lib shape)                 27.0 ms   err 0.0e+00
+  C=8                              25.7 ms   err 0.0e+00
+  C=16                             24.3 ms   err 0.0e+00
+  C=32                             25.4 ms   err 0.0e+00
+state 0, 2^22
+  library default                  50.2 ms   err 0.0e+00
+  library DIF16                    76.0 ms   err 1.2e-15
+  C=4  (lib shape)                 48.3 ms   err 0.0e+00
+  C=8                              45.8 ms   err 0.0e+00
+  C=16                             44.7 ms   err 0.0e+00
+  C=32                             46.8 ms   err 0.0e+00
+state 1, 2^22
+  library default                  99.9 ms   err 0.0e+00
+  library DIF16                   100.4 ms   err 1.2e-15
+  C=4  (lib shape)                 97.6 ms   err 0.0e+00
+  C=8                              49.3 ms   err 0.0e+00
+  C=16                             73.9 ms   err 0.0e+00
+  C=32                             90.6 ms   err 0.0e+00
+state 2, 2^22
+  library default                 191.0 ms   err 0.0e+00
+  library DIF16                    94.6 ms   err 1.2e-15
+  C=4  (lib shape)                187.2 ms   err 0.0e+00
+  C=8                             104.0 ms   err 0.0e+00
+  C=16                             50.8 ms   err 0.0e+00
+  C=32                            125.9 ms   err 0.0e+00
+state 3, 2^22
+  library default                  47.7 ms   err 0.0e+00
+  library DIF16                    76.6 ms   err 1.2e-15
+  C=4  (lib shape)                 55.6 ms   err 0.0e+00
+  C=8                              53.5 ms   err 0.0e+00
+  C=16                             52.4 ms   err 0.0e+00
+  C=32                             54.1 ms   err 0.0e+00
+state 0, 2^23
+  library default                 154.9 ms   err 0.0e+00
+  library DIF16                   156.2 ms   err 0.0e+00
+  C=4  (lib shape)                110.6 ms   err 1.2e-15
+  C=8                              98.1 ms   err 1.2e-15
+  C=16                            103.2 ms   err 1.2e-15
+  C=32                            110.1 ms   err 1.2e-15
+state 1, 2^23
+  library default                 206.4 ms   err 0.0e+00
+  library DIF16                   207.8 ms   err 0.0e+00
+  C=4  (lib shape)                285.8 ms   err 1.2e-15
+  C=8                             260.6 ms   err 1.2e-15
+  C=16                             99.7 ms   err 1.2e-15
+  C=32                            170.1 ms   err 1.2e-15
+state 2, 2^23
+  library default                 205.9 ms   err 0.0e+00
+  library DIF16                   203.8 ms   err 0.0e+00
+  C=4  (lib shape)                410.6 ms   err 1.2e-15
+  C=8                             183.0 ms   err 1.2e-15
+  C=16                            110.8 ms   err 1.2e-15
+  C=32                            194.9 ms   err 1.2e-15
+state 3, 2^23
+  library default                 154.4 ms   err 0.0e+00
+  library DIF16                   154.6 ms   err 0.0e+00
+  C=4  (lib shape)                114.1 ms   err 1.2e-15
+  C=8                             110.1 ms   err 1.2e-15
+  C=16                            112.6 ms   err 1.2e-15
+  C=32                            120.7 ms   err 1.2e-15
+state 0, 2^24
+  library default                 324.6 ms   err 0.0e+00
+  library DIF16                   334.6 ms   err 0.0e+00
+  C=4  (lib shape)                476.6 ms   err 1.1e-15
+  C=8                             247.4 ms   err 1.1e-15
+  C=16                            300.3 ms   err 1.1e-15
+  C=32                            320.1 ms   err 1.1e-15
+state 1, 2^24
+  library default                 585.3 ms   err 0.0e+00
+  library DIF16                   582.8 ms   err 0.0e+00
+  C=4  (lib shape)                756.4 ms   err 1.1e-15
+  C=8                             827.9 ms   err 1.1e-15
+  C=16                            229.3 ms   err 1.1e-15
+  C=32                            774.8 ms   err 1.1e-15
+state 2, 2^24
+  library default                 589.6 ms   err 0.0e+00
+  library DIF16                   591.3 ms   err 0.0e+00
+  C=4  (lib shape)               1195.2 ms   err 1.1e-15
+  C=8                             382.5 ms   err 1.1e-15
+  C=16                            765.1 ms   err 1.1e-15
+  C=32                            654.7 ms   err 1.1e-15
+state 3, 2^24
+  library default                 323.0 ms   err 0.0e+00
+  library DIF16                   319.5 ms   err 0.0e+00
+  C=4  (lib shape)                239.0 ms   err 1.1e-15
+  C=8                             248.2 ms   err 1.1e-15
+  C=16                            256.3 ms   err 1.1e-15
+  C=32                            271.4 ms   err 1.1e-15
+state 0, 2^20
+  library default                  11.1 ms   err 0.0e+00
+  library DIF16                    14.5 ms   err 1.1e-15
+  C=4  (lib shape)                 12.5 ms   err 0.0e+00
+  C=8                              12.4 ms   err 0.0e+00
+  C=16                             11.7 ms   err 0.0e+00
+  C=32                             11.6 ms   err 0.0e+00
+state 1, 2^20
+  library default                  10.9 ms   err 0.0e+00
+  library DIF16                    38.4 ms   err 1.1e-15
+  C=4  (lib shape)                 13.7 ms   err 0.0e+00
+  C=8                              12.3 ms   err 0.0e+00
+  C=16                             12.3 ms   err 0.0e+00
+  C=32                             15.4 ms   err 0.0e+00
+state 2, 2^20
+  library default                  12.9 ms   err 0.0e+00
+  library DIF16                    40.7 ms   err 1.1e-15
+  C=4  (lib shape)                 23.1 ms   err 0.0e+00
+  C=8                              14.2 ms   err 0.0e+00
+  C=16                             16.9 ms   err 0.0e+00
+  C=32                             17.9 ms   err 0.0e+00
+state 3, 2^20
+  library default                  11.5 ms   err 0.0e+00
+  library DIF16                    14.7 ms   err 1.1e-15
+  C=4  (lib shape)                 13.0 ms   err 0.0e+00
+  C=8                              12.6 ms   err 0.0e+00
+  C=16                             11.7 ms   err 0.0e+00
+  C=32                             11.8 ms   err 0.0e+00
+state 0, 2^21
+  library default                  24.2 ms   err 0.0e+00
+  library DIF16                    37.7 ms   err 9.3e-16
+  C=4  (lib shape)                 23.3 ms   err 0.0e+00
+  C=8                              22.2 ms   err 0.0e+00
+  C=16                             20.7 ms   err 0.0e+00
+  C=32                             21.6 ms   err 0.0e+00
+state 1, 2^21
+  library default                  39.1 ms   err 0.0e+00
+  library DIF16                    49.8 ms   err 9.3e-16
+  C=4  (lib shape)                 38.1 ms   err 0.0e+00
+  C=8                              22.8 ms   err 0.0e+00
+  C=16                             29.6 ms   err 0.0e+00
+  C=32                             44.0 ms   err 0.0e+00
+state 2, 2^21
+  library default                  71.8 ms   err 0.0e+00
+  library DIF16                    49.9 ms   err 9.3e-16
+  C=4  (lib shape)                 67.8 ms   err 0.0e+00
+  C=8                              42.3 ms   err 0.0e+00
+  C=16                             43.4 ms   err 0.0e+00
+  C=32                             24.6 ms   err 0.0e+00
+state 3, 2^21
+  library default                  23.5 ms   err 0.0e+00
+  library DIF16                    37.7 ms   err 9.3e-16
+  C=4  (lib shape)                 27.1 ms   err 0.0e+00
+  C=8                              25.9 ms   err 0.0e+00
+  C=16                             24.4 ms   err 0.0e+00
+  C=32                             25.3 ms   err 0.0e+00
+state 0, 2^22
+  library default                  50.3 ms   err 0.0e+00
+  library DIF16                    76.2 ms   err 1.2e-15
+  C=4  (lib shape)                 47.8 ms   err 0.0e+00
+  C=8                              47.5 ms   err 0.0e+00
+  C=16                             45.0 ms   err 0.0e+00
+  C=32                             47.1 ms   err 0.0e+00
+state 1, 2^22
+  library default                  99.4 ms   err 0.0e+00
+  library DIF16                   102.2 ms   err 1.2e-15
+  C=4  (lib shape)                 97.9 ms   err 0.0e+00
+  C=8                              49.1 ms   err 0.0e+00
+  C=16                             73.9 ms   err 0.0e+00
+  C=32                             90.4 ms   err 0.0e+00
+state 2, 2^22
+  library default                 192.8 ms   err 0.0e+00
+  library DIF16                   100.6 ms   err 1.2e-15
+  C=4  (lib shape)                189.8 ms   err 0.0e+00
+  C=8                             117.7 ms   err 0.0e+00
+  C=16                             93.1 ms   err 0.0e+00
+  C=32                            129.0 ms   err 0.0e+00
+state 3, 2^22
+  library default                  48.2 ms   err 0.0e+00
+  library DIF16                    76.2 ms   err 1.2e-15
+  C=4  (lib shape)                 55.5 ms   err 0.0e+00
+  C=8                              53.9 ms   err 0.0e+00
+  C=16                             52.3 ms   err 0.0e+00
+  C=32                             54.4 ms   err 0.0e+00
+state 0, 2^23
+  library default                 155.0 ms   err 0.0e+00
+  library DIF16                   154.6 ms   err 0.0e+00
+  C=4  (lib shape)                104.1 ms   err 1.2e-15
+  C=8                             104.4 ms   err 1.2e-15
+  C=16                            104.6 ms   err 1.2e-15
+  C=32                            112.1 ms   err 1.2e-15
+state 1, 2^23
+  library default                 182.5 ms   err 0.0e+00
+  library DIF16                   181.8 ms   err 0.0e+00
+  C=4  (lib shape)                277.5 ms   err 1.2e-15
+  C=8                             257.1 ms   err 1.2e-15
+  C=16                            101.5 ms   err 1.2e-15
+  C=32                            167.3 ms   err 1.2e-15
+state 2, 2^23
+  library default                 165.7 ms   err 0.0e+00
+  library DIF16                   166.5 ms   err 0.0e+00
+  C=4  (lib shape)                381.0 ms   err 1.2e-15
+  C=8                             333.8 ms   err 1.2e-15
+  C=16                            253.6 ms   err 1.2e-15
+  C=32                            356.8 ms   err 1.2e-15
+state 3, 2^23
+  library default                 155.0 ms   err 0.0e+00
+  library DIF16                   154.5 ms   err 0.0e+00
+  C=4  (lib shape)                113.9 ms   err 1.2e-15
+  C=8                             110.2 ms   err 1.2e-15
+  C=16                            112.6 ms   err 1.2e-15
+  C=32                            119.2 ms   err 1.2e-15
+state 0, 2^24
+  library default                 319.7 ms   err 0.0e+00
+  library DIF16                   329.3 ms   err 0.0e+00
+  C=4  (lib shape)                331.3 ms   err 1.1e-15
+  C=8                             211.9 ms   err 1.1e-15
+  C=16                            248.7 ms   err 1.1e-15
+  C=32                            237.1 ms   err 1.1e-15
+state 1, 2^24
+  library default                 551.5 ms   err 0.0e+00
+  library DIF16                   547.3 ms   err 0.0e+00
+  C=4  (lib shape)                755.8 ms   err 1.1e-15
+  C=8                             828.8 ms   err 1.1e-15
+  C=16                            228.8 ms   err 1.1e-15
+  C=32                            777.9 ms   err 1.1e-15
+state 2, 2^24
+  library default                 402.3 ms   err 0.0e+00
+  library DIF16                   474.9 ms   err 0.0e+00
+  C=4  (lib shape)               1217.7 ms   err 1.1e-15
+  C=8                             384.2 ms   err 1.1e-15
+  C=16                            769.4 ms   err 1.1e-15
+  C=32                            947.0 ms   err 1.1e-15
+state 3, 2^24
+  library default                 320.5 ms   err 0.0e+00
+  library DIF16                   321.5 ms   err 0.0e+00
+  C=4  (lib shape)                237.0 ms   err 1.1e-15
+  C=8                             231.7 ms   err 1.1e-15
+  C=16                            247.4 ms   err 1.1e-15
+  C=32                            262.9 ms   err 1.1e-15
