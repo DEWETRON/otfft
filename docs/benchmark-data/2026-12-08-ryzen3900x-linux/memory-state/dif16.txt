@@ -1,0 +1,4 @@
+otfft-tuning 1
+avx2 serial 22 DIF16
+avx2 serial 23 DIF16
+avx2 serial 24 DIF16

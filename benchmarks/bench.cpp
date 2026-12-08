@@ -47,6 +47,10 @@
 #include <string>
 #include <vector>
 
+#if defined(__linux__)
+#include <sys/mman.h>
+#endif
+
 namespace
 {
 
@@ -669,6 +673,8 @@ struct Options
     std::size_t minN = 0;
     std::vector<Input> inputs{Input::Fresh, Input::Resident};
     double fftwTimeLimit = 0.0; // seconds per plan; 0: no limit
+    double fragmentGiB = 0.0;   // --fragment: scatter this much free memory before the runs (D51); 0: off
+    bool contiguous = false;    // --contiguous: use up the small free blocks first (D51)
 };
 
 struct Size
@@ -907,6 +913,8 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "--quick") { o.quick = true; o.samples = 5; o.targetMs = 1.0; }
         else if (a == "--sizes") o.categories = split(next(), ',');
         else if (a == "--fftw-time-limit") o.fftwTimeLimit = std::atof(next().c_str());
+        else if (a == "--fragment") o.fragmentGiB = std::atof(next().c_str());
+        else if (a == "--contiguous") o.contiguous = true;
         else if (a == "--input")
         {
             o.inputs.clear();
@@ -936,11 +944,92 @@ bool parseArgs(int argc, char** argv, Options& o)
                          "usage: otfft_bench [--kinds complex,real,dct,roundtrip] [--sizes pow2,pow2all,smooth,prime]\n"
                          "                   [--lib NAME] [--threads T] [--samples S] [--target-ms MS]\n                   [--max-run-ms MS]\n"
                          "                   [--csv FILE] [--quick] [--min-n N] [--tuning FILE]\n"
-                         "                   [--input fresh,resident] [--fftw-time-limit SECONDS]\n");
+                         "                   [--input fresh,resident] [--fftw-time-limit SECONDS]\n"
+                         "                   [--fragment GIB | --contiguous]\n");
             return false;
         }
     }
     return true;
+}
+
+// --fragment (D51): a long-running program's free memory is scattered over single 4 KB pages,
+// while a fresh process on an idle machine gets physically contiguous pages. Some algorithms
+// are much slower on scattered pages (TLB misses on strided access; AMD CPUs merge the TLB
+// entries of contiguous pages). This touches GiB of memory and gives back every other 4 KB
+// page; the rest stays allocated until the process ends, so the pages given back cannot merge
+// into larger free blocks, and the arrays the runs allocate afterwards come from them.
+// Linux only. Returns the bytes given back (0 if not done).
+std::size_t fragmentFreeMemory(double gib)
+{
+#if defined(__linux__)
+    const std::size_t page = 4096;
+    const std::size_t bytes = static_cast<std::size_t>(gib * 1024.0 * 1024.0 * 1024.0) / (2 * page) * (2 * page);
+    if (bytes == 0)
+    {
+        return 0;
+    }
+    void* m = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED)
+    {
+        std::perror("--fragment: mmap");
+        return 0;
+    }
+    char* c = static_cast<char*>(m);
+    madvise(c, bytes, MADV_NOHUGEPAGE);   // single 4 KB pages, also with transparent huge pages "always"
+    std::memset(c, 1, bytes);
+    for (std::size_t off = 0; off < bytes; off += 2 * page)
+    {
+        madvise(c + off, page, MADV_DONTNEED);
+    }
+    return bytes / 2;   // the mapping stays: the other half keeps the given-back pages apart
+#else
+    (void)gib;
+    return 0;
+#endif
+}
+
+// --contiguous (D51): the opposite state, as on a freshly started machine. The kernel serves a
+// page from the smallest free block, so the free blocks below 2 MiB (listed in /proc/buddyinfo)
+// are taken first: this allocates and keeps that much memory, and the arrays allocated
+// afterwards come from large, physically contiguous blocks. Linux only. Returns the bytes kept
+// (0 if not done).
+std::size_t useUpSmallFreeBlocks()
+{
+#if defined(__linux__)
+    std::ifstream in("/proc/buddyinfo");
+    if (!in)
+    {
+        return 0;
+    }
+    std::size_t small = 0;
+    std::string line;
+    while (std::getline(in, line))
+    {
+        std::istringstream ls(line);
+        std::string node, nodeId, zone, zoneName;
+        ls >> node >> nodeId >> zone >> zoneName;   // "Node 0, zone Normal"
+        unsigned long long count = 0;
+        for (int order = 0; ls >> count; ++order)
+        {
+            if (order < 9)   // 4 KB << 9 = 2 MiB
+            {
+                small += static_cast<std::size_t>(count) * (std::size_t(4096) << order);
+            }
+        }
+    }
+    const std::size_t bytes = small + (std::size_t(64) << 20);   // some margin
+    void* m = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED)
+    {
+        std::perror("--contiguous: mmap");
+        return 0;
+    }
+    madvise(m, bytes, MADV_NOHUGEPAGE);
+    std::memset(m, 1, bytes);
+    return bytes;   // kept until the process ends
+#else
+    return 0;
+#endif
 }
 
 } // namespace
@@ -984,6 +1073,33 @@ int main(int argc, char** argv)
 #endif
 
     printEnvironment(o);
+    if (o.fragmentGiB > 0 && o.contiguous)
+    {
+        std::fprintf(stderr, "--fragment and --contiguous exclude each other\n");
+        return 1;
+    }
+    if (o.contiguous)
+    {
+        const std::size_t kept = useUpSmallFreeBlocks();
+        if (kept == 0)
+        {
+            std::fprintf(stderr, "--contiguous: not available on this system\n");
+            return 1;
+        }
+        std::fprintf(stderr, "# contiguous: %.2f GiB of small free blocks used up\n",
+                     static_cast<double>(kept) / (1024.0 * 1024.0 * 1024.0));
+    }
+    if (o.fragmentGiB > 0)
+    {
+        const std::size_t given = fragmentFreeMemory(o.fragmentGiB);
+        if (given == 0)
+        {
+            std::fprintf(stderr, "--fragment: not available on this system\n");
+            return 1;
+        }
+        std::fprintf(stderr, "# fragment: %.1f GiB touched, %.1f GiB given back as single 4 KB pages\n",
+                     o.fragmentGiB, static_cast<double>(given) / (1024.0 * 1024.0 * 1024.0));
+    }
 
     std::FILE* csv = stdout;
     if (!o.csvPath.empty())
