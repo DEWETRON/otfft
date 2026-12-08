@@ -3804,3 +3804,43 @@ The several-thread variant (2^15 to 2^19, rejected) is in `docs/perf-loop.md`, i
 
 Raw results: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-dit-serial/` (`s50-base-*`, `s50-new-*`: the
 A/B rounds; `s50-fftw-t1.csv`: FFTW).
+
+### Second CPU: Core Ultra 7 268V (Lunar Lake)
+
+Measured 2026-12-08 on a notebook on mains power: 4 performance cores and 4 low-power efficiency cores, no SMT,
+12 MiB L3. Windows 11, power plan "Ultimate Performance". Master before D50 (`a75c0c5`) against master with D50
+(`6f6828a`), the same `otfft_bench` arguments as above, alternating, 3 rounds, medians, new over master, fresh /
+resident. Two builds:
+
+*   **WSL:** WSL 2 (Ubuntu), GCC 15.2.0, Release, FFTW 3.3.10. Pinned with `taskset` inside the virtual machine
+    only; noisier (single rounds up to 17% off the median).
+*   **Windows:** MSVC 19.44, Release, without FFTW. Pinned to one performance core (by its Windows CPU-set efficiency
+    class) at high priority.
+
+Lengths outside 2^20 to 2^22 run the same code in both binaries; their spread (0.92 to 1.08) is the noise floor.
+
+| N | real, WSL | real, Windows | dct, WSL | dct, Windows |
+| ---: | ---: | ---: | ---: | ---: |
+| 262,144 | 0.99 / 0.94 | 0.95 / 0.96 | 0.98 / 0.98 | 0.93 / 0.92 |
+| 524,288 | 1.00 / 1.00 | 0.99 / 1.00 | 1.01 / 1.01 | 0.95 / 0.93 |
+| 1,000,000 | 1.00 / 1.08 | 0.97 / 0.99 | 1.08 / 0.92 | 0.98 / 0.98 |
+| 2^20 | 0.95 / 0.98 | 1.04 / 1.04 | 0.97 / 1.07 | 1.02 / 1.02 |
+| 2^21 | **0.85 / 0.83** | **0.86 / 0.86** | 0.95 / 0.93 | **0.89 / 0.88** |
+| 2^22 | **0.76 / 0.66** | **0.69 / 0.67** | **0.85 / 0.84** | **0.90 / 0.88** |
+| 2^23 | 1.00 / 0.98 | 0.97 / 0.97 | 1.02 / 1.01 | 0.96 / 0.97 |
+| 2^24 | 1.02 / 1.02 | 1.01 / 1.00 | 1.01 / 0.97 | 0.96 / 0.99 |
+
+Against FFTW-measure (WSL, FFTW measured once with the D50 binary), OTFFT / FFTW, master -> D50:
+
+| N | real | dct |
+| ---: | ---: | ---: |
+| 2^20 | 1.45 / 1.50 -> 1.46 / 1.50 | 0.86 / 0.80 -> 0.84 / 0.85 |
+| 2^21 | 1.44 / 1.27 -> **1.22 / 1.14** | 0.95 / 0.91 -> 0.90 / 0.85 |
+| 2^22 | 1.69 / 1.83 -> **1.28 / 1.22** | 0.81 / 0.84 -> 0.69 / 0.69 |
+
+D50 holds at 2^21 and 2^22 (12 to 34% faster on both builds). At 2^20 it gains nothing on this CPU: neutral with
+GCC, 4% slower with MSVC, against 17 to 23% faster on the Ryzen 9 3900X. The rule stays as it is (see D50, "Revisit
+when").
+
+Raw results: `docs/benchmark-data/2026-12-08-coreultra7-268v/` (`wsl/`, `windows/`: `base-r*`, `new-r*` the A/B
+rounds, `summary.txt` the medians and spread, `machine.txt` the machine; `wsl/fftw.csv`: FFTW).

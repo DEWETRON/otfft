@@ -1029,7 +1029,10 @@ D50: The real FFT by decimation in time with one thread at 2^20 to 2^22
     cache, but up to 2.0x slower when the input was just written by one thread, and the DCT 1.2 to 2.5x slower (the
     gather moves the input across the CCXs). With one thread: 2^19 (real 1.21 to 1.26), 1,000,000 (1.16 to 1.28),
     2^23 and 2^24 (real 1.03 to 1.13; the DCT gained 0.76 to 0.85 there, but a rule per kind was not worth it).
-*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); AVX-512 unmeasured. A plan of these lengths holds about 16N bytes
+*   **Limit:** measured on two CPUs: Ryzen 9 3900X (above) and Core Ultra 7 268V (Lunar Lake, GCC under WSL and
+    MSVC, 2026-12-08): 2^21 0.83 to 0.86, 2^22 0.66 to 0.76, but 2^20 0.95 to 1.04 there (`docs/benchmarks.md`,
+    "Second CPU"). AVX-512 unmeasured. A plan of these lengths holds about 16N bytes
     more (work array and twiddle table). The output must be 16-byte aligned (as everywhere in OTFFT).
 *   **Revisit when:** sub-FFTs that read the input with a stride (no gather) or a radix-16 combining pass are tried,
-    or another CPU is measured; then also 2^23, 2^24 and the DCT.
+    or another CPU is measured; then also 2^23, 2^24 and the DCT. If 2^20 does not gain on a third CPU either, drop
+    it from the rule or tie it to the L3 size.

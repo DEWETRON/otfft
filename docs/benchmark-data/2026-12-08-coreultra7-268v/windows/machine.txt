@@ -1,0 +1,8 @@
+cpu: Intel(R) Core(TM) Ultra 7 268V
+cores/threads: 8 / 8
+L2 KB: 14336  L3 KB: 12288
+efficiency class per logical CPU: 0=1 1=1 2=1 3=1 4=0 5=0 6=0 7=0
+pinned to logical CPU 2
+power plan: GUID des Energieschemas: db49dac5-1c42-4bb1-a396-b6aa9bc0b37b  (Ultimative Leistung)
+battery status: 2 (2 = on AC)
+os: Microsoft Windows 11 Enterprise 10.0.26300
