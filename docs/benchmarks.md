@@ -2289,8 +2289,8 @@ and run `otfft_bench_upstream` with the same options; `benchmarks/compare_upstre
 turns pairs of CSV files into the ratio tables above. `--min-n N` skips
 smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
 `--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
-`--input fresh,resident`, `--fftw-time-limit SECONDS`, `--fragment GIB` or `--contiguous` (the physical memory
-layout, Linux only, D51). `--kinds real` or `dct` together with
+`--input fresh,resident`, `--fftw-time-limit SECONDS`, `--fragment GIB`, `--scatter GIB` or `--contiguous` (the
+physical page layout, Linux only, D51, D53). `--kinds real` or `dct` together with
 `--sizes pow2all` stops at N = 2 (see "Problems found"); add `--min-n 4`.
 
 The raw results and logs of this run are in
@@ -3849,6 +3849,9 @@ rounds, `summary.txt` the medians and spread, `machine.txt` the machine; `wsl/ff
 Scattered and contiguous physical memory (D51)
 ----------------------------------------------
 
+**Corrected by D53:** the cause is L2 cache-set conflicts, not the TLB, and contiguous pages are a bad case for
+TwoPhase; see "Physical page layout: the cause and a random state (D53)". The measurements below stand.
+
 Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, master `712a68c` with the new options, 2026-12-08, after a day
 of use (`--contiguous` used up 4.8 to 5.1 GiB of small free blocks). `otfft_bench --kinds complex,real,dct --sizes
 pow2all,smooth --min-n 262144 --input fresh,resident --threads T --lib L`, once with `--contiguous` and once with
@@ -3891,6 +3894,9 @@ Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/memory-state/` (`c
 DIF16 with one thread at 2^23 and 2^24 (D52)
 --------------------------------------------
 
+**Revisited by D53:** both states below are bad for TwoPhase. With pages in random order TwoPhase is faster at 2^23
+and 2^24 (DIF16 needs 1.41 to 1.46 times its time); D52 is kept for now, see D53.
+
 Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, 2026-12-08. Base: the D51 branch (`37ea791`, algorithms as
 master); new: DIF16 with one thread at 2^23 and 2^24. `otfft_bench --threads 1 --input fresh,resident --kinds
 complex,real,dct --sizes pow2all --min-n 2097152 --lib OTFFT-avx2`, pinned to one core, once with `--contiguous` and
@@ -3912,3 +3918,60 @@ three rounds, 0.97 / 0.98 scattered).
 
 Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/serial-dif16/` (`contiguous-*`, `fragment-*`;
 `base`, `new`, rounds `r1` to `r3`).
+
+Physical page layout: the cause and a random state (D53)
+---------------------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, 2026-12-08, right after a reboot (then one build). Master
+`1b632e1` with `--scatter`. `otfft_bench --input fresh,resident --kinds complex,real,dct --sizes pow2all --min-n
+1048576 --lib OTFFT-avx2 --threads T`, one thread pinned (`taskset -c 2`), in four states, two rounds each: no option,
+`--contiguous`, `--fragment 8` (every other page given back), `--scatter 8` (a random half given back).
+
+**Counters**, complex 2^22, one thread (TwoPhase), per transform, from a test program that prepares the free memory
+the same way (`counters/layout-driver.cpp`):
+
+| state | time | cycles | TLB misses | L2 misses |
+| --- | ---: | ---: | ---: | ---: |
+| none (fresh machine) | 51 ms | 224 M | 3.2 M | 4.5 M |
+| random half (`--scatter`) | 58 ms | 258 M | 3.2 M | 5.7 M |
+| contiguous (`--contiguous`) | 100 to 104 ms | 456 M | 3.2 M | 8.9 M |
+| every other page (`--fragment`) | 187 to 195 ms | 839 M | 3.2 M | 14.5 M |
+
+**One thread**, resident, ms, rounds 1 / 2:
+
+| N | none | contiguous | every other | random |
+| --- | ---: | ---: | ---: | ---: |
+| complex 2^20 | 11.7 / 11.5 | 14.3 / 14.4 | 16.8 / 18.3 | 11.9 / 11.7 |
+| complex 2^21 | 26.0 / 25.1 | 78.2 / 78.5 | 97.1 / 110.4 | 25.3 / 25.0 |
+| complex 2^22 | 50.2 / 51.4 | 107.9 / 107.2 | 158.6 / 173.5 | 48.1 / 48.1 |
+| complex 2^23 (DIF16) | 153.3 / 153.6 | 157.8 / 163.5 | 154.5 / 154.7 | 153.6 / 153.1 |
+| complex 2^24 (DIF16) | 336.2 / 325.0 | 466.1 / 464.6 | 326.7 / 327.7 | 318.3 / 316.1 |
+| real 2^23 (inner 2^22) | 61.2 / 60.3 | 126.1 / 124.8 | 245.8 / 250.0 | 59.9 / 59.3 |
+| real 2^24 (inner 2^23, DIF16) | 187.6 / 187.5 | 233.6 / 232.4 | 183.7 / 190.7 | 188.5 / 188.8 |
+| DCT 2^23 | 94.4 / 88.0 | 192.7 / 191.7 | 290.4 / 280.1 | 88.3 / 87.7 |
+| DCT 2^24 | 288.0 / 240.5 | 393.2 / 393.1 | 260.2 / 237.2 | 234.9 / 234.7 |
+
+**12 threads**, resident, ms, rounds 1 / 2:
+
+| N | none | contiguous | every other | random |
+| --- | ---: | ---: | ---: | ---: |
+| complex 2^20 | 1.5 / 1.5 | 2.4 / 2.4 | 3.1 / 3.4 | 1.5 / 1.6 |
+| complex 2^22 | 14.9 / 15.5 | 19.9 / 19.8 | 22.5 / 50.9 | 15.6 / 15.4 |
+| complex 2^24 | 61.6 / 67.0 | 96.4 / 94.1 | 139.0 / 362.4 | 61.8 / 69.2 |
+| real 2^22 | 10.9 / 11.3 | 14.6 / 11.5 | 16.0 / 17.5 | 11.0 / 11.7 |
+| real 2^24 | 53.5 / 56.0 | 70.1 / 70.7 | 79.1 / 121.2 | 55.8 / 55.8 |
+| DCT 2^24 | 110.6 / 115.2 | 124.5 / 126.7 | 134.8 / 181.4 | 117.2 / 111.4 |
+
+**D52 revisited:** TwoPhase forced at 2^23 and 2^24 with one thread (`twophase-23-24.txt`), DIF16 / TwoPhase (median of
+2 rounds, resident): no option complex 2^23 1.43, 2^24 1.41, real 2^24 1.23; random complex 2^23 1.44, 2^24 1.41, real
+2^24 1.46, DCT 2^24 1.27. In the contiguous and every-other states DIF16 needs 0.26 to 0.69 of TwoPhase's time (D52).
+
+**Against FFTW**, random pages, one thread, complex, resident (FFTW-measure with `--scatter 8`): 2^20 0.99, 2^21 0.98,
+2^22 0.92, 2^23 1.43, 2^24 1.39 (the last two DIF16).
+
+Without an option and with random pages the times agree; contiguous memory makes TwoPhase 1.2 to 3.1 times slower
+with one thread and 1.3 to 1.6 times with 12, every other page more. DIF16 depends little on the state. The L2 misses,
+not the TLB misses, follow the time.
+
+Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/page-layout/` (`STATE-tT-rR.csv`; `*-twophase-*`: with
+`twophase-23-24.txt`; `scatter-t1-fftw.csv`; `counters/`: the counter runs and their test program).

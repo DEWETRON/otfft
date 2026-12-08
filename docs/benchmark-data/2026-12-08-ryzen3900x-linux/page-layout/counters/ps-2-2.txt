@@ -1,0 +1,5 @@
+# started on Tue Dec  8 20:56:53 2026
+
+25442534108,,cycles,5689892912,100,00,,
+13176976,,dTLB-load-misses,5689892912,100,00,,
+78863659,,l2_cache_req_stat.ic_dc_miss_in_l2,5689892912,100,00,,

@@ -1,0 +1,8 @@
+state=0 n=4194304 best 51.1 ms
+state=0 n=4194304 best 50.7 ms
+state=1 n=4194304 best 104.0 ms
+state=1 n=4194304 best 100.3 ms
+state=2 n=4194304 best 194.7 ms
+state=2 n=4194304 best 186.7 ms
+state=3 n=4194304 best 58.5 ms
+state=3 n=4194304 best 58.2 ms

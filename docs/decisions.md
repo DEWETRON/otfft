@@ -1051,9 +1051,9 @@ D51: The benchmark measures with scattered and with contiguous physical memory
     and at 480 to 736 ms in `otfft_bench` (Ryzen 9 3900X). The difference was the physical memory: TwoPhase (D35) and
     SixStep read and write columns 32 to 64 KB apart, one cache line per 4 KB page and visit, which is cheap only while
     the pages are contiguous (the CPU then holds several pages in one TLB entry). On scattered pages (a test program that
-    first scattered 2 GiB) TwoPhase took 3.9 times as long at 2^22 and 1.8 times at 2^24, FFTW 1.0 to 1.1 times; in the
-    benchmark grid DIF16 took 0.8 to 1.0 times its time with contiguous memory (its strided passes work on 64 columns at a time through a buffer). Whether a benchmark saw the
-    fast or the slow case depended on what had run before on the machine, also inside the same `otfft_bench` run
+    first scattered 2 GiB) TwoPhase took 3.9 times as long at 2^22 and 1.8 times at 2^24, FFTW 1.0 to 1.1 times (its
+    strided passes work on 64 columns at a time through a buffer); in the benchmark grid DIF16 took 0.8 to 1.0 times its
+    time with contiguous memory. Whether a benchmark saw the fast or the slow case depended on what had run before on the machine, also inside the same `otfft_bench` run
     (setup and the PocketFFT reference scatter memory). With one thread and scattered memory OTFFT was 2.3 to 5.1 times
     slower than FFTW from 2^22. Data: `docs/benchmarks.md`, "Scattered and contiguous physical memory (D51)".
 *   **Rejected:** dropping the page cache or compacting memory (`/proc/sys/vm/compact_memory`; needs root, and the
@@ -1064,6 +1064,9 @@ D51: The benchmark measures with scattered and with contiguous physical memory
     merges the TLB entries of contiguous pages); Intel CPUs may be less sensitive to the difference.
 *   **Revisit when:** a TwoPhase with wider strided passes (batches of columns through a buffer) is tried; on another CPU;
     if a way to compact memory without root is found.
+*   **Superseded in part** by D53: the cause is not the TLB but L2 cache-set conflicts, and contiguous pages are the bad
+    case, not the good one. `--contiguous` does not model a freshly started machine, and `--fragment` (every other page)
+    is a bad case of its own; `--scatter` models mixed free memory. The options stay as described above.
 
 D52: DIF16 with one thread at 2^23 and 2^24
 -------------------------------------------
@@ -1084,3 +1087,37 @@ D52: DIF16 with one thread at 2^23 and 2^24
     2^22, code unchanged) came out at 1.05 / 1.06 with contiguous memory in all three rounds, 0.97 / 0.98 with
     scattered memory: a difference of the binaries, not of the rule.
 *   **Revisit when:** TwoPhase gets wider strided passes (batches of columns through a buffer, D51), or on another CPU.
+*   **Evidence revisited** by D53: the A/B above used only the two states that are bad for TwoPhase. With pages in random
+    order (`--scatter`, and a freshly started machine) TwoPhase needs only 0.69 to 0.71 of DIF16's time at 2^23 and 2^24.
+    D52 is kept for now: DIF16 takes about the same time in every state, TwoPhase between 0.7 and 3.8 times DIF16's.
+    Revisit when TwoPhase no longer depends on the page layout.
+
+D53: TwoPhase depends on the physical page layout through L2 cache-set conflicts; `otfft_bench --scatter`
+---------------------------------------------------------------------------------------------------------
+*   **What:** (1) The explanation of D51 is corrected: TwoPhase's slowdown with some physical page layouts comes from L2
+    cache-set conflicts, not from TLB misses, and physically contiguous memory is a bad case, not the good one. (2) New
+    option `otfft_bench --scatter GIB` (Linux only): touches GIB of memory and gives back a random half of its 4 KB pages
+    (fixed seed), so the arrays the runs allocate get pages of all page colours in random order, as on a machine whose
+    free memory is mixed. The comments of `--fragment` and `--contiguous` say what they model. (3) D52 is kept, with its
+    evidence revisited.
+*   **Why:** after a reboot on 2026-12-08 the one-thread complex FFT of 2^22 (TwoPhase) took 54 ms without an option,
+    129 ms with `--contiguous` and 263 ms with `--fragment 8`: `--contiguous` was the slow case on a fresh machine,
+    which contradicts D51. Counters per transform at 2^22 (one thread, Ryzen 9 3900X; a test program that prepares the
+    free memory like the options): TLB misses 3.2 M in all four states; L2 misses 4.5 M without preparation, 5.7 M with
+    the random half, 8.9 M contiguous, 14.5 M every other page; the cycles follow the L2 misses (224, 258, 456, 839 M).
+    The L2 cache is indexed by physical address. TwoPhase reads and writes columns 32 to 64 KB apart, a power of two:
+    on contiguous memory every access of a column lands in the same few sets, and with every other page given back only
+    half of the page colours are left. Pages in random order spread the accesses over all sets. Four states, one thread,
+    resident: complex 2^22 50 / 108 / 159 to 174 / 48 ms (none / contiguous / every other / random), 2^21 25 / 78 / 97 to
+    110 / 25 ms; DIF16 at 2^23 153 to 164 ms in all four. With 12 threads: complex 2^22 15 / 20 / 22 to 51 / 15 ms. With
+    random pages OTFFT / FFTW with one thread: 0.92 to 0.99 at 2^20 to 2^22, 1.39 to 1.43 at 2^23 and 2^24 (DIF16, D52);
+    with TwoPhase forced there it needs 0.69 to 0.71 of DIF16's time. Data: `docs/benchmarks.md`, "Physical page layout:
+    the cause and a random state (D53)".
+*   **Rejected:** renaming `--contiguous` and `--fragment` (they do what their names say; their meaning for TwoPhase is
+    corrected here); reverting D52 now (30% faster with random pages, but 1.5 to 3.8 times slower with contiguous or
+    every-other pages; DIF16 hardly depends on the layout).
+*   **Limit:** one CPU (Ryzen 9 3900X: 512 KiB L2 per core, 8 ways). Which layout a caller's arrays get depends on the
+    machine: large allocations on a machine with much free memory come from large contiguous blocks, mixed free memory
+    gives pages in random order. The fragment state's 12-thread runs varied up to 2.6 times between two rounds.
+*   **Revisit when:** TwoPhase is changed to avoid the conflicts (padding of its own work array, wider strips); then D52
+    with `--scatter` and `--contiguous`.
