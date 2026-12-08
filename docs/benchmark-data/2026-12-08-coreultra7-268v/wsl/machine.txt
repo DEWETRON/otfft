@@ -1,0 +1,12 @@
+== machine
+Model name:                              Intel(R) Core(TM) Ultra 7 268V
+Thread(s) per core:                      1
+Core(s) per socket:                      8
+Socket(s):                               1
+L2 cache:                                20 MiB (8 instances)
+L3 cache:                                12 MiB (1 instance)
+governor: ?
+power: 1 (1 = on AC)
+kernel: 6.6.114.1-microsoft-standard-WSL2
+WSL: yes (pinning is inside the VM only)
+ 11:57:26 up 20 min,  1 user,  load average: 1.63, 2.20, 1.72

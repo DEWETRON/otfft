@@ -34,6 +34,7 @@ real 1,000,000 0.76 / 0.78; DCT 1,000,000 0.95 / 0.96; complex 2^20 0.71 / 0.64,
 **After the stop:** iterations 20 and 21 tried FFTW's structure for the real FFT (decimation in time with a combining
 pass, branch `perf/real-dit`): faster with the input in the cache, slower with input just written by one thread and in
 the DCT; refuted. Iteration 22 kept it with one thread at 2^20 to 2^22 (D50, branch `perf/real-dit-serial`).
+Iteration 23 checked D50 on a Core Ultra 7 268V: 2^21 and 2^22 hold, 2^20 is neutral there.
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -569,3 +570,21 @@ Started on request after the summary above, as the "larger design change" named 
     passes. Data: `docs/benchmark-data/2026-12-04-ryzen3900x-linux/real-dit-serial/`.
 *   **Next candidates:** the remaining one-thread gap (1.15 to 1.25) needs sub-FFTs that read the input with a stride
     and a radix-16 combine; 2^23 / 2^24 for the DCT only.
+
+### 23. 2026-12-08, D50 on a second CPU (Core Ultra 7 268V)
+
+*   **Question:** does D50 hold on a CPU with a different cache (12 MiB L3, no CCX split)? The streaming stores from
+    2^20 were tuned on the 3900X.
+*   **Test:** master before (`a75c0c5`) and after D50 (`6f6828a`), same arguments as iteration 22, 3 alternating
+    rounds, one thread pinned. Two builds on the same notebook: GCC 15.2.0 under WSL 2 (with FFTW) and MSVC 19.44
+    on Windows (pinned to a performance core by its CPU-set efficiency class).
+*   **Result (new / master, fresh / resident, WSL; Windows):** real 2^20 0.95 / 0.98; 1.04 / 1.04. 2^21 0.85 / 0.83;
+    0.86 / 0.86. 2^22 0.76 / 0.66; 0.69 / 0.67. DCT 2^20 0.97 / 1.07; 1.02 / 1.02, 2^21 and 2^22 0.84 to 0.95.
+    Unchanged lengths 0.92 to 1.08 (noise). Against FFTW (WSL): real 2^21 1.44 / 1.27 -> 1.22 / 1.14, 2^22 1.69 /
+    1.83 -> 1.28 / 1.22, 2^20 unchanged at 1.46 / 1.50.
+*   **Conclusion:** D50 kept as it is: 2^21 and 2^22 hold on both CPUs, 2^20 gains 17 to 23% on the 3900X and is
+    neutral (within the noise, at most 4% slower with MSVC) on Lunar Lake. Noted in D50 ("Limit", "Revisit when").
+    Data: `docs/benchmark-data/2026-12-08-coreultra7-268v/`, `docs/benchmarks.md` "Second CPU".
+*   **Pitfalls:** the Windows bench prints "optimised build: NO" with MSVC (it tests GCC's `__OPTIMIZE__`); the
+    build was Release. Windows PowerShell 5.1 writes `Tee-Object` files as UTF-16 and formats numbers in the
+    user's locale; the filed `windows/summary.txt` was recomputed from the CSVs.
