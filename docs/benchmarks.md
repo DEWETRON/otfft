@@ -3887,3 +3887,28 @@ TLB). With one thread DIF16 is faster than TwoPhase at 2^23 and 2^24 in both sta
 
 Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/memory-state/` (`contiguous-*`, `fragment-*`: `t1` /
 `t12` threads; `*-dif16.*`: OTFFT with `dif16.txt`; the `.log` files hold the environment lines).
+
+DIF16 with one thread at 2^23 and 2^24 (D52)
+--------------------------------------------
+
+Ryzen 9 3900X, Linux, GCC 15.2.0, Release, `schedutil`, 2026-12-08. Base: the D51 branch (`37ea791`, algorithms as
+master); new: DIF16 with one thread at 2^23 and 2^24. `otfft_bench --threads 1 --input fresh,resident --kinds
+complex,real,dct --sizes pow2all --min-n 2097152 --lib OTFFT-avx2`, pinned to one core, once with `--contiguous` and
+once with `--fragment 8`, base and new alternating, 3 rounds, medians, new over base, fresh / resident:
+
+| N | contiguous | scattered |
+| --- | ---: | ---: |
+| complex 2^21, 2^22 (unchanged) | 1.00 to 1.01 | 0.98 to 0.99 |
+| complex 2^23 | **0.67 / 0.65** | **0.34 / 0.33** |
+| complex 2^24 | **0.69 / 0.68** | **0.27 / 0.26** |
+| real 2^21 to 2^23 (unchanged) | 0.97 to 1.06 | 0.97 to 1.00 |
+| real 2^24 (inner 2^23) | **0.56 / 0.55** | **0.34 / 0.33** |
+| DCT 2^21 to 2^23 (unchanged) | 0.99 to 1.01 | 0.97 to 1.00 |
+| DCT 2^24 | 1.01 / 1.01 | **0.52 / 0.51** |
+
+Base times with scattered memory: complex 2^24 1,267 ms, real 2^24 564 ms; with DIF16 about 330 and 186 ms (FFTW in
+the D51 grid: 256 and 140 ms). The real FFT of 2^23 runs the same code in both binaries (1.05 / 1.06 contiguous in all
+three rounds, 0.97 / 0.98 scattered).
+
+Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/serial-dif16/` (`contiguous-*`, `fragment-*`;
+`base`, `new`, rounds `r1` to `r3`).

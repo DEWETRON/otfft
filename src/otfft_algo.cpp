@@ -121,9 +121,10 @@ namespace OTFFT_NAMESPACE
         // do not use threads there (their OMP_THRESHOLD is above these lengths).
         const int THREADED_MIN_LOG = 15;
 
-        // From this length (log2) to Tuning::TWOPHASE_MAX_LOG the AVX2 and AVX-512 backends use
-        // TwoPhase with one thread as well (D43).
+        // From SERIAL_TWOPHASE_MIN_LOG to SERIAL_TWOPHASE_MAX_LOG (log2) the AVX2 and AVX-512 backends use
+        // TwoPhase with one thread as well (D43); above it DIF16 (D52).
         const int SERIAL_TWOPHASE_MIN_LOG = 20;
+        const int SERIAL_TWOPHASE_MAX_LOG = 22;
 
         // The table is chosen when the plan is made, from the OpenMP thread count at that time.
         // realInner: the plan is the complex FFT of length N/2 inside the real FFT (RFFT), whose
@@ -166,8 +167,14 @@ namespace OTFFT_NAMESPACE
             // 0.79-0.83 of the time of DIF8 at 2^20 and 2^21 and 0.61-0.63 of DIF16 at 2^22: each phase
             // works on child FFTs that fit in the cache, where the table's radix 8 and 16 make one pass
             // over the whole array per step. From 2^17 to 2^19 it is 1.15-1.9 times slower than DIF8.
-            if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
+            if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= SERIAL_TWOPHASE_MAX_LOG)
                 return 8;
+            // At 2^23 and 2^24 with one thread DIF16 (D52, Ryzen 9 3900X): TwoPhase reads and writes columns 32 to
+            // 64 KB apart and needs about twice its time when the physical pages are scattered, as in a program that
+            // has run for a while; DIF16 passes over the array in order and took 0.26 to 0.34 of TwoPhase's time
+            // there, and 0.55 to 0.69 with contiguous pages (D51). D46 had extended TwoPhase to these lengths.
+            if (!threaded && log_N > SERIAL_TWOPHASE_MAX_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
+                return 5;
 #endif
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
         }
