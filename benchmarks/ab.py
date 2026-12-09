@@ -37,7 +37,7 @@ per-process times (the column median_ns): the ratio variant / baseline, a 95% bo
 interval of that ratio (processes resampled, 2000 times, fixed seed), the chance that a
 process of the variant is faster than one of the baseline, and the spread of each variant
 (slowest / fastest process), and the processes per variant an interval of about
-+-gain/2 would need, estimated from the spread of the log times. Verdict, with the keep rule's limits (--gain 0.05, --loss 0.03):
++-gain/2 would need, scaled from the width of the interval measured. Verdict, with the keep rule's limits (--gain 0.05, --loss 0.03):
 
   faster   the interval is below 1 and the ratio at most 1 - gain
   slower   the interval is above 1 and the ratio at least 1 + loss
@@ -208,15 +208,13 @@ def chance_faster(a, b):
     return wins / (len(a) * len(b))
 
 
-def processes_needed(a, b, gain):
-    """Processes per variant for a 95% interval of about +-gain/2 around the ratio, from the spread
-    of the log times (the median of K values has about 1.25 times the standard error of their mean)."""
-    if len(a) < 2 or len(b) < 2:
-        return float("nan")
-    la, lb = [math.log(x) for x in a], [math.log(x) for x in b]
-    s = math.sqrt((statistics.variance(la) * (len(la) - 1) + statistics.variance(lb) * (len(lb) - 1))
-                  / (len(la) + len(lb) - 2))
-    return max(2, math.ceil(2 * (1.96 * 1.2533 * s / (gain / 2)) ** 2))
+def processes_needed(a, b, lo, hi, gain):
+    """Processes per variant for a 95% interval of about +-gain/2, scaled from the interval measured
+    (its width goes with 1/sqrt(K)). Robust: a few outlying processes hardly widen the interval of a
+    median, though they inflate a standard deviation."""
+    k = min(len(a), len(b))
+    half = (math.log(hi) - math.log(lo)) / 2
+    return max(2, math.ceil(k * (half / math.log(1 + gain / 2)) ** 2))
 
 
 def verdict(ratio, lo, hi, gain, loss):
@@ -267,7 +265,7 @@ def summarize(directory, variants, args):
                 "base_ms": statistics.median(b) / 1e6, "variant_ms": statistics.median(a) / 1e6,
                 "base_spread": max(b) / min(b), "variant_spread": max(a) / min(a),
                 "ratio": ratio, "ci_lo": lo, "ci_hi": hi, "p_faster": chance_faster(a, b),
-                "needed": processes_needed(a, b, args.gain),
+                "needed": processes_needed(a, b, lo, hi, args.gain),
                 "verdict": verdict(ratio, lo, hi, args.gain, args.loss),
             })
     write_csv(os.path.join(directory, "summary.csv"), table)

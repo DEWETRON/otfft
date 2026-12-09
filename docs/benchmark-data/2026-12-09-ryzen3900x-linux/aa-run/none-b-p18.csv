@@ -1,0 +1,9 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,complex,pow2all,2097152,1,23785938.0,23753388.0,9257.6,16878.5,6.24e-16,1,ok,0.0,resident
+PocketFFT,complex,pow2all,2097152,1,69719420.0,69501178.0,3158.4,122532.8,0,1,ok,0.0,resident
+OTFFT-avx2,complex,pow2all,4194304,1,52765344.0,52726263.0,8743.9,35589.9,7.69e-16,1,ok,0.0,resident
+PocketFFT,complex,pow2all,4194304,1,172935518.0,172433682.0,2667.9,282591.4,0,1,ok,0.0,resident
+OTFFT-avx2,complex,pow2all,8388608,1,153685850.0,153334988.0,6277.0,67935.0,1.15e-15,1,ok,0.0,resident
+PocketFFT,complex,pow2all,8388608,1,370084757.0,369559093.0,2606.7,582137.7,0,1,ok,0.0,resident
+OTFFT-avx2,complex,pow2all,16777216,1,388480225.0,388374245.0,5182.4,133609.6,1.17e-15,1,ok,0.0,resident
+PocketFFT,complex,pow2all,16777216,1,770196580.0,769174290.0,2614.0,1196496.8,0,1,ok,0.0,resident

@@ -1150,14 +1150,23 @@ D55: Benchmark A/B over many fresh processes, `benchmarks/ab.py`
     loop before it. At 2^21 to 2^24 with one thread the same binary in the same state moved by up to 3x between
     processes (D53: the physical pages a process gets decide its L2 set conflicts), so the rounds decided more than
     the change, and the result was inconclusive. A decision needs the distribution over many processes, and a way to
-    see how many are enough. With a spread of 2 to 3x (a standard deviation of about 0.25 in the log times, as in a test
-    with simulated times), an interval of +-2.5% needs about 1,000 processes per variant: the column `needed` shows
-    when more processes cannot settle the question at a reasonable cost.
+    see how many are enough: the column `needed` scales the interval measured to one of +-2.5% (its width goes with
+    1/sqrt(K); a first estimate from the standard deviation of the log times was rejected, because a few outlying
+    processes inflated it tenfold while the interval of the median stayed narrow).
+*   **Validated** by an A/A run on 2026-12-09 (one binary of master `46979b6` as both variants, Ryzen 9 3900X, a
+    freshly started machine, one thread pinned, complex 2^21 to 2^24 resident, 20 processes per variant and state,
+    60 minutes). With `--scatter` and `--contiguous` every row came out "same", ratios 0.998 to 1.005, intervals
+    within 0.992 to 1.011, spreads mostly 1.01 to 1.05 (up to 1.55 with `--contiguous` at 2^24). Without an option two
+    rows stayed "unclear" (2^22: 0.966 to 1.052; 2^24: 0.844 to 1.126): there the machine drifted during the run,
+    2^24 took either about 330 or about 455 ms, more often 330 in the later rounds, after many processes had mixed the
+    free memory. Both variants drifted alike (ratio 1.016 and 0.988), as the random order intends. Data:
+    `docs/benchmarks.md`, "A/A run of the A/B harness (D55)".
 *   **Rejected:** more rounds by hand (no interval, no record of the order); one process running both variants (two
     builds of the library cannot share a process, and in one process the same arrays would favour one variant);
     t-tests on the times (the per-process times are skewed: medians and a bootstrap need no distribution).
 *   **Limit:** Linux for the states other than `none` (the options of D51 / D53); the processes of one run leave the
-    free memory more mixed for the next ones, so `none` means "what the machine gives at that point". Not yet
-    validated on a real A/A run (the same binary as both variants) on this machine.
-*   **Revisit when:** an A/A run shows the real spread; if it needs too many processes, fix the layout instead (for
-    example huge pages for the arrays) or measure in one process with fresh arrays per sample.
+    free memory more mixed for the next ones, so `none` means "what the machine gives at that point" and drifts; decide
+    on `--scatter` and `--contiguous` (20 processes per variant gave +-1% there), and read `none` as a check. One CPU;
+    the 3x spread of iteration 27 came from a machine after a day of fragmenting runs and was not seen here.
+*   **Revisit when:** a run on a used machine needs far more processes than this one; then fix the layout of the
+    arrays instead (huge pages) or measure in one process with fresh arrays per sample.
