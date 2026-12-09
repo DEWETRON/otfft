@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 namespace
@@ -337,4 +338,105 @@ TEST_CASE("TestValgrind")
 }
 #endif
 
+}
+
+namespace
+{
+    std::vector<OTFFT::OptimizationType> backendsToTry()
+    {
+        std::vector<OTFFT::OptimizationType> types{OTFFT::OptimizationType::OPTIMIZED_FFT_AUTO};
+#ifdef OTFFT_WITH_SSE2
+        types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2);
+#endif
+#ifdef OTFFT_WITH_AVX
+        types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512);
+#endif
+        return types;
+    }
+}
+
+TEST_CASE("TestSmallestLengths")
+{
+    // The complex FFT of length 1 has no plan inside; it used to crash, and with it the real FFT
+    // of length 2, whose complex FFT has length 1 (CFFT-24, RFFT-12)
+    for (const auto type : backendsToTry())
+    {
+        CAPTURE(static_cast<int>(type));
+        OTFFT::ComplexFFTPtr fft;
+        try { fft = OTFFT::Factory::createComplexFFT(1, type); }
+        catch (const std::domain_error&) { continue; }   // the CPU lacks this backend
+
+        // complex, N = 1: every function leaves the value as it is (1/N and 1/sqrt(N) are 1)
+        for (int function = 0; function < 8; ++function)
+        {
+            CAPTURE(function);
+            OTFFT::complex_t value[1] = {OTFFT::complex_t(3.0, 4.0)};
+            OTFFT::complex_vector x{value};
+            switch (function)
+            {
+            case 0: fft->fwd(x); break;
+            case 1: fft->fwd0(x); break;
+            case 2: fft->fwdu(x); break;
+            case 3: fft->fwdn(x); break;
+            case 4: fft->inv(x); break;
+            case 5: fft->inv0(x); break;
+            case 6: fft->invu(x); break;
+            default: fft->invn(x); break;
+            }
+            CHECK(value[0].Re == 3.0);
+            CHECK(value[0].Im == 4.0);
+        }
+
+        // real, N = 2: x = {3, -1} has the spectrum {3 + (-1), 3 - (-1)} = {2, 4}
+        auto rfft = OTFFT::Factory::createRealFFT(2, type);
+        const double input[2] = {3.0, -1.0};
+        const double s2 = std::sqrt(2.0);
+        for (int function = 0; function < 4; ++function)
+        {
+            CAPTURE(function);
+            OTFFT::complex_t spectrum[2];
+            double output[2] = {0.0, 0.0};
+            OTFFT::complex_vector y{spectrum};
+            double scale = 1.0;
+            switch (function)
+            {
+            case 0: rfft->fwd(input, y); scale = 0.5; break;
+            case 1: rfft->fwd0(input, y); break;
+            case 2: rfft->fwdu(input, y); scale = 1.0 / s2; break;
+            default: rfft->fwdn(input, y); scale = 0.5; break;
+            }
+            CHECK(spectrum[0].Re == doctest::Approx(2.0 * scale));
+            CHECK(spectrum[0].Im == doctest::Approx(0.0));
+            CHECK(spectrum[1].Re == doctest::Approx(4.0 * scale));
+            CHECK(spectrum[1].Im == doctest::Approx(0.0));
+            // and back with the matching inverse function
+            switch (function)
+            {
+            case 0: rfft->inv(y, output); break;
+            case 1: rfft->invn(y, output); break;
+            case 2: rfft->invu(y, output); break;
+            default: rfft->inv0(y, output); break;
+            }
+            CHECK(output[0] == doctest::Approx(3.0));
+            CHECK(output[1] == doctest::Approx(-1.0));
+        }
+
+        // DCT, N = 2 (it runs the real FFT of length 2): forward and back
+        auto dct = OTFFT::Factory::createDCT(2, type);
+        double values[2] = {3.0, -1.0};
+        dct->fwd(values);
+        dct->inv(values);
+        CHECK(values[0] == doctest::Approx(3.0));
+        CHECK(values[1] == doctest::Approx(-1.0));
+        dct->fwd0(values);
+        dct->invn(values);
+        CHECK(values[0] == doctest::Approx(3.0));
+        CHECK(values[1] == doctest::Approx(-1.0));
+    }
 }
