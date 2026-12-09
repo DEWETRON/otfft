@@ -118,6 +118,9 @@ Rules
     `in` into `x` without changing `in`: its first phase gathers from `in` instead of `x`. `in` must not overlap `x`
     or `y`. The result is that of `fwd0` on a copy of `in`, bit for bit, on every backend with 1 and 12 threads at the
     lengths of CFFT-20 (D48). (`otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`)
+*   **CFFT-24** `[done]` N = 1 works: every forward and inverse function leaves the one value as it is (its DFT,
+    and 1/N and 1/sqrt(N) are 1), on every backend. It used to crash (D54).
+    (`otfft_transform_test: TestSmallestLengths`)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same
@@ -157,6 +160,7 @@ Decided
 *   D15: radix-7 butterfly in the symmetric form (speed only, no change of results).
 *   D16: radix-3 and radix-5 butterflies in the symmetric form (speed only).
 *   D17: threading thresholds at the measured break-even.
+*   D54: N = 1 is the identity, not a crash.
 
 Questions
 ---------

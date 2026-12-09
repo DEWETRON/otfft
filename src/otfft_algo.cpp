@@ -274,16 +274,19 @@ namespace OTFFT_NAMESPACE
 
     void FFT0::fwd(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;   // N = 1 (or 0): the DFT of one value is that value
         obj->fwd(x, y);
     }
 
     void FFT0::fwd0(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;
         obj->fwd0(x, y);
     }
 
     void FFT0::fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) { for (int p = 0; p < N; p++) x[p] = in[p]; return; }
         if (obj->fwd0From(in, x, y)) return;
         // not memcpy: glibc's copies this large bypass the cache, and fwd0 reads x right after
         for (int p = 0; p < N; p++) setpz(x[p], getpz(in[p]));
@@ -292,6 +295,7 @@ namespace OTFFT_NAMESPACE
 
     void FFT0::fwdu(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;
         obj->fwdu(x, y);
     }
 
@@ -302,6 +306,7 @@ namespace OTFFT_NAMESPACE
 
     void FFT0::inv(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;
         obj->inv(x, y);
     }
 
@@ -312,11 +317,13 @@ namespace OTFFT_NAMESPACE
 
     void FFT0::invu(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;
         obj->invu(x, y);
     }
 
     void FFT0::invn(complex_vector x, complex_vector y) const noexcept
     {
+        if (!obj) return;
         obj->invn(x, y);
     }
 

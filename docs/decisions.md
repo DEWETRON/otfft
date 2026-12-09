@@ -1121,3 +1121,17 @@ D53: TwoPhase depends on the physical page layout through L2 cache-set conflicts
     gives pages in random order. The fragment state's 12-thread runs varied up to 2.6 times between two rounds.
 *   **Revisit when:** TwoPhase is changed to avoid the conflicts (padding of its own work array, wider strips); then D52
     with `--scatter` and `--contiguous`.
+
+D54: The complex FFT of length 1 is the identity; the real FFT and the DCT of length 2 work
+------------------------------------------------------------------------------------------
+*   **What:** the complex FFT class keeps no plan for N = 1 (and N = 0); its forward and inverse functions now return
+    without touching the value, and `fwd0From` copies it, instead of calling through the missing plan. With that the
+    real FFT of length 2, whose complex FFT has length 1, and the DCT of length 2 work. Spec CFFT-24, RFFT-12, DCT-7.
+*   **Why:** `createComplexFFT(1)`, `createRealFFT(2)` and `createDCT(2)` crashed with a segmentation fault in the first
+    transform (found on 2026-11-30, `docs/benchmarks.md`, "Problems found", 6). `otfft_bench --sizes pow2all` with the
+    real FFT and the DCT stopped at N = 2 and needed `--min-n 4`. The DFT of one value is that value, and every
+    normalisation (1/N, 1/sqrt(N)) is 1 there, so there is nothing to compute.
+*   **Rejected:** rejecting N = 1 in `setup` with an exception (the public functions have no error path, and other
+    lengths work without one); a special case in the real FFT for N = 2 only (the complex FFT of length 1 would still
+    crash).
+*   **Limit:** odd N for the real FFT and the DCT is unchanged (asserted in debug builds, not defined).

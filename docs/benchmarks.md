@@ -2251,7 +2251,8 @@ Problems found
     between libraries need to know.
 6.  **Real FFT and DCT of length 2** (found on 2026-11-30). `createRealFFT(2)` and `createDCT(2)` crash with a
     segmentation fault in the first forward transform (`RFFT::fwd0`; the half-length complex FFT has length 1
-    and no object for it, by reading the code). Length 4 and 8 work. **Not fixed.**
+    and no object for it, by reading the code). Length 4 and 8 work. **Fixed** (D54): the complex FFT of length 1
+    leaves its value as it is, and the real FFT and the DCT of length 2 work.
 
 Caveats
 -------
@@ -2291,7 +2292,7 @@ smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
 `--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
 `--input fresh,resident`, `--fftw-time-limit SECONDS`, `--fragment GIB`, `--scatter GIB` or `--contiguous` (the
 physical page layout, Linux only, D51, D53). `--kinds real` or `dct` together with
-`--sizes pow2all` stops at N = 2 (see "Problems found"); add `--min-n 4`.
+`--sizes pow2all` stopped at N = 2 before D54 (see "Problems found"); older scans use `--min-n 4`.
 
 The raw results and logs of this run are in
 `docs/benchmark-data/2026-11-23/`; the upstream comparison is in

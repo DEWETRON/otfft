@@ -19,6 +19,8 @@ Rules
     thread count, and on several threads from there on. The result does not depend on the thread
     count, and `invn` after `fwd0` gives back the input. (D30.)
     (`otfft_omp_threshold_test: TestDctAroundThreshold`)
+*   **DCT-7** `[done]` N = 2 works (it runs the real FFT of length 2, RFFT-12): `inv` after `fwd` and `invn` after
+    `fwd0` give back the input, on every backend. It used to crash (D54). (`otfft_transform_test: TestSmallestLengths`)
 
 Seen in upstream
 ----------------
@@ -29,6 +31,7 @@ Decided
 -------
 
 *   D2.
+*   D54: N = 2 works.
 
 Questions
 ---------

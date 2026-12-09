@@ -42,8 +42,7 @@ Rules
     conjugates of the lower half) in the split step itself, not in a separate pass over the output (D44). Every bin
     of `fwd`, `fwd0`, `fwdu` and `fwdn` matches the complex FFT of the same data, for N from 4, lengths that are
     not powers of two (1,000,000 among them, D47), and on both sides of 2^20 with 1, 4 and 8 threads.
-    (`otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`) N = 2 crashes (the complex FFT
-    of length 1 inside has no plan), before and after D44; not covered by a test.
+    (`otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`) N = 2 as well (RFFT-12).
 *   **RFFT-10** `[done]` From N = 2^20 the forward functions do not copy the input into the output first when
     the complex FFT of length N/2 is TwoPhase: its first phase reads `x`, seen as N/2 complex values, itself (D45).
     `x` is not changed (RFFT-1). The same holds at any length that is not a power of two when the complex FFT of
@@ -61,6 +60,11 @@ Rules
     FFT of its length, follows. (`otfft_realdit_test: TestRealDitDefaultRule,
     TestRealDitWholeSpectrumAllForwardFunctions, TestRealDitInverseRoundTrip,
     TestRealDitPlanSurvivesThreadCountChange`)
+*   **RFFT-12** `[done]` N = 2 works: the four forward functions give x[0] + x[1] and x[0] - x[1] with their
+    scale, and the matching inverse functions give back x, on every backend. It used to crash in the first
+    transform, because the complex FFT of length 1 inside had no plan (D54, CFFT-24).
+    (`otfft_transform_test: TestSmallestLengths`; `otfft_omp_threshold_test:
+    TestRealFftWholeSpectrumAllForwardFunctions`)
 
 Seen in upstream
 ----------------
@@ -71,6 +75,7 @@ Decided
 -------
 
 *   D2.
+*   D54: N = 2 works.
 
 Questions
 ---------
