@@ -39,6 +39,8 @@ Iteration 24 found that TwoPhase depends on the physical memory layout (scattere
 thread); `otfft_bench` gets `--fragment` and `--contiguous` (D51). Iteration 25: one thread at 2^23 and 2^24 back to DIF16 (D52).
 Iteration 26 corrected the cause: L2 cache-set conflicts, not the TLB; contiguous pages are a bad case for TwoPhase,
 pages in random order a good one; `--scatter` added; D52 kept for its robustness (D53).
+Iteration 27 tried strips of 16 columns for one-thread TwoPhase plans from 2^21: **inconclusive**, not merged (code on
+local branch `perf/twophase-serial-strips`, fc5a1fc).
 
 **Still open** (>= 1.10, 12 threads unless noted): complex 65,536 resident 1.14; complex 100,000 resident about 1.8
 (was 2.44); real 65,536 resident 1.54; real 100,000 resident 2.16; real 262,144 resident 1.54. One thread: real 2^20
@@ -642,3 +644,38 @@ Started on request after the summary above, as the "larger design change" named 
     gains 1.5 to 3.8 times. Kept D52 for its robustness (user's decision); D51 and D52 marked.
 *   **Next:** TwoPhase without the conflicts: pad its own work array (the rows of y) and / or wider strips; measure in
     all four states; then revisit D52.
+
+### 27. 2026-12-08, TwoPhase with wider strips for one thread: inconclusive
+
+*   **Hypothesis:** TwoPhase's strips of C = 4 columns read and write one 64-byte line per strided row; wider strips put
+    several lines of a row into the same strip and should depend less on the physical page layout (D53).
+*   **Prototype** (TwoPhase's two passes with C, M and padding of the work array as parameters, same buffers for all
+    variants in one process, four states as in D53, 2 rounds; error <= 1.2e-15 against the library). One thread,
+    geometric mean over states and rounds, ms: 2^21 library 34.8, C = 8 27.0, C = 16 27.5; 2^22 82.4 / 60.8 / 58.8;
+    2^23 (library DIF16) 171.2, C = 16 118.5; 2^24 411.5 (DIF16), C = 16 331.6 (worst run 769 against 590). Padding the
+    work array's rows: no gain. 12 threads: C = 16 1.0 to 1.06 of C = 4 (tiles of 0.5 to 1 MiB per thread crowd the
+    L3), so only one-thread plans were changed.
+*   **Change** (branch `perf/twophase-serial-strips`, local only): plans made with one thread get C = 16 from 2^21
+    (`SerialShape`), and TwoPhase again at 2^23 and 2^24 with one thread (D52 undone); tests for the strip width.
+*   **A/B** (master `3551859` against the branch, one thread pinned, 3 alternating rounds per state, complex / real /
+    DCT from 2^20, resident; new / master per round):
+    *   no option: complex 2^21 0.83-0.88, 2^22 0.81-0.86, 2^23 0.62-0.63, 2^24 0.67-0.74; real 2^24 0.65-0.67
+    *   contiguous: complex 2^21 0.39-0.40, 2^22 0.65, 2^23 0.71, 2^24 0.60-1.05
+    *   every other page: complex 2^21 0.37-0.41, 2^22 0.30-0.51, 2^23 1.09-1.21, 2^24 1.14-1.93
+    *   random half (`--scatter`): complex 2^21 1.12, 2^22 1.42-1.44, 2^23 1.53-1.54, 2^24 2.13-2.17; real 2^23 and
+        2^24 1.38-1.41
+    *   geometric mean over all states and rounds: complex 2^21 0.62, 2^22 0.76, 2^23 0.94, 2^24 1.11; real 2^23 0.74,
+        2^24 0.89; DCT 2^23 0.64, 2^24 0.72. 12 threads (one round, code path unchanged): 0.93 to 1.06 without an
+        option, 0.96 to 1.37 with `--scatter`.
+*   **Cross-check:** master, the branch and the branch with its tiles on 2 MiB huge pages (`madvise`), run once more
+    one after another: with `--scatter` the branch was now fast (complex 2^24 240 ms) and the huge-page variant slow
+    (691 ms); with `--contiguous` the branch was slow at 2^23 / 2^24 (245 / 706 ms) where the A/B had 0.71 / 0.62.
+*   **Result: inconclusive, not kept.** At 2^23 and 2^24 with one thread, the physical addresses a process gets decide
+    more than the strip width: the options fix the kind of layout, not the addresses, and the same binary in the same
+    state moved by up to 3x between processes. The A/B misses the keep rule in the random state (up to 2.2x slower).
+    D52 (DIF16 at 2^23 / 2^24) stays. Data: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/twophase-wide-strips/`
+    (`ab/`: the A/B; `hugepage-tiles/`: the cross-check; `prototype/`: source and output).
+*   **Lesson for measuring:** one-thread timings of TwoPhase from 2^21 need many processes per variant (not 2 or 3), or
+    a fixed physical layout, before a decision.
+*   **Next (if revisited):** a design without power-of-two strides on the caller's array, as FFTW's buffered batches of
+    64 columns; strips of 16 only at 2^21 / 2^22 (large gains in 3 of 4 states) with many more rounds.

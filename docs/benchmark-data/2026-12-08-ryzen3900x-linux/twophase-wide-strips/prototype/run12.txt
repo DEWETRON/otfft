@@ -1,0 +1,240 @@
+state 0, 2^20, threads 12
+  library default                   2.0 ms   err 0.0e+00
+  C=4  (lib shape)                  2.1 ms   err 0.0e+00
+  C=8                               2.1 ms   err 0.0e+00
+  C=16                              2.2 ms   err 0.0e+00
+  C=32                              2.7 ms   err 0.0e+00
+state 1, 2^20, threads 12
+  library default                   2.0 ms   err 0.0e+00
+  C=4  (lib shape)                  2.0 ms   err 0.0e+00
+  C=8                               2.0 ms   err 0.0e+00
+  C=16                              2.1 ms   err 0.0e+00
+  C=32                              3.0 ms   err 0.0e+00
+state 2, 2^20, threads 12
+  library default                   3.0 ms   err 0.0e+00
+  C=4  (lib shape)                  3.3 ms   err 0.0e+00
+  C=8                               3.3 ms   err 0.0e+00
+  C=16                              3.8 ms   err 0.0e+00
+  C=32                              4.5 ms   err 0.0e+00
+state 3, 2^20, threads 12
+  library default                   1.9 ms   err 0.0e+00
+  C=4  (lib shape)                  2.1 ms   err 0.0e+00
+  C=8                               2.0 ms   err 0.0e+00
+  C=16                              2.7 ms   err 0.0e+00
+  C=32                              3.5 ms   err 0.0e+00
+state 0, 2^21, threads 12
+  library default                   6.6 ms   err 0.0e+00
+  C=4  (lib shape)                  6.6 ms   err 0.0e+00
+  C=8                               7.0 ms   err 0.0e+00
+  C=16                              7.6 ms   err 0.0e+00
+  C=32                             10.8 ms   err 0.0e+00
+state 1, 2^21, threads 12
+  library default                   6.4 ms   err 0.0e+00
+  C=4  (lib shape)                  6.4 ms   err 0.0e+00
+  C=8                               6.4 ms   err 0.0e+00
+  C=16                              6.9 ms   err 0.0e+00
+  C=32                              8.8 ms   err 0.0e+00
+state 2, 2^21, threads 12
+  library default                   9.0 ms   err 0.0e+00
+  C=4  (lib shape)                  8.9 ms   err 0.0e+00
+  C=8                               7.1 ms   err 0.0e+00
+  C=16                              7.6 ms   err 0.0e+00
+  C=32                              9.0 ms   err 0.0e+00
+state 3, 2^21, threads 12
+  library default                   6.3 ms   err 0.0e+00
+  C=4  (lib shape)                  6.2 ms   err 0.0e+00
+  C=8                               6.2 ms   err 0.0e+00
+  C=16                              6.8 ms   err 0.0e+00
+  C=32                              8.7 ms   err 0.0e+00
+state 0, 2^22, threads 12
+  library default                  14.1 ms   err 0.0e+00
+  C=4  (lib shape)                 14.0 ms   err 0.0e+00
+  C=8                              14.6 ms   err 0.0e+00
+  C=16                             15.5 ms   err 0.0e+00
+  C=32                             20.6 ms   err 0.0e+00
+state 1, 2^22, threads 12
+  library default                  15.7 ms   err 0.0e+00
+  C=4  (lib shape)                 15.5 ms   err 0.0e+00
+  C=8                              15.9 ms   err 0.0e+00
+  C=16                             17.0 ms   err 0.0e+00
+  C=32                             20.6 ms   err 0.0e+00
+state 2, 2^22, threads 12
+  library default                  20.9 ms   err 0.0e+00
+  C=4  (lib shape)                 20.6 ms   err 0.0e+00
+  C=8                              18.8 ms   err 0.0e+00
+  C=16                             19.7 ms   err 0.0e+00
+  C=32                             27.3 ms   err 0.0e+00
+state 3, 2^22, threads 12
+  library default                  14.1 ms   err 0.0e+00
+  C=4  (lib shape)                 14.3 ms   err 0.0e+00
+  C=8                              14.4 ms   err 0.0e+00
+  C=16                             14.9 ms   err 0.0e+00
+  C=32                             20.8 ms   err 0.0e+00
+state 0, 2^23, threads 12
+  library default                  30.7 ms   err 0.0e+00
+  C=4  (lib shape)                 31.1 ms   err 0.0e+00
+  C=8                              32.8 ms   err 0.0e+00
+  C=16                             37.1 ms   err 0.0e+00
+  C=32                             64.5 ms   err 0.0e+00
+state 1, 2^23, threads 12
+  library default                  39.8 ms   err 0.0e+00
+  C=4  (lib shape)                 39.5 ms   err 0.0e+00
+  C=8                              36.4 ms   err 0.0e+00
+  C=16                             35.5 ms   err 0.0e+00
+  C=32                             45.5 ms   err 0.0e+00
+state 2, 2^23, threads 12
+  library default                  38.8 ms   err 0.0e+00
+  C=4  (lib shape)                 38.7 ms   err 0.0e+00
+  C=8                              36.8 ms   err 0.0e+00
+  C=16                             37.7 ms   err 0.0e+00
+  C=32                             65.6 ms   err 0.0e+00
+state 3, 2^23, threads 12
+  library default                  33.2 ms   err 0.0e+00
+  C=4  (lib shape)                 32.8 ms   err 0.0e+00
+  C=8                              34.2 ms   err 0.0e+00
+  C=16                             38.7 ms   err 0.0e+00
+  C=32                             63.2 ms   err 0.0e+00
+state 0, 2^24, threads 12
+  library default                  63.8 ms   err 0.0e+00
+  C=4  (lib shape)                 64.6 ms   err 0.0e+00
+  C=8                              86.4 ms   err 0.0e+00
+  C=16                             97.3 ms   err 0.0e+00
+  C=32                            153.7 ms   err 0.0e+00
+state 1, 2^24, threads 12
+  library default                  89.9 ms   err 0.0e+00
+  C=4  (lib shape)                 89.2 ms   err 0.0e+00
+  C=8                              98.5 ms   err 0.0e+00
+  C=16                             88.2 ms   err 0.0e+00
+  C=32                            121.9 ms   err 0.0e+00
+state 2, 2^24, threads 12
+  library default                 120.1 ms   err 0.0e+00
+  C=4  (lib shape)                124.2 ms   err 0.0e+00
+  C=8                              99.1 ms   err 0.0e+00
+  C=16                             95.7 ms   err 0.0e+00
+  C=32                            139.1 ms   err 0.0e+00
+state 3, 2^24, threads 12
+  library default                  85.9 ms   err 0.0e+00
+  C=4  (lib shape)                 77.1 ms   err 0.0e+00
+  C=8                              69.7 ms   err 0.0e+00
+  C=16                             95.1 ms   err 0.0e+00
+  C=32                            147.3 ms   err 0.0e+00
+state 0, 2^20, threads 12
+  library default                   1.9 ms   err 0.0e+00
+  C=4  (lib shape)                  1.9 ms   err 0.0e+00
+  C=8                               1.9 ms   err 0.0e+00
+  C=16                              2.0 ms   err 0.0e+00
+  C=32                              2.4 ms   err 0.0e+00
+state 1, 2^20, threads 12
+  library default                   2.4 ms   err 0.0e+00
+  C=4  (lib shape)                  2.3 ms   err 0.0e+00
+  C=8                               2.3 ms   err 0.0e+00
+  C=16                              2.6 ms   err 0.0e+00
+  C=32                              2.9 ms   err 0.0e+00
+state 2, 2^20, threads 12
+  library default                   2.9 ms   err 0.0e+00
+  C=4  (lib shape)                  3.2 ms   err 0.0e+00
+  C=8                               2.8 ms   err 0.0e+00
+  C=16                              3.4 ms   err 0.0e+00
+  C=32                              4.2 ms   err 0.0e+00
+state 3, 2^20, threads 12
+  library default                   1.9 ms   err 0.0e+00
+  C=4  (lib shape)                  2.1 ms   err 0.0e+00
+  C=8                               2.4 ms   err 0.0e+00
+  C=16                              3.2 ms   err 0.0e+00
+  C=32                              4.1 ms   err 0.0e+00
+state 0, 2^21, threads 12
+  library default                   6.1 ms   err 0.0e+00
+  C=4  (lib shape)                  5.7 ms   err 0.0e+00
+  C=8                               6.2 ms   err 0.0e+00
+  C=16                              6.8 ms   err 0.0e+00
+  C=32                              8.6 ms   err 0.0e+00
+state 1, 2^21, threads 12
+  library default                   6.6 ms   err 0.0e+00
+  C=4  (lib shape)                  6.5 ms   err 0.0e+00
+  C=8                               6.5 ms   err 0.0e+00
+  C=16                              7.2 ms   err 0.0e+00
+  C=32                              8.6 ms   err 0.0e+00
+state 2, 2^21, threads 12
+  library default                   8.8 ms   err 0.0e+00
+  C=4  (lib shape)                  8.9 ms   err 0.0e+00
+  C=8                               7.6 ms   err 0.0e+00
+  C=16                              8.1 ms   err 0.0e+00
+  C=32                             10.5 ms   err 0.0e+00
+state 3, 2^21, threads 12
+  library default                   6.4 ms   err 0.0e+00
+  C=4  (lib shape)                  6.6 ms   err 0.0e+00
+  C=8                               6.8 ms   err 0.0e+00
+  C=16                              7.3 ms   err 0.0e+00
+  C=32                              9.0 ms   err 0.0e+00
+state 0, 2^22, threads 12
+  library default                  16.0 ms   err 0.0e+00
+  C=4  (lib shape)                 15.4 ms   err 0.0e+00
+  C=8                              17.3 ms   err 0.0e+00
+  C=16                             19.6 ms   err 0.0e+00
+  C=32                             27.3 ms   err 0.0e+00
+state 1, 2^22, threads 12
+  library default                  15.6 ms   err 0.0e+00
+  C=4  (lib shape)                 15.3 ms   err 0.0e+00
+  C=8                              16.0 ms   err 0.0e+00
+  C=16                             16.5 ms   err 0.0e+00
+  C=32                             20.4 ms   err 0.0e+00
+state 2, 2^22, threads 12
+  library default                  21.6 ms   err 0.0e+00
+  C=4  (lib shape)                 21.7 ms   err 0.0e+00
+  C=8                              19.9 ms   err 0.0e+00
+  C=16                             17.6 ms   err 0.0e+00
+  C=32                             23.3 ms   err 0.0e+00
+state 3, 2^22, threads 12
+  library default                  14.0 ms   err 0.0e+00
+  C=4  (lib shape)                 14.3 ms   err 0.0e+00
+  C=8                              14.7 ms   err 0.0e+00
+  C=16                             15.8 ms   err 0.0e+00
+  C=32                             19.6 ms   err 0.0e+00
+state 0, 2^23, threads 12
+  library default                  30.4 ms   err 0.0e+00
+  C=4  (lib shape)                 30.4 ms   err 0.0e+00
+  C=8                              32.1 ms   err 0.0e+00
+  C=16                             34.5 ms   err 0.0e+00
+  C=32                             62.6 ms   err 0.0e+00
+state 1, 2^23, threads 12
+  library default                  38.9 ms   err 0.0e+00
+  C=4  (lib shape)                 38.5 ms   err 0.0e+00
+  C=8                              36.3 ms   err 0.0e+00
+  C=16                             34.6 ms   err 0.0e+00
+  C=32                             46.8 ms   err 0.0e+00
+state 2, 2^23, threads 12
+  library default                  43.4 ms   err 0.0e+00
+  C=4  (lib shape)                 42.9 ms   err 0.0e+00
+  C=8                              39.3 ms   err 0.0e+00
+  C=16                             34.4 ms   err 0.0e+00
+  C=32                             59.6 ms   err 0.0e+00
+state 3, 2^23, threads 12
+  library default                  30.7 ms   err 0.0e+00
+  C=4  (lib shape)                 30.6 ms   err 0.0e+00
+  C=8                              32.2 ms   err 0.0e+00
+  C=16                             34.9 ms   err 0.0e+00
+  C=32                             54.5 ms   err 0.0e+00
+state 0, 2^24, threads 12
+  library default                  72.7 ms   err 0.0e+00
+  C=4  (lib shape)                 76.0 ms   err 0.0e+00
+  C=8                              84.1 ms   err 0.0e+00
+  C=16                             75.3 ms   err 0.0e+00
+  C=32                            175.8 ms   err 0.0e+00
+state 1, 2^24, threads 12
+  library default                  91.2 ms   err 0.0e+00
+  C=4  (lib shape)                106.3 ms   err 0.0e+00
+  C=8                              98.1 ms   err 0.0e+00
+  C=16                            105.3 ms   err 0.0e+00
+  C=32                            130.8 ms   err 0.0e+00
+state 2, 2^24, threads 12
+  library default                 120.6 ms   err 0.0e+00
+  C=4  (lib shape)                124.8 ms   err 0.0e+00
+  C=8                              98.9 ms   err 0.0e+00
+  C=16                             96.3 ms   err 0.0e+00
+  C=32                            180.9 ms   err 0.0e+00
+state 3, 2^24, threads 12
+  library default                  72.4 ms   err 0.0e+00
+  C=4  (lib shape)                 87.6 ms   err 0.0e+00
+  C=8                              86.4 ms   err 0.0e+00
+  C=16                             82.4 ms   err 0.0e+00
+  C=32                            147.3 ms   err 0.0e+00
