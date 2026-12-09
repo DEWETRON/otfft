@@ -2294,6 +2294,22 @@ smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
 physical page layout, Linux only, D51, D53). `--kinds real` or `dct` together with
 `--sizes pow2all` stopped at N = 2 before D54 (see "Problems found"); older scans use `--min-n 4`.
 
+To compare two builds or two option sets where the time moves between processes (TwoPhase from 2^21 with one
+thread, D53), `benchmarks/ab.py` (D55) runs each variant in many fresh processes, in random order, in each page
+layout, and compares the distributions:
+
+```bash
+python3 benchmarks/ab.py --variant base=build-a/otfft_bench --variant new=build-b/otfft_bench \
+    --processes 20 --states none,scatter,contiguous --pin 2 --max-load 1.0 --out ab-run \
+    -- --kinds complex --sizes pow2all --min-n 2097152 --lib OTFFT-avx2 --threads 1 --input resident
+```
+
+It writes one CSV and log per process, `runs.csv` and `summary.md`: per state the ratio of the medians, its 95%
+bootstrap interval, the chance that a process of the variant is faster, the spread of each variant, the processes
+needed for an interval of about +-2.5%, and a verdict with the keep rule's limits. `--resume` continues a run that
+was stopped, `--summarize DIR` recomputes the summary (`--library NAME` for one library), `--dry-run` prints the
+commands. `python3 benchmarks/ab.py --help` describes every option.
+
 The raw results and logs of this run are in
 `docs/benchmark-data/2026-11-23/`; the upstream comparison is in
 `docs/benchmark-data/2026-11-24/` (`up-*` main runs, `large-*` repeats).

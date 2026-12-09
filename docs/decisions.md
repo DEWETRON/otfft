@@ -1135,3 +1135,29 @@ D54: The complex FFT of length 1 is the identity; the real FFT and the DCT of le
     lengths work without one); a special case in the real FFT for N = 2 only (the complex FFT of length 1 would still
     crash).
 *   **Limit:** odd N for the real FFT and the DCT is unchanged (asserted in debug builds, not defined).
+
+D55: Benchmark A/B over many fresh processes, `benchmarks/ab.py`
+----------------------------------------------------------------
+*   **What:** a script that compares variants of `otfft_bench` (two builds, or one build with other options) over K
+    fresh processes per variant, in each page-layout state of D51 / D53 (none, `--scatter`, `--contiguous`,
+    `--fragment`). Order: K rounds, every state in each round, the variants of a state in a random order (fixed seed).
+    Optional pinning (`taskset`) and a wait for a load average below a limit. Per state, kind, length, input mode and
+    library it reports the ratio of the medians of the per-process times, a 95% bootstrap interval (processes
+    resampled), the chance that a process of the variant is faster, the spread of each variant, the processes needed
+    for an interval of about +-gain/2, and a verdict with the keep rule's limits (faster, slower, same, unclear).
+    `--resume` and `--summarize` for long runs. Standard library only. Usage: `docs/benchmarks.md`, "Reproduce".
+*   **Why:** the A/B of iteration 27 (`docs/perf-loop.md`) used 3 alternating rounds per state, as all A/Bs of the
+    loop before it. At 2^21 to 2^24 with one thread the same binary in the same state moved by up to 3x between
+    processes (D53: the physical pages a process gets decide its L2 set conflicts), so the rounds decided more than
+    the change, and the result was inconclusive. A decision needs the distribution over many processes, and a way to
+    see how many are enough. With a spread of 2 to 3x (a standard deviation of about 0.25 in the log times, as in a test
+    with simulated times), an interval of +-2.5% needs about 1,000 processes per variant: the column `needed` shows
+    when more processes cannot settle the question at a reasonable cost.
+*   **Rejected:** more rounds by hand (no interval, no record of the order); one process running both variants (two
+    builds of the library cannot share a process, and in one process the same arrays would favour one variant);
+    t-tests on the times (the per-process times are skewed: medians and a bootstrap need no distribution).
+*   **Limit:** Linux for the states other than `none` (the options of D51 / D53); the processes of one run leave the
+    free memory more mixed for the next ones, so `none` means "what the machine gives at that point". Not yet
+    validated on a real A/A run (the same binary as both variants) on this machine.
+*   **Revisit when:** an A/A run shows the real spread; if it needs too many processes, fix the layout instead (for
+    example huge pages for the arrays) or measure in one process with fresh arrays per sample.

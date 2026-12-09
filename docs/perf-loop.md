@@ -679,3 +679,15 @@ Started on request after the summary above, as the "larger design change" named 
     a fixed physical layout, before a decision.
 *   **Next (if revisited):** a design without power-of-two strides on the caller's array, as FFTW's buffered batches of
     64 columns; strips of 16 only at 2^21 / 2^22 (large gains in 3 of 4 states) with many more rounds.
+
+### 28. 2026-12-09, a harness for A/B over many processes (D55)
+
+*   **Why:** iteration 27 was decided by the physical addresses of 3 processes per variant, not by the change.
+*   **Change:** `benchmarks/ab.py` (branch `bench/ab-harness`): K fresh processes per variant and state, random order,
+    per state the ratio of medians with a 95% bootstrap interval, the chance of being faster, the spread, the
+    processes needed for +-2.5%, and a verdict with the keep rule's limits. Tested with a simulated bench (log sd 0.25,
+    a true ratio of 0.85): 12 processes per variant gave intervals of about 0.6 to 1.05, verdict unclear, and an
+    estimate of about 500 to 1,100 processes for +-2.5%.
+*   **Next:** an A/A run (master against itself) at 2^21 to 2^24 with one thread, about 20 processes per variant in the
+    states none, scatter and contiguous, to measure the real spread and the processes needed; then decide between more
+    processes and fixing the layout (huge pages, or fresh arrays per sample in one process).
