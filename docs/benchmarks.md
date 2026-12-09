@@ -2294,6 +2294,22 @@ smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
 physical page layout, Linux only, D51, D53). `--kinds real` or `dct` together with
 `--sizes pow2all` stopped at N = 2 before D54 (see "Problems found"); older scans use `--min-n 4`.
 
+To compare two builds or two option sets where the time moves between processes (TwoPhase from 2^21 with one
+thread, D53), `benchmarks/ab.py` (D55) runs each variant in many fresh processes, in random order, in each page
+layout, and compares the distributions:
+
+```bash
+python3 benchmarks/ab.py --variant base=build-a/otfft_bench --variant new=build-b/otfft_bench \
+    --processes 20 --states none,scatter,contiguous --pin 2 --max-load 1.0 --out ab-run \
+    -- --kinds complex --sizes pow2all --min-n 2097152 --lib OTFFT-avx2 --threads 1 --input resident
+```
+
+It writes one CSV and log per process, `runs.csv` and `summary.md`: per state the ratio of the medians, its 95%
+bootstrap interval, the chance that a process of the variant is faster, the spread of each variant, the processes
+needed for an interval of about +-2.5%, and a verdict with the keep rule's limits. `--resume` continues a run that
+was stopped, `--summarize DIR` recomputes the summary (`--library NAME` for one library), `--dry-run` prints the
+commands. `python3 benchmarks/ab.py --help` describes every option.
+
 The raw results and logs of this run are in
 `docs/benchmark-data/2026-11-23/`; the upstream comparison is in
 `docs/benchmark-data/2026-11-24/` (`up-*` main runs, `large-*` repeats).
@@ -3976,3 +3992,42 @@ not the TLB misses, follow the time.
 
 Raw results: `docs/benchmark-data/2026-12-08-ryzen3900x-linux/page-layout/` (`STATE-tT-rR.csv`; `*-twophase-*`: with
 `twophase-23-24.txt`; `scatter-t1-fftw.csv`; `counters/`: the counter runs and their test program).
+
+A/A run of the A/B harness (D55)
+--------------------------------
+
+Before `benchmarks/ab.py` decides anything, one binary against itself: how far apart do two identical variants come
+out, and how many processes are needed? Master `46979b6`, Ryzen 9 3900X, Linux, GCC 15.2.0, a freshly started machine
+(26 minutes up), 2026-12-09. `ab.py --variant a=otfft_bench --variant b=otfft_bench --processes 20 --states
+none,scatter,contiguous --pin 2 --max-load 2.5 -- --kinds complex --sizes pow2all --min-n 2097152 --lib OTFFT-avx2
+--threads 1 --input resident`: 120 processes, 29 to 35 s each, 60 minutes.
+
+OTFFT (AVX2), one thread, resident; median ms of 20 processes (slowest / fastest process), ratio b / a with its 95%
+bootstrap interval:
+
+| state | N | a | b | ratio | interval | verdict |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| none | 2^21 | 23.77 (1.05) | 23.78 (1.04) | 1.000 | 0.997 - 1.009 | same |
+| none | 2^22 | 52.65 (1.16) | 53.50 (1.64) | 1.016 | 0.966 - 1.052 | unclear |
+| none | 2^23 | 153.03 (1.01) | 153.28 (1.01) | 1.002 | 0.998 - 1.004 | same |
+| none | 2^24 | 445.36 (1.41) | 440.09 (1.45) | 0.988 | 0.844 - 1.126 | unclear |
+| scatter | 2^21 | 23.73 (1.01) | 23.74 (1.02) | 1.000 | 0.996 - 1.004 | same |
+| scatter | 2^22 | 51.09 (1.02) | 51.20 (1.03) | 1.002 | 1.000 - 1.004 | same |
+| scatter | 2^23 | 154.06 (1.01) | 154.28 (1.01) | 1.001 | 0.996 - 1.004 | same |
+| scatter | 2^24 | 318.72 (1.03) | 318.24 (1.01) | 0.998 | 0.998 - 1.001 | same |
+| contiguous | 2^21 | 60.30 (1.41) | 60.39 (1.39) | 1.001 | 0.998 - 1.005 | same |
+| contiguous | 2^22 | 94.86 (1.15) | 94.89 (1.10) | 1.000 | 0.999 - 1.002 | same |
+| contiguous | 2^23 | 160.29 (1.04) | 160.21 (1.05) | 1.000 | 0.992 - 1.011 | same |
+| contiguous | 2^24 | 468.86 (1.55) | 471.06 (1.39) | 1.005 | 0.995 - 1.011 | same |
+
+PocketFFT, in the same processes, came out "same" in all 12 rows (spreads 1.01 to 1.06).
+
+Without an option the machine drifted during the run: 2^24 took either about 330 or about 455 ms (TwoPhase is not
+used there, D52; DIF16 still depends on the layout at this size), more often 330 in the later rounds, after the
+scatter and contiguous processes had mixed the free memory; 2^22 was slower in the first rounds. Both variants
+drifted alike, so the ratios stayed near 1, but the intervals are wide. With `--scatter` and `--contiguous` 20
+processes per variant give intervals of +-1% or better: decide there, and read `none` as a check. The spread of up to
+3x in iteration 27 (`docs/perf-loop.md`) came from a machine after a day of fragmenting runs; it was not seen here.
+
+Raw results: `docs/benchmark-data/2026-12-09-ryzen3900x-linux/aa-run/` (one CSV and log per process, `runs.csv`,
+`summary.md` and `summary.csv` for all libraries, `progress.txt`, `command.txt`).
