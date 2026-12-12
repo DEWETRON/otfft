@@ -745,3 +745,13 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result:** D56 holds with random pages; its contiguous gain at 2^21 is unconfirmed. Data:
     `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/ab-recheck-d57/`.
 *   **Next:** TwoPhase at 2^24 alone with one thread; streamed stores with several threads from 2^20.
+
+### 32. 2026-12-12, non-temporal stores in TwoPhase for several threads (D59)
+
+*   **A/B** (12 threads, master `4e0320c` against streaming from 2^20 with every thread count, 20 processes per
+    variant and state, fresh and resident): complex 2^21 to 2^24 0.71 to 0.94 with `--scatter`, 0.70 to 0.89 with
+    `--contiguous`; real 2^22 to 2^24 0.79 to 0.92; DCT same; but complex 2^20 1.17 / 1.74 slower with `--scatter`
+    (its arrays fit in the L3 of 12 threads).
+*   **Result: kept from 2^21** (D59, CFFT-26). Data:
+    `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/ab-12-threads/`.
+*   **Next:** TwoPhase at 2^24 alone with one thread; the 12-thread gaps against FFTW, re-measured with D57 to D59.
