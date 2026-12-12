@@ -121,6 +121,12 @@ Rules
 *   **CFFT-24** `[done]` N = 1 works: every forward and inverse function leaves the one value as it is (its DFT,
     and 1/N and 1/sqrt(N) are 1), on every backend. It used to crash (D54).
     (`otfft_transform_test: TestSmallestLengths`)
+*   **CFFT-25** `[done]` A TwoPhase plan of 2^21 or 2^22 made with one OpenMP thread uses strips of C = 16 columns
+    (D56); every other plan keeps the strips of D35, D39 and D46 (C = 8 at 2^20, else 4): several threads, and one
+    thread at 2^16 to 2^20, 2^23 and 2^24 (one thread gets DIF16 at 2^23 and 2^24 from the table, D52, and TwoPhase
+    there only through a tuning file). The result is the same as with strips of 4 (CFFT-17).
+    (`otfft_twophase_test: TestTwoPhaseStripWidth, TestTwoPhaseBinsOneThread, TestTwoPhaseWholeArrayOneThread`; the
+    speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

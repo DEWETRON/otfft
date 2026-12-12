@@ -4031,3 +4031,41 @@ processes per variant give intervals of +-1% or better: decide there, and read `
 
 Raw results: `docs/benchmark-data/2026-12-09-ryzen3900x-linux/aa-run/` (one CSV and log per process, `runs.csv`,
 `summary.md` and `summary.csv` for all libraries, `progress.txt`, `command.txt`).
+
+TwoPhase with strips of 16 for one thread (D56)
+-----------------------------------------------
+
+Iteration 27 (`docs/perf-loop.md`) left strips of 16 columns for one-thread TwoPhase plans inconclusive: 3 processes
+per variant could not separate the change from the physical pages each process got. Re-run with `benchmarks/ab.py`
+(D55): Ryzen 9 3900X, Linux, GCC 15.2.0, against master `a573267`, one thread pinned to CPU 2, resident, 20 fresh
+processes per variant and state, `--states scatter,contiguous`, `--kinds complex,real,dct --sizes pow2all --min-n
+1048576 --lib OTFFT-avx2 --threads 1 --input resident`. 80 processes, all exit 0, about 100 minutes each run.
+
+First run, 2026-12-10, the branch as in iteration 27 (strips of 16 from 2^21, and TwoPhase again instead of DIF16 at
+2^23 and 2^24 with one thread). Second run, 2026-12-12 on a freshly started machine, the kept version (strips of 16
+at 2^21 and 2^22 only, DIF16 kept at 2^23 and 2^24, D52). Ratio of the medians variant / master; below 1 is faster:
+
+| kind | N | first run, scatter | first run, contiguous | kept, scatter | kept, contiguous |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| complex | 2^20 | 1.007 | 1.000 | 0.999 | 0.999 |
+| complex | 2^21 | 0.900 | 0.398 | 0.896 | 0.400 |
+| complex | 2^22 | 0.870 | 0.657 | 0.872 | 0.655 |
+| complex | 2^23 | 1.549 | 0.702 | 1.001 | 1.000 |
+| complex | 2^24 | 2.157 | 0.622 | 1.000 | 1.006 |
+| real | 2^23 | 0.933 | 0.667 | 0.936 | 0.671 |
+| real | 2^24 | 1.421 | 0.616 | 1.000 | 0.999 |
+| DCT | 2^23 | 0.913 | 0.539 | 0.912 | 0.541 |
+| DCT | 2^24 | 0.731 | 0.468 | 0.998 | 0.997 |
+
+Kept version, median ms of 20 processes, master -> strips: complex 2^21 25.20 -> 22.58 (scatter), 75.18 -> 30.05
+(contiguous); 2^22 48.27 -> 42.07, 110.95 -> 72.70; real 2^23 59.88 -> 56.03, 128.26 -> 86.02; DCT 2^23 88.30 ->
+80.52, 194.21 -> 105.15. All "faster" rows have 95% intervals within +-2% of the ratio. Every other row of the kept
+version (real and DCT at 2^20 to 2^22, all of 2^24) is "same", except DCT 2^24 with `--contiguous`, "unclear" (0.997,
+interval 0.942 to 0.999). The real FFT at 2^20 to 2^22 with one thread uses RealDIT (D50) and is unchanged.
+
+The first run shows why 2^23 and 2^24 keep DIF16: with pages in random order (`--scatter`) TwoPhase with strips of 16
+needs 1.5 to 2.2 times DIF16's time there, though only 0.6 to 0.7 of it with contiguous pages.
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/` (`ab-from-2p21/`: the first run,
+`ab-2p21-2p22/`: the kept version; one CSV and log per process, `runs.csv`, `summary.md`, `summary.csv`,
+`progress.txt`, `command.txt`).

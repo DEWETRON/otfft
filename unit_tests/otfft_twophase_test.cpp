@@ -23,6 +23,20 @@ namespace OTFFT_AVX { int selectedAlgorithm(int log_N) noexcept; }
 namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRealInnerAlgorithm(int log_N) noexcept; }
 #endif
 
+// the strip width C a TwoPhase plan of 2^log_n made now gets (src/otfft_algo_twophase.cpp, D56)
+#ifdef OTFFT_WITH_SSE2
+namespace OTFFT_SSE2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+#endif
+#ifdef OTFFT_WITH_AVX
+namespace OTFFT_AVX { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+#endif
+#ifdef OTFFT_WITH_AVX2
+namespace OTFFT_AVX2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+#endif
+#ifdef OTFFT_WITH_AVX512
+namespace OTFFT_AVX512 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+#endif
+
 #ifdef OTFFT_WITH_AVX512
 namespace OTFFT_AVX512
 {
@@ -311,8 +325,40 @@ TEST_SUITE("otfft_twophase_test")
 
 TEST_CASE("TestTwoPhaseBinsOneThread")
 {
+    // with one thread 2^21 and 2^22 have strips of 16 (D56)
     ClassTestThreads threads(1);
     checkBinsAllBackends(16, 22);
+}
+
+TEST_CASE("TestTwoPhaseStripWidth")
+{
+    // a plan made with one thread gets strips of 16 columns at 2^21 and 2^22 (D56); with several threads, and at
+    // the other lengths (2^23 and 2^24 only through a tuning file with one thread, D52), the shapes of D35, D39
+    // and D46 stay (2^20: 8, else 4)
+    struct Case { int threads; int log_n; int c; };
+    const Case cases[] = {
+        {1, 16, 4}, {1, 19, 4}, {1, 20, 8}, {1, 21, 16}, {1, 22, 16}, {1, 23, 4}, {1, 24, 4},
+        {2, 20, 8}, {2, 21, 4}, {2, 22, 4}, {2, 24, 4}, {12, 21, 4}, {12, 22, 4}, {12, 24, 4}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.log_n);
+#ifdef OTFFT_WITH_SSE2
+        CHECK(OTFFT_SSE2::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+#endif
+#ifdef OTFFT_WITH_AVX
+        CHECK(OTFFT_AVX::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        CHECK(OTFFT_AVX2::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK(OTFFT_AVX512::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+#endif
+    }
+#endif
 }
 
 TEST_CASE("TestTwoPhaseBinsThreeThreads")
@@ -351,9 +397,11 @@ TEST_CASE("TestTwoPhaseWholeArrayLargestLengthEightThreads")
 TEST_CASE("TestTwoPhaseWholeArrayOneThread")
 {
     // the lengths the default table gives TwoPhase with one thread (D43)
+    // (strips of 16 at 2^21 and 2^22, D56)
     ClassTestThreads threads(1);
     compareAllBackends(20);
     compareAllBackends(21);
+    compareAllBackends(22);
 }
 
 TEST_CASE("TestOneThreadTwoToTheTwentyThreeThroughTheFactory")
