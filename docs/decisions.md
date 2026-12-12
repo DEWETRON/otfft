@@ -1309,3 +1309,27 @@ D61: TwoPhaseMixed with one thread above 2^19 up to 2,500,000
     D58 are a guess. The lower edge is tied to a 16 MiB L3.
 *   **Revisit when:** another CPU or L3 size is measured, or TwoPhaseMixed gets non-temporal stores (D58), which may
     move the upper edge.
+
+D62: TwoPhaseMixed with several threads streams its work rows
+-------------------------------------------------------------
+*   **What:** a TwoPhaseMixed plan (D40) made with several OpenMP threads writes phase 1's rows of the work array y
+    with non-temporal stores, if R is a multiple of 4 (each row of a strip is one cache line) and y is 64-byte
+    aligned at run time; each thread fences its stores before the barrier between the phases (`streamsWork` in
+    `src/otfft_algo_twophasemixed.cpp`). Phase 2 and plans made with one thread keep plain stores. Spec CFFT-27.
+*   **Why:** A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 20 processes per variant and state, master `847b3cc` against
+    the same binary streaming y (a prototype environment switch); ratio of the medians, resident input, `--scatter`
+    / `--contiguous`: 12 threads (not pinned) complex 100,000 0.881 / 0.876, complex 1,000,000 0.918 / 0.895, real
+    1,000,000 (inner 500,000) 0.927 / 0.926; with a fresh input "same"; DCT "same" or "unclear"; nothing slower.
+    Data: `docs/benchmarks.md`, "TwoPhaseMixed with non-temporal stores (D62)".
+*   **Rejected:**
+    *   Streaming y with one thread. The A/B gave complex 1,000,000 0.894 / 0.923 (resident), but single-process
+        probes gave 1.07 at 600,000, 0.88 at 750,000 and 1,000,000, and 0.97 to 1.02 from 1,500,000 to 2,500,000:
+        a rule that gains would have to fit the benchmark's length.
+    *   Streaming phase 2's rows into x: with one thread 1.16 to 1.18 at 540,000; with 12 threads 2.1 times slower
+        at 250,000 and 1,000,000 with a resident input, where x otherwise stays in the caches for the next call.
+        With 12 threads it helped from 3,000,000 (0.83 to 0.85), a length the benchmark does not have.
+*   **Limit:** measured with 1 and 12 threads only (2 to 8 threads get the rule unmeasured); one CPU, AVX2 backend.
+    The work array is aligned to 32 bytes by `simd_array` in the AVX2 backend, so whether it streams depends on the
+    allocation; in the benchmark it did. The upper edge of D61 is not explained by stores (neutral from 1,500,000).
+*   **Revisit when:** lengths above 2,500,000 with several threads matter (phase 2 streaming), or `simd_array`
+    gets 64-byte alignment.

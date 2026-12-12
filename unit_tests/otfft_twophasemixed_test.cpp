@@ -1,16 +1,19 @@
 // The TwoPhaseMixed algorithm (decision D40, spec CFFT-20 to CFFT-22): a threaded complex FFT in
 // two parallel phases for lengths that are not a power of two, N = R * M, built from the plans of
 // the two factors. The class is compared with the mixed radix class of the same backend over the
-// whole array, for all six transform functions; the default rule and the public API are checked too.
+// whole array, for all six transform functions, with a 64-byte aligned work array (with several threads
+// phase 1 streams into it, D62) and a shifted one; the default rule and the public API are checked too.
 #include "otfft_class_check.h"
 
 #include <cmath>
+#include <memory>
 #include <stdexcept>
 #include <vector>
+#include <xmmintrin.h>
 
 #define OTFFT_DECLARE_MIXED_CLASSES                                                   \
     namespace OTFFT_MixedRadix    { extern std::unique_ptr<FFT_IF> instance(); }     \
-    namespace OTFFT_TwoPhaseMixed { extern std::unique_ptr<FFT_IF> instance(); int chooseM(int n) noexcept; } \
+    namespace OTFFT_TwoPhaseMixed { extern std::unique_ptr<FFT_IF> instance(); int chooseM(int n) noexcept; bool streamsWorkAt(int n) noexcept; } \
     bool selectedTwoPhaseMixed(int n) noexcept;
 
 #ifdef OTFFT_WITH_SSE2
@@ -61,7 +64,21 @@ namespace
         return std::sqrt(num / den);
     }
 
-    // all six transform functions of TwoPhaseMixed against the mixed radix class
+    // a work array of n values whose start is 64-byte aligned (shift 0) or 16 bytes past it (shift 1):
+    // with several threads phase 1 streams its rows only into an aligned one (D62)
+    struct AlignedWork
+    {
+        complex_t* base;
+        complex_t* p;
+        AlignedWork(int n, int shift)
+            : base(static_cast<complex_t*>(_mm_malloc(sizeof(complex_t) * static_cast<std::size_t>(n + 4), 64))), p(base + shift) {}
+        ~AlignedWork() { _mm_free(base); }
+        AlignedWork(const AlignedWork&) = delete;
+        AlignedWork& operator=(const AlignedWork&) = delete;
+    };
+
+    // all six transform functions of TwoPhaseMixed against the mixed radix class, with an aligned and
+    // a shifted work array
     template <class Make>
     void compareWithMixedRadix(const char* backend, Make makeTwoPhase, Make makeMixed)
     {
@@ -75,14 +92,16 @@ namespace
             b->setup(n);
             typedef typename decltype(a)::element_type F;
             void (F::*fns[6])(complex_vector, complex_vector) const = {&F::fwd, &F::fwd0, &F::fwdu, &F::inv, &F::invu, &F::invn};
+            for (int shift = 0; shift < 2; ++shift)
             for (int f = 0; f < 6; ++f)
             {
+                CAPTURE(shift);
                 CAPTURE(f);
                 auto x = makeInput(n);
                 auto ref = x;
-                simd_array<complex_t> work(n);
-                ((*a).*fns[f])(complex_vector{x.data()}, complex_vector{&work});
-                ((*b).*fns[f])(complex_vector{ref.data()}, complex_vector{&work});
+                AlignedWork work(n, shift);
+                ((*a).*fns[f])(complex_vector{x.data()}, complex_vector{work.p});
+                ((*b).*fns[f])(complex_vector{ref.data()}, complex_vector{work.p});
                 CHECK(relError(x, ref) < 1e-13);
             }
         }
@@ -262,6 +281,36 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 #endif
 #ifdef OTFFT_WITH_SSE2
         CHECK_FALSE(OTFFT_SSE2::selectedTwoPhaseMixed(c.n));
+#endif
+    }
+#endif
+}
+
+TEST_CASE("TestTwoPhaseMixedStreamedWorkRule")
+{
+    // phase 1 streams its rows of the work array with several threads when R is a multiple of 4 (D62):
+    // 1,000,000 = 1000 * 1000, 100,000 = 400 * 250, 3000 = 60 * 50; not 19683 = 243 * 81, not with one thread
+    struct Case { int threads; int n; bool streams; };
+    const Case cases[] = {
+        {1, 1000000, false}, {1, 100000, false}, {2, 1000000, true}, {3, 100000, true},
+        {12, 1000000, true}, {12, 3000, true},   {12, 19683, false}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.n);
+#ifdef OTFFT_WITH_SSE2
+        CHECK(OTFFT_SSE2::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
+#endif
+#ifdef OTFFT_WITH_AVX
+        CHECK(OTFFT_AVX::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK(OTFFT_AVX512::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
 #endif
     }
 #endif

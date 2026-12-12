@@ -1,0 +1,1 @@
+./benchmarks/ab.py --variant plain=./otfft_bench --variant nty=./bench-nty.sh --processes 20 --states scatter,contiguous --max-load 12 --out run12 -- --kinds complex,real,dct --sizes smooth --min-n 100000 --lib OTFFT-avx2 --threads 12 --input fresh,resident

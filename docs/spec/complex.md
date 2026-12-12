@@ -137,6 +137,13 @@ Rules
     `fwd0From` equal to `fwd0` bit for bit. (`otfft_twophase_test: TestTwoPhaseStreamedStores,
     TestTwoPhaseStreamedStoresWholeArrayOneThread, TestTwoPhaseStreamedStoresOffWithThreeThreads,
     TestTwoPhaseStreamedStoresThreeThreads`; the speed is in `docs/benchmarks.md`, not in a test)
+*   **CFFT-27** `[done]` A TwoPhaseMixed plan made with several OpenMP threads, whose factor R is a multiple of 4,
+    writes phase 1's rows of the work array with non-temporal stores when the work array is 64-byte aligned (D62);
+    otherwise, with one thread, and in phase 2 it uses plain stores. The result is the same either way: all six
+    functions match the mixed radix class with an aligned and with a shifted work array, with 1, 3 and 12 threads,
+    and `fwd0From` equals `fwd0` bit for bit. (`otfft_twophasemixed_test: TestTwoPhaseMixedStreamedWorkRule,
+    TestTwoPhaseMixedMatchesMixedRadixOneThread, ...ThreeThreads, ...TwelveThreads,
+    TestTwoPhaseMixedFwd0FromSeparateInput`; the speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same
