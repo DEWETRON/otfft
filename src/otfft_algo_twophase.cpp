@@ -31,13 +31,14 @@ namespace OTFFT_NAMESPACE
         struct FFT0 : FFT_IF
         {
             int N, log_N;
+            bool serial;   // made with one thread: the wider strips of SerialShape (D56)
             simd_array<complex_t> weight1, weight2;
             simd_array<complex_t> tile_array;
             std::vector<complex_t> lo;
             std::vector<complex_t> hi[3];   // for the scale factors 1, 1/N and 1/sqrt(N)
             Context cx;
 
-            FFT0() noexcept : N(0), log_N(0), cx() {}
+            FFT0() noexcept : N(0), log_N(0), serial(false), cx() {}
             FFT0(const int n) { setup(n); }
 
             void setup(int n)
@@ -52,8 +53,13 @@ namespace OTFFT_NAMESPACE
                 if (n < MIN_LOG || n > MAX_LOG)
                     throw std::domain_error("OTFFT TwoPhase supports the lengths 2^16 to 2^24 only");
                 log_N = n; N = 1 << n;
+                int nt = 1;
+#ifdef _OPENMP
+                nt = omp_get_max_threads();
+#endif
+                serial = nt == 1 && n >= SERIAL_WIDE_MIN_LOG && n <= SERIAL_WIDE_MAX_LOG;
                 int logm = 0, C = 0;
-                shape(n, logm, C);
+                shape(n, serial, logm, C);
                 const int M = 1 << logm, R = N / M;
 
                 weight1.setup(2*M*C);
@@ -74,10 +80,6 @@ namespace OTFFT_NAMESPACE
                     }
                 }
 
-                int nt = 1;
-#ifdef _OPENMP
-                nt = omp_get_max_threads();
-#endif
                 cx.ntiles = nt;
                 cx.tile_size = size_t(M*C > R*C ? M*C : R*C);
                 tile_array.setup(2*size_t(nt)*cx.tile_size);
@@ -85,8 +87,15 @@ namespace OTFFT_NAMESPACE
                 cx.lo = lo.data();
             }
 
-            static void shape(const int n, int& logm, int& c)
+            static void shape(const int n, const bool serial, int& logm, int& c)
             {
+                if (serial) {
+                    switch (n) {
+                    case 21: logm = SerialShape<21>::logm; c = SerialShape<21>::c; return;
+                    case 22: logm = SerialShape<22>::logm; c = SerialShape<22>::c; return;
+                    default: break;
+                    }
+                }
                 switch (n) {
                 case 16: logm = Shape<16>::logm; c = Shape<16>::c; break;
                 case 17: logm = Shape<17>::logm; c = Shape<17>::c; break;
@@ -106,20 +115,26 @@ namespace OTFFT_NAMESPACE
                 return complex_t(double(cosl(theta)), double(sinl(theta)));
             }
 
+            template <int LOGN, bool inv> void run(const Context& c, const complex_t* in, complex_vector x, complex_vector y) const noexcept
+            {
+                if (serial) Pass<LOGN, SerialShape<LOGN>::logm, SerialShape<LOGN>::c, inv>::run(c, in, x, y);
+                else        Pass<LOGN, Shape<LOGN>::logm, Shape<LOGN>::c, inv>::run(c, in, x, y);
+            }
+
             template <bool inv> void transform(const int scale, const complex_t* in, complex_vector x, complex_vector y) const noexcept
             {
                 Context c = cx;
                 c.hi = hi[scale].data();
                 switch (log_N) {
-                case 16: Pass<16,inv>::run(c, in, x, y); break;
-                case 17: Pass<17,inv>::run(c, in, x, y); break;
-                case 18: Pass<18,inv>::run(c, in, x, y); break;
-                case 19: Pass<19,inv>::run(c, in, x, y); break;
-                case 20: Pass<20,inv>::run(c, in, x, y); break;
-                case 21: Pass<21,inv>::run(c, in, x, y); break;
-                case 22: Pass<22,inv>::run(c, in, x, y); break;
-                case 23: Pass<23,inv>::run(c, in, x, y); break;
-                case 24: Pass<24,inv>::run(c, in, x, y); break;
+                case 16: Pass<16, Shape<16>::logm, Shape<16>::c, inv>::run(c, in, x, y); break;
+                case 17: Pass<17, Shape<17>::logm, Shape<17>::c, inv>::run(c, in, x, y); break;
+                case 18: Pass<18, Shape<18>::logm, Shape<18>::c, inv>::run(c, in, x, y); break;
+                case 19: Pass<19, Shape<19>::logm, Shape<19>::c, inv>::run(c, in, x, y); break;
+                case 20: Pass<20, Shape<20>::logm, Shape<20>::c, inv>::run(c, in, x, y); break;
+                case 21: run<21, inv>(c, in, x, y); break;
+                case 22: run<22, inv>(c, in, x, y); break;
+                case 23: Pass<23, Shape<23>::logm, Shape<23>::c, inv>::run(c, in, x, y); break;
+                case 24: Pass<24, Shape<24>::logm, Shape<24>::c, inv>::run(c, in, x, y); break;
                 }
             }
 
@@ -143,5 +158,17 @@ namespace OTFFT_NAMESPACE
         };
 
         std::unique_ptr<FFT_IF> instance() { return std::unique_ptr<FFT_IF>(new FFT0()); }
+
+        // the strip width C a plan of 2^log_n made now gets (test hook, D56)
+        int stripWidth(int log_n) noexcept
+        {
+            int nt = 1;
+#ifdef _OPENMP
+            nt = omp_get_max_threads();
+#endif
+            int logm = 0, c = 0;
+            FFT0::shape(log_n, nt == 1 && log_n >= SERIAL_WIDE_MIN_LOG && log_n <= SERIAL_WIDE_MAX_LOG, logm, c);
+            return c;
+        }
     }
 }

@@ -697,3 +697,19 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Lesson:** decide on `--scatter` and `--contiguous` with about 20 processes per variant; `none` is a check only.
 *   **Next:** re-run iteration 27 (strips of 16 for one thread, `perf/twophase-serial-strips`) with the harness, or
     move on to another gap.
+
+### 29. 2026-12-12, strips of 16 for one thread at 2^21 and 2^22 (D56)
+
+*   **Re-run of iteration 27 with the harness** (2026-12-10; branch as in iteration 27, against master `a573267`, 20
+    processes per variant and state, `--scatter` / `--contiguous`, one thread pinned, complex / real / DCT from 2^20,
+    resident): complex 2^21 0.900 / 0.398, 2^22 0.870 / 0.657 (faster in both states); 2^23 1.549 / 0.702, 2^24
+    2.157 / 0.622, real 2^24 1.421 / 0.616 (TwoPhase instead of DIF16: much slower with random pages). Narrow
+    intervals this time: the harness settles what 3 rounds could not.
+*   **Change:** strips of 16 only at 2^21 and 2^22 (`SERIAL_WIDE_MAX_LOG` = 22), D52 kept.
+*   **Confirmation** (2026-12-12, freshly started machine, same setup): complex 2^21 0.896 / 0.400, 2^22 0.872 /
+    0.655, real 2^23 0.936 / 0.671, DCT 2^23 0.912 / 0.541, every other row "same" (DCT 2^24 contiguous "unclear",
+    0.997). Passes the keep rule.
+*   **Result: kept** (D56, spec CFFT-25, `docs/benchmarks.md`, "TwoPhase with strips of 16 for one thread (D56)").
+    Data: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/`.
+*   **Next:** 2^23 and 2^24 with one thread stay at DIF16, 1.39 to 1.43 times FFTW (D53); closing that needs a
+    TwoPhase without power-of-two strides on the caller's array (buffered batches of columns).

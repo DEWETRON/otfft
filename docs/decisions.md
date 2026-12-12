@@ -1170,3 +1170,29 @@ D55: Benchmark A/B over many fresh processes, `benchmarks/ab.py`
     the 3x spread of iteration 27 came from a machine after a day of fragmenting runs and was not seen here.
 *   **Revisit when:** a run on a used machine needs far more processes than this one; then fix the layout of the
     arrays instead (huge pages) or measure in one process with fresh arrays per sample.
+
+D56: TwoPhase with strips of 16 for one thread at 2^21 and 2^22
+---------------------------------------------------------------
+*   **What:** a TwoPhase plan of 2^21 or 2^22 made with one OpenMP thread uses strips of C = 16 columns instead of 4
+    (`SerialShape`, `SERIAL_WIDE_MIN_LOG` / `SERIAL_WIDE_MAX_LOG` in `src/otfft_twophase.h`); the tiles keep their M.
+    Plans made with several threads, and the other lengths, keep `Shape`. D52 (DIF16 with one thread at 2^23 and
+    2^24) stays. Spec CFFT-25.
+*   **Why:** TwoPhase reads and writes rows 32 to 64 KB apart, one 64-byte line per row with C = 4; depending on the
+    physical page layout these accesses meet in a few L2 sets (D53). With C = 16 each row access covers 256 bytes,
+    so a strip needs a quarter of the passes over the strided rows. A/B with `benchmarks/ab.py` (D55), Ryzen 9 3900X,
+    one thread pinned, resident, 20 fresh processes per variant and state, against master `a573267`; ratio of the
+    medians, `--scatter` / `--contiguous`: complex 2^21 0.896 / 0.400, 2^22 0.872 / 0.655, all intervals within
+    +-2%; real and DCT at the lengths whose inner complex FFT is 2^22: real 2^23 0.936 / 0.671, DCT 2^23 0.912 /
+    0.541; every other row (2^20 to 2^24, complex, real, DCT) "same" except DCT 2^24 contiguous "unclear" (0.997,
+    0.942 to 0.999). Data: `docs/benchmarks.md`, "TwoPhase with strips of 16 for one thread (D56)".
+*   **Rejected:** strips of 16 from 2^21 with TwoPhase again at 2^23 and 2^24 (iteration 27; with the harness on
+    2026-12-10: 1.55 and 2.16 times slower than DIF16 at 2^23 and 2^24 with `--scatter`, real 2^24 1.42, though 0.62
+    to 0.70 with `--contiguous`); strips of 16 with several threads (1.0 to 1.06 of C = 4 in the prototype of
+    iteration 27: tiles of 0.5 to 1 MiB per thread crowd the L3); C = 8 (the prototype had it within a few percent of
+    16 at 2^21 and slower at 2^22); padding the work array's rows (no gain in the prototype).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2); the AVX-512 backend gets it unmeasured. The forward real FFT of 2^20
+    to 2^22 with one thread uses RealDIT (D50), so of the real FFT only 2^23 (inner 2^22) was measured to gain; the
+    inverse real FFT of 2^22 (inner 2^21) and of 2^23 also gets the wider strips, not measured (the benchmark times
+    the forward functions).
+    12 threads were not re-measured: their code path is unchanged.
+*   **Revisit when:** TwoPhase avoids power-of-two strides on the caller's array (then D52 as well), or on another CPU.
