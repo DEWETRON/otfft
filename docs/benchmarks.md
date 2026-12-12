@@ -4121,3 +4121,33 @@ A first run of the same A/B without D57 compared the variants' heap histories: `
 
 Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/` (`ab/`: the A/B with D57;
 `ab-heap-history/`: the first run; the wrapper scripts and tuning file of the variants).
+
+TwoPhase with non-temporal stores for several threads (D59)
+-----------------------------------------------------------
+
+D58 streamed TwoPhase's strided rows with one thread only. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-12: master
+`4e0320c` against the same source with streaming for every thread count from 2^20, `benchmarks/ab.py`, 20 processes
+per variant and state, `--states scatter,contiguous --max-load 12` (not pinned), `--kinds complex,real,dct --sizes
+pow2all --min-n 1048576 --lib OTFFT-avx2 --threads 12 --input fresh,resident`. 80 processes, all exit 0, 54 minutes.
+
+Ratio of the medians streamed / plain, fresh / resident; below 1 is faster:
+
+| kind | N | scatter | contiguous |
+| --- | ---: | --- | --- |
+| complex | 2^20 | 1.174 / 1.743 | 0.936 / 0.972 unclear |
+| complex | 2^21 | 0.936 / 0.882 | 0.885 / 0.834 |
+| complex | 2^22 | 0.819 / 0.706 | 0.842 / 0.760 |
+| complex | 2^23 | 0.807 / 0.731 | 0.844 / 0.802 |
+| complex | 2^24 | 0.805 / 0.738 | 0.757 / 0.703 |
+| real | 2^20 | 1.056 / 1.003 unclear | 0.971 / 0.985 unclear |
+| real | 2^21 | 1.023 / 0.984 unclear | 0.967 unclear / 0.927 |
+| real | 2^22 | 0.921 / 0.905 | 0.899 / 0.869 |
+| real | 2^23 | 0.874 / 0.860 | 0.870 / 0.840 |
+| real | 2^24 | 0.869 / 0.851 | 0.823 / 0.794 |
+
+DCT: "same" at every length with `--scatter`, "same" or "unclear" (medians 0.986 to 1.006) with `--contiguous`. Median
+ms with `--scatter`, resident, plain -> streamed: complex 2^22 15.09 -> 10.66, 2^24 69.68 -> 51.42; real 2^24 56.84 ->
+48.36. At 2^20 the arrays fit in the L3 of 12 threads and streaming them out costs time, so D59 streams from 2^21
+(the real FFT of 2^21, inner 2^20, stays as it was).
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/ab-12-threads/`.

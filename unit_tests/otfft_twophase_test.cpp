@@ -449,12 +449,13 @@ TEST_CASE("TestTwoPhaseStripWidth")
 
 TEST_CASE("TestTwoPhaseStreamedStores")
 {
-    // a plan made with one thread from 2^20 writes its strided rows with non-temporal stores (D58); plans made with
-    // several threads, and below 2^20, do not
+    // a plan made with one thread from 2^20 (D58), or with several threads from 2^21 (D59), writes its strided rows
+    // with non-temporal stores; shorter plans do not
     struct Case { int threads; int log_n; bool stream; };
     const Case cases[] = {
         {1, 16, false}, {1, 19, false}, {1, 20, true}, {1, 22, true}, {1, 24, true},
-        {2, 20, false}, {2, 24, false}, {12, 20, false}, {12, 24, false}};
+        {2, 16, false}, {2, 20, false}, {2, 21, true}, {2, 24, true},
+        {12, 19, false}, {12, 20, false}, {12, 21, true}, {12, 24, true}};
 #ifdef _OPENMP
     for (const Case& c : cases)
     {
@@ -491,9 +492,18 @@ TEST_CASE("TestTwoPhaseStreamedStoresWholeArrayOneThread")
 
 TEST_CASE("TestTwoPhaseStreamedStoresOffWithThreeThreads")
 {
-    // the same aligned arrays with a plan made with three threads: plain stores, the same values
+    // the same aligned arrays with a plan of 2^20 made with three threads: plain stores, the same values
     ClassTestThreads threads(3);
     compareAllBackendsAligned(20);
+}
+
+TEST_CASE("TestTwoPhaseStreamedStoresThreeThreads")
+{
+    // a plan of 2^21 or more made with three threads streams (D59): the strips split unevenly over the threads, and
+    // the fence before the barrier between the phases must make every thread's rows visible to the others
+    ClassTestThreads threads(3);
+    compareAllBackendsAligned(21);
+    compareAllBackendsAligned(22);
 }
 
 TEST_CASE("TestTwoPhaseBinsThreeThreads")

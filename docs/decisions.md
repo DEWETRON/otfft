@@ -1247,3 +1247,22 @@ D58: TwoPhase with one thread writes its strided rows with non-temporal stores
     more with one thread it did not fit in the L2 anyway.
 *   **Revisit when:** 2^24 alone with TwoPhase and streamed stores (more processes on `--contiguous`), several
     threads from 2^20, or another CPU.
+*   **Extended** by D59 to plans made with several threads, from 2^21.
+
+D59: TwoPhase with several threads streams its strided rows from 2^21
+---------------------------------------------------------------------
+*   **What:** TwoPhase plans made with several OpenMP threads for 2^21 or more write their strided rows with
+    non-temporal stores, as D58 does for one thread from 2^20 (`STREAM_MIN_LOG_THREADED` in `src/otfft_twophase.h`;
+    64-byte aligned arrays only; each thread fences its stores before the barrier between the phases). Spec CFFT-26.
+*   **Why:** A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 12 threads (not pinned), 20 processes per variant and state,
+    master `4e0320c` against the same source streaming from 2^20 with every thread count; ratio of the medians, fresh
+    / resident: with `--scatter` complex 2^20 1.174 / 1.743 (slower), 2^21 0.936 / 0.882, 2^22 0.819 / 0.706, 2^23
+    0.807 / 0.731, 2^24 0.805 / 0.738; real 2^22 to 2^24 0.85 to 0.92; with `--contiguous` complex 2^21 to 2^24 0.70
+    to 0.89, real 2^22 to 2^24 0.79 to 0.90, 2^20 unclear; DCT "same" everywhere. At 2^20 the array and the work
+    array (16 MiB each) fit in the L3 of the four CCXs that 12 threads use, so the next pass finds them there; from
+    2^21 they do not. Data: `docs/benchmarks.md`, "TwoPhase with non-temporal stores for several threads (D59)".
+*   **Rejected:** streaming from 2^20 with several threads (above).
+*   **Limit:** measured with 12 threads only; 2 to 8 threads get the same rule unmeasured (with fewer threads less L3
+    is in use, which may move the limit). One CPU (Ryzen 9 3900X: 4 CCXs of 16 MiB L3), AVX2 backend. The real FFT
+    of 2^21 (inner 2^20) is unchanged (unclear in the A/B, 0.97 to 1.06).
+*   **Revisit when:** another CPU or L3 size, or a thread count other than 12 matters.

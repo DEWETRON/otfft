@@ -86,7 +86,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         const complex_t* lo;      // W_N^e for e < M          (forward sign; inverse uses the conjugate)
         const complex_t* hi;      // scale * W_N^(M*j), j < R (forward sign; the inverse conjugates the product)
         complex_t* tiles;         // two tiles of tile_size values per thread
-        bool stream;              // strided rows with non-temporal stores (D58)
+        bool stream;              // strided rows with non-temporal stores (D58, D59)
         size_t tile_size;
         int ntiles;
     };
@@ -97,13 +97,19 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     }
     inline complex_t cconj(const complex_t a) noexcept { return complex_t(a.Re, -a.Im); }
 
-    // Plans made with one OpenMP thread from 2^20 write their strided rows (y in phase 1, x in phase 2) with
-    // non-temporal stores (D58): each row of a strip is C*16 bytes, whole 64-byte lines, that are not read again in
-    // this phase. Plain stores read every line first and keep it in the L2, where the power-of-two stride puts the
-    // lines into a few sets (D53) and evicts the tile. One thread, Ryzen 9 3900X, pages in random order: 0.85 to 0.89
-    // of the time at 2^20 to 2^22. Only when the array is 64-byte aligned (else plain stores); several threads keep
-    // plain stores (not measured: below 2^20 the arrays fit in the L3, where the next pass finds them).
+    // Plans of 2^20 or more made with one OpenMP thread, and of 2^21 or more made with several, write their strided
+    // rows (y in phase 1, x in phase 2) with non-temporal stores (D58, D59): each row of a strip is C*16 bytes, whole
+    // 64-byte lines, that are not read again in this phase. Plain stores read every line first and keep it in the L2,
+    // where the power-of-two stride puts the lines into a few sets (D53) and evicts the tile. Ryzen 9 3900X, pages in
+    // random order: one thread 0.85 to 0.89 of the time at 2^20 to 2^22; 12 threads 0.71 to 0.94 at 2^21 to 2^24, but
+    // 1.17 to 1.74 at 2^20, whose arrays fit in the L3 of 12 threads, where the next pass finds them. Only when the
+    // array is 64-byte aligned (else plain stores).
     constexpr int STREAM_MIN_LOG = 20;
+    constexpr int STREAM_MIN_LOG_THREADED = 21;
+    inline bool streams(const int threads, const int log_n) noexcept
+    {
+        return log_n >= (threads == 1 ? STREAM_MIN_LOG : STREAM_MIN_LOG_THREADED);
+    }
 
     template <int C> inline void storeRow(complex_t* dst, const complex_t* src, bool nt) noexcept
     {
