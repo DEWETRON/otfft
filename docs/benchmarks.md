@@ -4272,3 +4272,34 @@ Median ms, real 2^22 resident: 29.36 -> 25.95 with `--scatter`, 37.46 -> 26.24 w
 keep rule and leaves RealDIT (D60); 2^20 stays; 2^21 stays because its DCT is 4.5% slower with random pages.
 
 Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/realdit-vs-twophase/ab/`.
+
+TwoPhaseMixed with one thread (D61)
+-----------------------------------
+
+With one thread, complex lengths that are not a power of two ran on the mixed radix class; TwoPhaseMixed (D40) was
+used from 2 threads only. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-12: master `b014b48` against the same binary
+with TwoPhaseMixed for one thread above 2^19 (prototype environment switch, `bench-tpm.sh`), `benchmarks/ab.py`, 20
+processes per variant and state, `--states scatter,contiguous --pin 2 --max-load 2.5`, `--kinds complex,real,dct
+--sizes smooth --min-n 100000 --lib OTFFT-avx2 --threads 1 --input fresh,resident`. 80 processes, all exit 0, 17
+minutes.
+
+Ratio of the medians TwoPhaseMixed / mixed radix, fresh / resident; below 1 is faster:
+
+| kind | N | scatter | contiguous |
+| --- | ---: | --- | --- |
+| complex | 1,000,000 | 0.793 / 0.799 | 0.772 / 0.763 |
+| complex | 100,000 | 1.001 / 0.990 same | 1.001 / 1.002 same |
+| real | 100,000 / 1,000,000 | 0.989 to 0.999 same | 0.92 to 1.03 (unchanged code) |
+| DCT | 100,000 / 1,000,000 | 0.977 to 1.001 same or unclear | 0.93 to 1.02 (unchanged code) |
+
+Median ms, complex 1,000,000 resident: 15.15 -> 12.11 with `--scatter`, 15.11 -> 11.53 with `--contiguous`. Only
+complex 1,000,000 changes among the benchmark's lengths (the real FFT and the DCT of 1,000,000 run a complex FFT
+of 500,000, below the rule); their rows show the noise of unchanged code.
+
+Probes of other lengths, one process each, resident, median of 41 calls (`probe.cpp`), TwoPhaseMixed / mixed
+radix: 250,000 1.52, 400,000 1.59, 500,000 1.17, 512,000 1.15 to 1.18; 540,000 0.86 to 0.87, 600,000 0.87 to
+0.89, 750,000 0.66, 1,000,000 0.70, 1,500,000 0.66, 2,000,000 0.89 to 0.90, 2,500,000 0.90; 2,880,000 1.16,
+3,000,000 1.06 to 1.07, 5,000,000 1.11, 8,000,000 1.03 to 1.04. The mixed radix time jumps between 512,000 (3.7 ms)
+and 540,000 (6.0 ms), where its two arrays outgrow 16 MiB. Rule: 2^19 < N <= 2,500,000.
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-one-thread/`.

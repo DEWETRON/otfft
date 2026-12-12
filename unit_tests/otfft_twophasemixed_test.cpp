@@ -235,11 +235,13 @@ TEST_CASE("TestTwoPhaseMixedFactorChoice")
 TEST_CASE("TestTwoPhaseMixedDefaultRule")
 {
     // AVX2 and AVX-512: from 100,000 with 8 or more threads (D49), from 250,000 with 4 or more, from
-    // 500,000 with 2 or more; never with one thread, never for lengths without a factor pair, never for
-    // the SSE2 and AVX backends
+    // 500,000 with 2 or more; with one thread above 2^19 up to 2,500,000 (D61); never for lengths without
+    // a factor pair, never for the SSE2 and AVX backends
     struct Case { int threads; int n; bool chosen; };
     const Case cases[] = {
-        {1, 1000000, false}, {2, 400000, false}, {2, 500000, true},   {2, 1000000, true},
+        {1, 500000, false},  {1, 524000, false},  {1, 540000, true},   {1, 1000000, true},
+        {1, 2500000, true},  {1, 2560000, false}, {1, 3000000, false}, {1, 2 * 300007, false},
+        {2, 400000, false}, {2, 500000, true},   {2, 1000000, true},
         {4, 200000, false},  {4, 250000, true},  {7, 200000, false},  {8, 99999, false},
         {8, 100000, true},   {12, 99999, false}, {12, 100000, true},  {12, 249999, true},
         {12, 300000, true},  {12, 1000000, true}, {12, 2 * 100003 * 3, false}};
@@ -268,7 +270,8 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 TEST_CASE("TestTwoPhaseMixedThroughPublicApi")
 {
     // createComplexFFT and createRealFFT of 1,000,000 with 12 threads (TwoPhaseMixed inside) give the
-    // result of one thread (mixed radix)
+    // result of one thread (complex: TwoPhaseMixed too since D61; real: the complex FFT of 500,000 is
+    // mixed radix with one thread); the complex results also match the SSE2 mixed radix class
     const int n = 1000000;
     const auto input = makeInput(n);
     std::vector<complex_t> one, many;
@@ -289,6 +292,19 @@ TEST_CASE("TestTwoPhaseMixedThroughPublicApi")
     }
     CHECK(relError(many, one) < 1e-13);
     CHECK(relError(rmany, rone) < 1e-13);
+#ifdef OTFFT_WITH_SSE2
+    {
+        ClassTestThreads threads(1);
+        auto mixed = OTFFT_SSE2::OTFFT_MixedRadix::instance();
+        mixed->setup(n);
+        simd_array<complex_t> ref(n), work(n);
+        for (int i = 0; i < n; ++i) ref[i] = input[static_cast<std::size_t>(i)];
+        mixed->fwd(complex_vector{&ref[0]}, complex_vector{&work[0]});
+        std::vector<complex_t> refv(&ref[0], &ref[0] + n);
+        CHECK(relError(one, refv) < 1e-13);
+        CHECK(relError(many, refv) < 1e-13);
+    }
+#endif
 }
 
 }

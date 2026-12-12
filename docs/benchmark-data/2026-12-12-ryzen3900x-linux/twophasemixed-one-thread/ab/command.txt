@@ -1,0 +1,1 @@
+./benchmarks/ab.py --variant mixed=./otfft_bench --variant tpm=./bench-tpm.sh --processes 20 --states scatter,contiguous --pin 2 --max-load 2.5 --out run -- --kinds complex,real,dct --sizes smooth --min-n 100000 --lib OTFFT-avx2 --threads 1 --input fresh,resident
