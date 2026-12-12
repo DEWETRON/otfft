@@ -755,3 +755,19 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept from 2^21** (D59, CFFT-26). Data:
     `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/ab-12-threads/`.
 *   **Next:** TwoPhase at 2^24 alone with one thread; the 12-thread gaps against FFTW, re-measured with D57 to D59.
+
+### 33. 2026-12-12, gap snapshot against FFTW after D57 to D59
+
+*   **Run:** one process per library and thread count on master `dc8b2eb`, `--scatter`, complex / real / DCT, all
+    powers of two, smooth and prime lengths, fresh and resident (FFTW's planning: 36 and 49 minutes per process).
+    Table: `docs/benchmarks.md`, "Gap snapshot against FFTW after D57 to D59".
+*   **Closed:** 12 threads from 2^20 (complex 0.48 to 0.83, real 0.73 to 0.96); the DCT from 1,000 with one thread
+    (0.19 to 0.74); complex 2^20 to 2^22 with one thread (0.79 to 0.83).
+*   **Open, ranked** (OTFFT / FFTW, worst of fresh / resident):
+    *   12 threads, resident, middle lengths: complex 32,768 2.44, 100,000 2.05, 131,072 and 524,288 1.50; real
+        65,536 and 100,000 2.22, 131,072 to 524,288 1.60 to 1.64, 32,768 1.33 (fresh below 1.10 except real 65,536)
+    *   1 thread: real 2^24 1.54, complex 1,000,000 1.48, complex 2^23 / 2^24 1.42 / 1.37 (DIF16, D52), real 2^19
+        to 2^22 1.24 to 1.38, real 1,000,000 1.34, complex 262,144 1.30, real 100,000 1.25
+    *   1 thread, small and smooth lengths: real 480 1.51, 10,080 1.31, 3,000 1.30, complex 480 to 3,000 1.29 to 1.31
+*   **Next:** the one-thread real FFT at 2^19 to 2^22 and 2^24 (largest group, one code path each), or complex
+    1,000,000 with one thread.
