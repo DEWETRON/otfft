@@ -80,6 +80,7 @@ namespace OTFFT_NAMESPACE
                     }
                 }
 
+                cx.stream = nt == 1 && n >= STREAM_MIN_LOG;
                 cx.ntiles = nt;
                 cx.tile_size = size_t(M*C > R*C ? M*C : R*C);
                 tile_array.setup(2*size_t(nt)*cx.tile_size);
@@ -158,6 +159,16 @@ namespace OTFFT_NAMESPACE
         };
 
         std::unique_ptr<FFT_IF> instance() { return std::unique_ptr<FFT_IF>(new FFT0()); }
+
+        // whether a plan of 2^log_n made now writes its strided rows with non-temporal stores (test hook, D58)
+        bool streamsStores(int log_n) noexcept
+        {
+            int nt = 1;
+#ifdef _OPENMP
+            nt = omp_get_max_threads();
+#endif
+            return nt == 1 && log_n >= STREAM_MIN_LOG;
+        }
 
         // the strip width C a plan of 2^log_n made now gets (test hook, D56)
         int stripWidth(int log_n) noexcept
