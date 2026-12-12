@@ -796,3 +796,17 @@ Started on request after the summary above, as the "larger design change" named 
     `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-one-thread/`.
 *   **Next:** the upper edge at 2.5 to 2.9 million (non-temporal stores in TwoPhaseMixed?); real 2^19 / 2^20 and
     2^24 with one thread.
+
+### 36. 2026-12-12, non-temporal stores in TwoPhaseMixed (D62)
+
+*   **Hypothesis:** as in D58 / D59, streaming TwoPhaseMixed's strided rows saves reading lines that are fully
+    overwritten; it may also explain D61's upper edge at 2.5 million.
+*   **Probes:** one thread: streaming y 0.88 at 750,000 / 1,000,000 but 1.07 at 600,000, neutral from 1,500,000;
+    streaming x only hurts. 12 threads: y 0.86 to 0.93 at 100,000 to 2,000,000; x 2.1 times slower where the result
+    stays in the caches, 0.83 to 0.85 from 3,000,000.
+*   **A/B** (streaming y, 20 processes per variant and state): 12 threads resident complex 100,000 0.88, complex
+    1,000,000 0.90 / 0.92, real 1,000,000 0.93, fresh same; one thread complex 1,000,000 0.89 / 0.92 resident.
+*   **Result: kept for several threads** (D62, CFFT-27); one thread rejected (its gain is limited to the
+    benchmark's length). D61's upper edge stays unexplained. Data:
+    `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-streamed-stores/`.
+*   **Next:** real 2^19 / 2^20 and 2^24 with one thread; the 12-thread middle lengths with a resident input.

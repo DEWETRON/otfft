@@ -36,6 +36,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <vector>
 
@@ -65,9 +66,20 @@ namespace OTFFT_NAMESPACE
             return 0;
         }
 
+        // Whether a plan made with `threads` OpenMP threads writes phase 1's rows of the work array with
+        // non-temporal stores (D62): with several threads, if the rows are whole cache lines (R a multiple
+        // of C). Measured on a Ryzen 9 3900X with 12 threads: 0.88 to 0.93 of the time with a resident input
+        // (complex 100,000 and 1,000,000, real 1,000,000), the same with a fresh one. With one thread only
+        // 750,000 and 1,000,000 gained; 600,000 was 1.07 times slower and 1,500,000 to 2,500,000 the same.
+        inline bool streamsWork(const int threads, const int r) noexcept
+        {
+            return threads > 1 && r % C == 0;
+        }
+
         struct FFT0 : FFT_IF
         {
             int N = 0, M = 0, R = 0;
+            bool stream = false;                 // phase 1 streams its rows of y (D62)
             ::OTFFT_NAMESPACE::FFT0 fftM, fftR;   // plans of the two factors (serial at these sizes)
             std::vector<complex_t> lo;           // W_N^e for e < M
             std::vector<complex_t> hi[3];        // scale * W_N^(q*M), q < R, scale 1, 1/N, 1/sqrt(N)
@@ -102,6 +114,7 @@ namespace OTFFT_NAMESPACE
                 nt = omp_get_max_threads();
 #endif
                 nbuffers = nt;
+                stream = streamsWork(nt, R);
                 const size_t big = static_cast<size_t>(M > R ? M : R);
                 per_thread = (C + 1) * big;
                 buffers.setup(static_cast<int>(per_thread * static_cast<size_t>(nt)));
@@ -119,6 +132,9 @@ namespace OTFFT_NAMESPACE
             template <bool inv> void transform(const int scale, const complex_t* in, complex_vector x, complex_vector y) const noexcept
             {
                 const complex_t* const input = in ? in : x;
+                // phase 1 writes its rows of y with non-temporal stores (D62) if the plan streams and y is
+                // 64-byte aligned (every row of C values is then one cache line, since R is a multiple of C)
+                const bool nty = stream && (reinterpret_cast<std::uintptr_t>(&y[0]) & 63) == 0;
                 const complex_t* const H = hi[scale].data();
                 const complex_t* const L = lo.data();
                 complex_t* const base = &buffers;
@@ -138,7 +154,7 @@ namespace OTFFT_NAMESPACE
                     complex_t* const work = tile + C * big;
 
 #ifdef _OPENMP
-#pragma omp for schedule(static)
+#pragma omp for schedule(static) nowait
 #endif
                     for (int r0 = 0; r0 < R; r0 += C) {
                         const int c = R - r0 < C ? R - r0 : C;
@@ -150,12 +166,25 @@ namespace OTFFT_NAMESPACE
                             complex_t* const v = tile + static_cast<size_t>(b) * M;
                             if (inv) fftM.inv0(v, work); else fftM.fwd0(v, work);
                         }
-                        for (int k = 0; k < M; k++) {
+                        if (nty) {
+                            for (int k = 0; k < M; k++) {
+                                complex_t* const dst = y + static_cast<size_t>(k) * R + r0;
+                                for (int b = 0; b < C; b++) {
+                                    const double* const src = reinterpret_cast<const double*>(tile + static_cast<size_t>(b) * M + k);
+                                    _mm_stream_pd(reinterpret_cast<double*>(dst + b), _mm_loadu_pd(src));
+                                }
+                            }
+                        }
+                        else for (int k = 0; k < M; k++) {
                             complex_t* const dst = y + static_cast<size_t>(k) * R + r0;
                             for (int b = 0; b < c; b++) dst[b] = tile[static_cast<size_t>(b) * M + k];
                         }
                     }
-                    // the implicit barrier of the loop above: y is complete
+                    // each thread's streamed stores are visible before the barrier: y is complete after it
+                    if (nty) _mm_sfence();
+#ifdef _OPENMP
+#pragma omp barrier
+#endif
 
 #ifdef _OPENMP
 #pragma omp for schedule(static)
@@ -206,5 +235,16 @@ namespace OTFFT_NAMESPACE
         };
 
         std::unique_ptr<FFT_IF> instance() { return std::unique_ptr<FFT_IF>(new FFT0()); }
+
+        // whether a plan of n made now streams phase 1's rows of the work array (test hook, D62)
+        bool streamsWorkAt(const int n) noexcept
+        {
+            int nt = 1;
+#ifdef _OPENMP
+            nt = omp_get_max_threads();
+#endif
+            const int m = chooseM(n);
+            return m != 0 && streamsWork(nt, n / m);
+        }
     }
 }

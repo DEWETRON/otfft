@@ -4303,3 +4303,38 @@ radix: 250,000 1.52, 400,000 1.59, 500,000 1.17, 512,000 1.15 to 1.18; 540,000 0
 and 540,000 (6.0 ms), where its two arrays outgrow 16 MiB. Rule: 2^19 < N <= 2,500,000.
 
 Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-one-thread/`.
+
+TwoPhaseMixed with non-temporal stores (D62)
+--------------------------------------------
+
+D58 and D59 stream TwoPhase's strided rows; TwoPhaseMixed (D40, D61) wrote its rows with plain stores. Ryzen 9
+3900X, Linux, GCC 15.2.0, 2026-12-12: master `847b3cc` against the same binary with phase 1's rows of the work array
+streamed (prototype environment switch, `bench-nty.sh`), `benchmarks/ab.py`, 20 processes per variant and state,
+`--states scatter,contiguous`, `--kinds complex,real,dct --sizes smooth --min-n 100000 --lib OTFFT-avx2 --input
+fresh,resident`; one thread with `--pin 2 --max-load 2.5` (18 minutes), 12 threads with `--max-load 12`, not pinned
+(13 minutes). 160 processes, all exit 0.
+
+Ratio of the medians streamed / plain, fresh / resident; below 1 is faster:
+
+| threads | kind | N | scatter | contiguous |
+| --- | --- | ---: | --- | --- |
+| 12 | complex | 100,000 | 0.990 same / 0.881 | 0.988 same / 0.876 |
+| 12 | complex | 1,000,000 | 0.998 same / 0.918 | 0.974 same / 0.895 |
+| 12 | real | 1,000,000 | 0.985 same / 0.927 | 0.975 same / 0.926 |
+| 12 | real, DCT | 100,000; DCT 1,000,000 | 0.99 to 1.00 same or unclear | 0.99 to 1.01 same |
+| 1 | complex | 1,000,000 | 0.951 unclear / 0.894 | 0.963 same / 0.923 |
+| 1 | others | | same or unclear | same |
+
+Median ms, 12 threads, resident, `--scatter`: complex 100,000 0.29 -> 0.26, complex 1,000,000 1.46 -> 1.34, real
+1,000,000 1.68 -> 1.56.
+
+Probes (`probe.cpp`, resident, median of 41 calls; `probe-results.txt`), streamed / plain:
+
+*   one thread, y: 1.00 at 540,000, 1.07 to 1.08 at 600,000, 0.88 to 0.89 at 750,000 and 1,000,000, 0.97 to 1.02
+    at 1,500,000 to 2,500,000; x: 1.16 to 1.18 at 540,000, 0.91 to 0.92 at 1,000,000, else 0.99 to 1.02
+*   12 threads, y: 0.86 to 0.93 at 100,000 to 2,000,000 (500,000 0.92 / 1.00), 1.00 at 3,000,000; x: 2.10 to 2.18
+    at 250,000 and 1,000,000, 0.83 to 0.85 from 3,000,000
+
+D62 streams y with several threads only; with one thread the gain is limited to 750,000 and 1,000,000.
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-streamed-stores/`.

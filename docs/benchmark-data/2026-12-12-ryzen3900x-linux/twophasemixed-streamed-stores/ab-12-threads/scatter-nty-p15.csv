@@ -1,0 +1,13 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,complex,smooth,100000,12,414733.8,401459.6,20024.5,810.1,6.4e-16,1,ok,26686.4,fresh
+OTFFT-avx2,complex,smooth,100000,12,254846.1,252116.0,32587.6,810.1,6.4e-16,1,ok,0.0,resident
+OTFFT-avx2,complex,smooth,1000000,12,3514882.0,3269900.0,28353.1,8326.0,5.54e-16,1,ok,1020239.0,fresh
+OTFFT-avx2,complex,smooth,1000000,12,1323757.0,1298781.5,75284.1,8326.0,5.54e-16,1,ok,0.0,resident
+OTFFT-avx2,real,smooth,100000,12,263577.4,259268.6,15754.0,4850.2,1.4e-15,1,ok,15471.5,fresh
+OTFFT-avx2,real,smooth,100000,12,247343.3,246072.2,16788.0,4850.2,1.4e-15,1,ok,0.0,resident
+OTFFT-avx2,real,smooth,1000000,12,2854706.0,2798796.0,17455.0,23905.9,5.99e-16,1,ok,453304.0,fresh
+OTFFT-avx2,real,smooth,1000000,12,1524424.0,1498508.5,32687.0,23905.9,5.99e-16,1,ok,0.0,resident
+OTFFT-avx2,dct,smooth,100000,12,325923.0,323528.6,12740.5,4078.7,7.32e-16,0.5,ok,15354.4,fresh
+OTFFT-avx2,dct,smooth,100000,12,311292.7,309501.4,13339.2,4078.7,7.32e-16,0.5,ok,0.0,resident
+OTFFT-avx2,dct,smooth,1000000,12,5925894.0,5894803.0,8408.7,18171.7,3.39e-16,0.5,ok,440884.0,fresh
+OTFFT-avx2,dct,smooth,1000000,12,5145447.0,5127097.0,9684.1,18171.7,3.39e-16,0.5,ok,0.0,resident
