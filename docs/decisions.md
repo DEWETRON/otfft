@@ -1285,3 +1285,27 @@ D60: The real FFT of 2^22 with one thread leaves RealDIT
 *   **Limit:** one CPU (Ryzen 9 3900X), AVX2 backend. On the Core Ultra 7 268V D50 measured RealDIT at 2^22 at 0.66
     to 0.76 of the then inner FFT, before D56 and D58; unmeasured since. 2^23 and 2^24 were "same" (no change).
 *   **Revisit when:** another CPU is measured, or the inner TwoPhase at 2^20 changes (then 2^21 again).
+
+D61: TwoPhaseMixed with one thread above 2^19 up to 2,500,000
+-------------------------------------------------------------
+*   **What:** with the AVX2 and AVX-512 backends and one OpenMP thread, a complex FFT whose length N is not a power
+    of two and has a factor pair (CFFT-20) gets TwoPhaseMixed (D40) instead of the mixed radix class for
+    2^19 < N <= 2,500,000 (`useTwoPhaseMixed` in `src/otfft_algo.cpp`). The real FFT and the DCT get it for their
+    complex FFT of N/2 by the same rule; their split stays on one thread (the threaded split of D47 now needs
+    several threads). Spec CFFT-22.
+*   **Why:** above 2^19 the mixed radix class's array and work array (32 N bytes) no longer fit in a 16 MiB L3 (one
+    CCX of the Ryzen 9 3900X); TwoPhaseMixed transforms factors of about sqrt(N) in the cache. A/B with
+    `benchmarks/ab.py`, one thread pinned, 20 processes per variant and state, master `b014b48` against the same
+    binary with the one-thread rule switched on (a prototype environment switch): complex 1,000,000 0.793 / 0.799
+    (fresh / resident) with `--scatter`, 0.772 / 0.763 with `--contiguous`; everything else unchanged ("same", two
+    one-sided outliers of unchanged code, 0.92 and 1.03). Probes of single processes (`probe.cpp`, resident):
+    TwoPhaseMixed / mixed radix 1.15 to 1.82 at 250,000 to 512,000, 0.62 to 0.91 at 540,000 to 2,500,000, 1.03 to
+    1.16 at 2,880,000 to 8,000,000. Data: `docs/benchmarks.md`, "TwoPhaseMixed with one thread (D61)".
+*   **Rejected:** TwoPhaseMixed with one thread from 1,000 (slower up to 512,000; the real FFT and the DCT of
+    1,000,000, inner 500,000, 1.11 to 1.21 slower) and without an upper limit (slower from 2,880,000).
+*   **Limit:** one CPU (Ryzen 9 3900X), AVX2 backend. Of the benchmark's lengths only complex 1,000,000 lies in the
+    range; the edges come from the single-process probes, and the real FFT and the DCT of 1,080,000 to 5,000,000
+    (inner FFT in the range) are unmeasured. The cause of the upper edge is not known; strided rows as in D53 and
+    D58 are a guess. The lower edge is tied to a 16 MiB L3.
+*   **Revisit when:** another CPU or L3 size is measured, or TwoPhaseMixed gets non-temporal stores (D58), which may
+    move the upper edge.

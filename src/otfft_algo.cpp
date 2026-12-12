@@ -188,11 +188,15 @@ namespace OTFFT_NAMESPACE
         // with 4 or more and from 500,000 with 2 or more, if the length splits into two useful factors
         // (OTFFT_TwoPhaseMixed::chooseM). Measured on a Ryzen 9 3900X: below these lengths it was slower
         // than the mixed radix class, which runs on one thread there (D30).
+        // With one thread from 2^19 to 2,500,000 (D61): above 2^19 the mixed radix class's array and work
+        // array (32 N bytes) no longer fit in a 16 MiB L3, and TwoPhaseMixed, whose factor plans work in
+        // the cache, took 0.62 to 0.91 of its time there; 1.15 to 1.8 below, 1.03 to 1.16 from 2,880,000.
         bool useTwoPhaseMixed(int n) noexcept
         {
 #if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
             const int threads = omp_get_max_threads();
-            const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000);
+            const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000) ||
+                               (threads == 1 && n > (1 << 19) && n <= 2500000);
             return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
 #else
             (void)n;
@@ -475,7 +479,7 @@ namespace OTFFT_NAMESPACE
             omp_get_max_threads() > 1 && selectAlgorithm(log_N - 1, true) == 8)
             parallelSplit = true;
         // the same for the other lengths when the inner FFT is TwoPhaseMixed (D40, D47)
-        if (!parallelSplit && N != (1 << log_N) && N >= 4 && useTwoPhaseMixed(N/2))
+        if (!parallelSplit && N != (1 << log_N) && N >= 4 && omp_get_max_threads() > 1 && useTwoPhaseMixed(N/2))
             parallelSplit = true;
 #endif
         weight.setup(N+1); U = &weight;

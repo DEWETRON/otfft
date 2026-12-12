@@ -782,3 +782,17 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept for 2^22** (D60, RFFT-11). Data: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/realdit-vs-twophase/ab/`.
 *   **Next:** real 2^19 and 2^20 with one thread (1.24 to 1.38 against FFTW), real 2^24 (inner DIF16), or complex
     1,000,000.
+
+### 35. 2026-12-12, complex 1,000,000 with one thread: TwoPhaseMixed (D61)
+
+*   **Hypothesis:** with one thread, 1,000,000 ran on the mixed radix class, whose two arrays (32 MB) exceed the L3;
+    TwoPhaseMixed transforms factors of about 1,000 in the cache.
+*   **Probes** (single processes): TwoPhaseMixed wins from 540,000 to 2,500,000 (0.62 to 0.91), loses up to
+    512,000 (1.15 to 1.82) and from 2,880,000 (1.03 to 1.16).
+*   **A/B** (20 processes per variant and state): complex 1,000,000 0.79 / 0.80 with `--scatter`, 0.77 / 0.76 with
+    `--contiguous`; unchanged lengths same.
+*   **Result: kept** for 2^19 < N <= 2,500,000 (D61, CFFT-22). Against FFTW this should bring complex 1,000,000 from
+    1.48 to about 1.15 (not measured). Data:
+    `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-one-thread/`.
+*   **Next:** the upper edge at 2.5 to 2.9 million (non-temporal stores in TwoPhaseMixed?); real 2^19 / 2^20 and
+    2^24 with one thread.
