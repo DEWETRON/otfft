@@ -1,0 +1,153 @@
+[1/64] scatter strips16 round 1: 77 s, exit 0, about 81 min left
+[2/64] scatter strips4 round 1: 78 s, exit 0, about 80 min left
+[3/64] contiguous strips16 round 1: 88 s, exit 0, about 82 min left
+[4/64] contiguous strips4 round 1: 88 s, exit 0, about 83 min left
+[5/64] scatter strips4 round 2: 78 s, exit 0, about 80 min left
+[6/64] scatter strips16 round 2: 78 s, exit 0, about 78 min left
+[7/64] contiguous strips16 round 2: 87 s, exit 0, about 78 min left
+[8/64] contiguous strips4 round 2: 90 s, exit 0, about 77 min left
+[9/64] scatter strips4 round 3: 78 s, exit 0, about 75 min left
+[10/64] scatter strips16 round 3: 77 s, exit 0, about 74 min left
+[11/64] contiguous strips4 round 3: 91 s, exit 0, about 73 min left
+[12/64] contiguous strips16 round 3: 89 s, exit 0, about 72 min left
+[13/64] scatter strips4 round 4: 78 s, exit 0, about 70 min left
+[14/64] scatter strips16 round 4: 77 s, exit 0, about 69 min left
+[15/64] contiguous strips4 round 4: 91 s, exit 0, about 68 min left
+[16/64] contiguous strips16 round 4: 89 s, exit 0, about 67 min left
+[17/64] scatter strips16 round 5: 77 s, exit 0, about 65 min left
+[18/64] scatter strips4 round 5: 78 s, exit 0, about 63 min left
+[19/64] contiguous strips16 round 5: 90 s, exit 0, about 62 min left
+[20/64] contiguous strips4 round 5: 93 s, exit 0, about 61 min left
+[21/64] scatter strips4 round 6: 78 s, exit 0, about 60 min left
+[22/64] scatter strips16 round 6: 77 s, exit 0, about 58 min left
+[23/64] contiguous strips16 round 6: 89 s, exit 0, about 57 min left
+[24/64] contiguous strips4 round 6: 91 s, exit 0, about 56 min left
+[25/64] scatter strips4 round 7: 78 s, exit 0, about 54 min left
+[26/64] scatter strips16 round 7: 78 s, exit 0, about 53 min left
+[27/64] contiguous strips4 round 7: 91 s, exit 0, about 51 min left
+[28/64] contiguous strips16 round 7: 90 s, exit 0, about 50 min left
+[29/64] scatter strips16 round 8: 77 s, exit 0, about 49 min left
+[30/64] scatter strips4 round 8: 78 s, exit 0, about 47 min left
+[31/64] contiguous strips4 round 8: 91 s, exit 0, about 46 min left
+[32/64] contiguous strips16 round 8: 90 s, exit 0, about 45 min left
+[33/64] scatter strips4 round 9: 78 s, exit 0, about 43 min left
+[34/64] scatter strips16 round 9: 77 s, exit 0, about 42 min left
+[35/64] contiguous strips16 round 9: 90 s, exit 0, about 40 min left
+[36/64] contiguous strips4 round 9: 92 s, exit 0, about 39 min left
+[37/64] scatter strips16 round 10: 77 s, exit 0, about 38 min left
+[38/64] scatter strips4 round 10: 78 s, exit 0, about 36 min left
+[39/64] contiguous strips4 round 10: 91 s, exit 0, about 35 min left
+[40/64] contiguous strips16 round 10: 92 s, exit 0, about 34 min left
+[41/64] scatter strips16 round 11: 77 s, exit 0, about 32 min left
+[42/64] scatter strips4 round 11: 78 s, exit 0, about 31 min left
+[43/64] contiguous strips16 round 11: 90 s, exit 0, about 29 min left
+[44/64] contiguous strips4 round 11: 92 s, exit 0, about 28 min left
+[45/64] scatter strips16 round 12: 78 s, exit 0, about 27 min left
+[46/64] scatter strips4 round 12: 78 s, exit 0, about 25 min left
+[47/64] contiguous strips16 round 12: 89 s, exit 0, about 24 min left
+[48/64] contiguous strips4 round 12: 93 s, exit 0, about 22 min left
+[49/64] scatter strips4 round 13: 78 s, exit 0, about 21 min left
+[50/64] scatter strips16 round 13: 78 s, exit 0, about 20 min left
+[51/64] contiguous strips16 round 13: 89 s, exit 0, about 18 min left
+[52/64] contiguous strips4 round 13: 93 s, exit 0, about 17 min left
+[53/64] scatter strips4 round 14: 77 s, exit 0, about 15 min left
+[54/64] scatter strips16 round 14: 77 s, exit 0, about 14 min left
+[55/64] contiguous strips16 round 14: 86 s, exit 0, about 13 min left
+[56/64] contiguous strips4 round 14: 87 s, exit 0, about 11 min left
+[57/64] scatter strips16 round 15: 77 s, exit 0, about 10 min left
+[58/64] scatter strips4 round 15: 78 s, exit 0, about 8 min left
+[59/64] contiguous strips4 round 15: 88 s, exit 0, about 7 min left
+[60/64] contiguous strips16 round 15: 87 s, exit 0, about 6 min left
+[61/64] scatter strips4 round 16: 77 s, exit 0, about 4 min left
+[62/64] scatter strips16 round 16: 77 s, exit 0, about 3 min left
+[63/64] contiguous strips16 round 16: 85 s, exit 0, about 1 min left
+[64/64] contiguous strips4 round 16: 89 s, exit 0, about 0 min left
+Baseline: strips4. Ratio = median time of the variant / median time of the baseline, over the processes; interval: 95% bootstrap; P(faster): chance that a process of the variant is faster than one of the baseline; spread: slowest / fastest process; needed: processes per variant for an interval of about +-0.025. Verdict limits: 0.95 and 1.03.
+
+State: scatter
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 22.92 (1.02) | 20.30 (1.08) | 0.886 | 0.881 - 0.890 | 1.00 | 2 | faster |
+| complex | 2097152 | resident | PocketFFT | strips16 | 16/16 | 87.78 (1.01) | 87.89 (1.01) | 1.001 | 0.998 - 1.003 | 0.43 | 2 | same |
+| complex | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 47.57 (1.03) | 40.86 (1.06) | 0.859 | 0.851 - 0.862 | 1.00 | 2 | faster |
+| complex | 4194304 | resident | PocketFFT | strips16 | 16/16 | 176.46 (1.02) | 176.86 (1.01) | 1.002 | 0.998 - 1.005 | 0.40 | 2 | same |
+| complex | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 154.35 (1.01) | 154.32 (1.02) | 1.000 | 0.995 - 1.002 | 0.61 | 2 | same |
+| complex | 8388608 | resident | PocketFFT | strips16 | 16/16 | 379.09 (1.02) | 382.03 (1.04) | 1.008 | 0.999 - 1.013 | 0.33 | 2 | same |
+| complex | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 318.25 (1.01) | 319.81 (1.05) | 1.005 | 1.003 - 1.007 | 0.12 | 2 | same |
+| complex | 16777216 | resident | PocketFFT | strips16 | 16/16 | 747.18 (1.01) | 748.23 (1.01) | 1.001 | 0.998 - 1.004 | 0.46 | 2 | same |
+| dct | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 18.65 (1.03) | 18.56 (1.02) | 0.995 | 0.986 - 0.999 | 0.75 | 2 | same |
+| dct | 2097152 | resident | PocketFFT | strips16 | 16/16 | 70.99 (1.01) | 71.11 (1.01) | 1.002 | 1.000 - 1.003 | 0.28 | 2 | same |
+| dct | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 40.85 (1.02) | 40.77 (1.02) | 0.998 | 0.992 - 1.002 | 0.63 | 2 | same |
+| dct | 4194304 | resident | PocketFFT | strips16 | 16/16 | 147.60 (1.01) | 147.04 (1.01) | 0.996 | 0.995 - 1.001 | 0.71 | 2 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 91.10 (1.02) | 85.34 (1.05) | 0.937 | 0.928 - 0.941 | 1.00 | 2 | faster |
+| dct | 8388608 | resident | PocketFFT | strips16 | 16/16 | 302.23 (1.01) | 301.82 (1.01) | 0.999 | 0.996 - 1.000 | 0.68 | 2 | same |
+| dct | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 235.42 (1.00) | 235.09 (1.02) | 0.999 | 0.996 - 1.001 | 0.65 | 2 | same |
+| dct | 16777216 | resident | PocketFFT | strips16 | 16/16 | 611.60 (1.01) | 613.40 (1.01) | 1.003 | 0.999 - 1.005 | 0.32 | 2 | same |
+| real | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 12.62 (1.04) | 12.52 (1.04) | 0.992 | 0.984 - 1.009 | 0.57 | 4 | same |
+| real | 2097152 | resident | PocketFFT | strips16 | 16/16 | 61.95 (1.02) | 61.85 (1.01) | 0.998 | 0.996 - 1.000 | 0.71 | 2 | same |
+| real | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 29.17 (1.03) | 29.12 (1.04) | 0.999 | 0.987 - 1.009 | 0.54 | 4 | same |
+| real | 4194304 | resident | PocketFFT | strips16 | 16/16 | 127.59 (1.01) | 127.63 (1.01) | 1.000 | 0.999 - 1.002 | 0.44 | 2 | same |
+| real | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 59.46 (1.01) | 52.73 (1.01) | 0.887 | 0.884 - 0.889 | 1.00 | 2 | faster |
+| real | 8388608 | resident | PocketFFT | strips16 | 16/16 | 263.33 (1.02) | 263.14 (1.02) | 0.999 | 0.997 - 1.002 | 0.55 | 2 | same |
+| real | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 189.26 (1.02) | 188.37 (1.05) | 0.995 | 0.992 - 0.999 | 0.79 | 2 | same |
+| real | 16777216 | resident | PocketFFT | strips16 | 16/16 | 533.78 (1.01) | 534.24 (1.01) | 1.001 | 0.999 - 1.003 | 0.37 | 2 | same |
+
+State: contiguous
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 38.80 (2.78) | 41.84 (2.80) | 1.078 | 0.454 - 1.316 | 0.63 | 7414 | unclear |
+| complex | 2097152 | resident | PocketFFT | strips16 | 16/16 | 99.43 (1.12) | 98.41 (1.08) | 0.990 | 0.963 - 1.016 | 0.64 | 20 | same |
+| complex | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 75.69 (1.25) | 64.11 (1.57) | 0.847 | 0.659 - 0.893 | 0.91 | 607 | faster |
+| complex | 4194304 | resident | PocketFFT | strips16 | 16/16 | 197.54 (1.10) | 197.46 (1.11) | 1.000 | 0.992 - 1.026 | 0.47 | 8 | same |
+| complex | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 169.74 (1.28) | 166.56 (1.23) | 0.981 | 0.937 - 1.033 | 0.54 | 63 | unclear |
+| complex | 8388608 | resident | PocketFFT | strips16 | 16/16 | 417.27 (1.11) | 418.81 (1.10) | 1.004 | 0.993 - 1.024 | 0.43 | 7 | same |
+| complex | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 438.00 (1.66) | 434.79 (1.59) | 0.993 | 0.847 - 1.292 | 0.47 | 1172 | unclear |
+| complex | 16777216 | resident | PocketFFT | strips16 | 16/16 | 808.67 (1.16) | 808.96 (1.09) | 1.000 | 0.984 - 1.012 | 0.52 | 6 | same |
+| dct | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 19.05 (1.15) | 19.48 (1.15) | 1.023 | 0.966 - 1.091 | 0.46 | 98 | unclear |
+| dct | 2097152 | resident | PocketFFT | strips16 | 16/16 | 70.65 (1.04) | 70.34 (1.04) | 0.996 | 0.980 - 1.008 | 0.54 | 6 | same |
+| dct | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 50.42 (1.24) | 50.35 (1.25) | 0.999 | 0.949 - 1.060 | 0.49 | 81 | unclear |
+| dct | 4194304 | resident | PocketFFT | strips16 | 16/16 | 145.20 (1.06) | 145.39 (1.05) | 1.001 | 0.986 - 1.011 | 0.46 | 4 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 194.80 (1.36) | 106.06 (1.22) | 0.544 | 0.541 - 0.546 | 1.00 | 2 | faster |
+| dct | 8388608 | resident | PocketFFT | strips16 | 16/16 | 303.05 (1.07) | 303.24 (1.06) | 1.001 | 0.975 - 1.008 | 0.52 | 8 | same |
+| dct | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 394.56 (1.59) | 381.96 (1.67) | 0.968 | 0.831 - 1.017 | 0.63 | 269 | unclear |
+| dct | 16777216 | resident | PocketFFT | strips16 | 16/16 | 610.63 (1.05) | 612.26 (1.06) | 1.003 | 0.999 - 1.007 | 0.32 | 2 | same |
+| real | 2097152 | resident | OTFFT-avx2 | strips16 | 16/16 | 13.54 (1.24) | 13.62 (1.20) | 1.006 | 0.964 - 1.089 | 0.42 | 99 | unclear |
+| real | 2097152 | resident | PocketFFT | strips16 | 16/16 | 61.63 (1.10) | 60.97 (1.09) | 0.989 | 0.968 - 1.019 | 0.54 | 18 | same |
+| real | 4194304 | resident | OTFFT-avx2 | strips16 | 16/16 | 37.75 (1.33) | 37.95 (1.30) | 1.005 | 0.994 - 1.059 | 0.41 | 28 | unclear |
+| real | 4194304 | resident | PocketFFT | strips16 | 16/16 | 124.48 (1.06) | 124.91 (1.07) | 1.003 | 0.977 - 1.019 | 0.41 | 12 | same |
+| real | 8388608 | resident | OTFFT-avx2 | strips16 | 16/16 | 81.15 (1.43) | 75.11 (1.43) | 0.926 | 0.715 - 0.940 | 0.87 | 493 | faster |
+| real | 8388608 | resident | PocketFFT | strips16 | 16/16 | 266.83 (1.08) | 267.43 (1.08) | 1.002 | 0.975 - 1.024 | 0.48 | 16 | same |
+| real | 16777216 | resident | OTFFT-avx2 | strips16 | 16/16 | 236.07 (1.20) | 234.77 (1.31) | 0.994 | 0.943 - 1.028 | 0.64 | 49 | unclear |
+| real | 16777216 | resident | PocketFFT | strips16 | 16/16 | 537.82 (1.07) | 537.08 (1.06) | 0.999 | 0.997 - 1.003 | 0.49 | 2 | same |
+
+Over the states (geometric mean of the ratios; the verdicts per state)
+
+| kind | n | input | library | variant | geometric mean | verdicts |
+|---|---|---|---|---|---|---|
+| complex | 2097152 | resident | OTFFT-avx2 | strips16 | 0.977 | scatter faster, contiguous unclear |
+| complex | 2097152 | resident | PocketFFT | strips16 | 0.995 | scatter same, contiguous same |
+| complex | 4194304 | resident | OTFFT-avx2 | strips16 | 0.853 | scatter faster, contiguous faster |
+| complex | 4194304 | resident | PocketFFT | strips16 | 1.001 | scatter same, contiguous same |
+| complex | 8388608 | resident | OTFFT-avx2 | strips16 | 0.990 | scatter same, contiguous unclear |
+| complex | 8388608 | resident | PocketFFT | strips16 | 1.006 | scatter same, contiguous same |
+| complex | 16777216 | resident | OTFFT-avx2 | strips16 | 0.999 | scatter same, contiguous unclear |
+| complex | 16777216 | resident | PocketFFT | strips16 | 1.001 | scatter same, contiguous same |
+| dct | 2097152 | resident | OTFFT-avx2 | strips16 | 1.009 | scatter same, contiguous unclear |
+| dct | 2097152 | resident | PocketFFT | strips16 | 0.999 | scatter same, contiguous same |
+| dct | 4194304 | resident | OTFFT-avx2 | strips16 | 0.998 | scatter same, contiguous unclear |
+| dct | 4194304 | resident | PocketFFT | strips16 | 0.999 | scatter same, contiguous same |
+| dct | 8388608 | resident | OTFFT-avx2 | strips16 | 0.714 | scatter faster, contiguous faster |
+| dct | 8388608 | resident | PocketFFT | strips16 | 1.000 | scatter same, contiguous same |
+| dct | 16777216 | resident | OTFFT-avx2 | strips16 | 0.983 | scatter same, contiguous unclear |
+| dct | 16777216 | resident | PocketFFT | strips16 | 1.003 | scatter same, contiguous same |
+| real | 2097152 | resident | OTFFT-avx2 | strips16 | 0.999 | scatter same, contiguous unclear |
+| real | 2097152 | resident | PocketFFT | strips16 | 0.994 | scatter same, contiguous same |
+| real | 4194304 | resident | OTFFT-avx2 | strips16 | 1.002 | scatter same, contiguous unclear |
+| real | 4194304 | resident | PocketFFT | strips16 | 1.002 | scatter same, contiguous same |
+| real | 8388608 | resident | OTFFT-avx2 | strips16 | 0.906 | scatter faster, contiguous faster |
+| real | 8388608 | resident | PocketFFT | strips16 | 1.001 | scatter same, contiguous same |
+| real | 16777216 | resident | OTFFT-avx2 | strips16 | 0.995 | scatter same, contiguous unclear |
+| real | 16777216 | resident | PocketFFT | strips16 | 1.000 | scatter same, contiguous same |
+

@@ -1,0 +1,2 @@
+strips4
+strips16

@@ -1196,10 +1196,13 @@ D56: TwoPhase with strips of 16 for one thread at 2^21 and 2^22
     the forward functions).
     12 threads were not re-measured: their code path is unchanged.
 *   **Revisit when:** TwoPhase avoids power-of-two strides on the caller's array (then D52 as well), or on another CPU.
-*   **Evidence revisited** by D57: this A/B ran before `otfft_bench` fixed glibc's mmap threshold, so each variant's
-    arrays could sit in memory left by its earlier lengths. Not re-run; the D58 A/B (with D57) has D56 in all its
-    variants and measured complex 2^21 at 22.9 ms with `--scatter`, against 22.6 ms for D56 and 25.2 ms for its
-    baseline here.
+*   **Re-checked** with D57 on 2026-12-12 (the first A/B ran before `otfft_bench` fixed glibc's mmap threshold, so
+    each variant's arrays could sit in memory of its earlier lengths). Master `8c0d97b` (with D58) against the same
+    source with strips of 4, 16 processes per variant and state, otherwise as above; `--scatter` / `--contiguous`:
+    complex 2^21 0.886 / 1.078 (unclear, 0.44 to 1.31), 2^22 0.859 / 0.847, real 2^23 0.887 / 0.926, DCT 2^23 0.937
+    / 0.544; every other row "same" or "unclear", none slower. The gain with pages in random order holds; the large
+    gain with contiguous pages at 2^21 cannot be confirmed: with fresh mappings (D57) the processes there spread 2.8
+    times. Data: `docs/benchmarks.md`, "TwoPhase with strips of 16 for one thread (D56)".
 
 D57: `otfft_bench` fixes glibc's mmap threshold
 -----------------------------------------------
