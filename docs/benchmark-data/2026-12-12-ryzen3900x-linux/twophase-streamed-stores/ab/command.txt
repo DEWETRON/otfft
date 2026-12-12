@@ -1,0 +1,1 @@
+benchmarks/ab.py --variant base=otfft_bench-nt --variant nt=bench-nt.sh --variant nt_tp=bench-nt-tp.sh --processes 12 --states scatter,contiguous --pin 2 --max-load 2.5 --out run2 -- --kinds complex,real,dct --sizes pow2all --min-n 1048576 --lib OTFFT-avx2 --threads 1 --input resident

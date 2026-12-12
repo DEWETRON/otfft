@@ -27,8 +27,10 @@
 #include "otfft_avxdif8.h"
 #include "otfft_tuning.h"
 
+#include <cstdint>
 #include <cstring>
 #include <vector>
+#include <emmintrin.h>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -84,6 +86,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         const complex_t* lo;      // W_N^e for e < M          (forward sign; inverse uses the conjugate)
         const complex_t* hi;      // scale * W_N^(M*j), j < R (forward sign; the inverse conjugates the product)
         complex_t* tiles;         // two tiles of tile_size values per thread
+        bool stream;              // strided rows with non-temporal stores (D58)
         size_t tile_size;
         int ntiles;
     };
@@ -93,6 +96,23 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         return complex_t(a.Re*b.Re - a.Im*b.Im, a.Re*b.Im + a.Im*b.Re);
     }
     inline complex_t cconj(const complex_t a) noexcept { return complex_t(a.Re, -a.Im); }
+
+    // Plans made with one OpenMP thread from 2^20 write their strided rows (y in phase 1, x in phase 2) with
+    // non-temporal stores (D58): each row of a strip is C*16 bytes, whole 64-byte lines, that are not read again in
+    // this phase. Plain stores read every line first and keep it in the L2, where the power-of-two stride puts the
+    // lines into a few sets (D53) and evicts the tile. One thread, Ryzen 9 3900X, pages in random order: 0.85 to 0.89
+    // of the time at 2^20 to 2^22. Only when the array is 64-byte aligned (else plain stores); several threads keep
+    // plain stores (not measured: below 2^20 the arrays fit in the L3, where the next pass finds them).
+    constexpr int STREAM_MIN_LOG = 20;
+
+    template <int C> inline void storeRow(complex_t* dst, const complex_t* src, bool nt) noexcept
+    {
+        if (nt) {
+            for (int c = 0; c < C; c++)
+                _mm_stream_pd(reinterpret_cast<double*>(dst + c), _mm_loadu_pd(reinterpret_cast<const double*>(src + c)));
+        }
+        else std::memcpy(dst, src, C*sizeof(complex_t));
+    }
 
     template <int n, int s, bool inv> struct Kernel;
     template <int n, int s> struct Kernel<n, s, false>
@@ -122,6 +142,9 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
         static void run(const Context& cx, const complex_t* in, complex_vector x, complex_vector y) noexcept
         {
             const complex_t* const src = in ? in : x;
+            const bool full = (C*sizeof(complex_t)) % 64 == 0;
+            const bool nty = cx.stream && full && (reinterpret_cast<std::uintptr_t>(y) & 63) == 0;
+            const bool ntx = cx.stream && full && (reinterpret_cast<std::uintptr_t>(x) & 63) == 0;
 #ifdef _OPENMP
             // never more threads than tiles (set at plan time) or than the user allows now
             const int nthreads = cx.ntiles < omp_get_max_threads() ? cx.ntiles : omp_get_max_threads();
@@ -137,19 +160,25 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
                 complex_t* const t2 = t1 + cx.tile_size;
 
 #ifdef _OPENMP
-#pragma omp for schedule(static)
+#pragma omp for schedule(static) nowait
 #endif
                 for (int r0 = 0; r0 < R; r0 += C) {
                     for (int m = 0; m < M; m++)
                         std::memcpy(t1 + size_t(m)*C, src + size_t(R)*m + r0, C*sizeof(complex_t));
                     Kernel<M,C,inv>::run(t1, t2, cx.W1);
                     for (int k = 0; k < M; k++)
-                        std::memcpy(y + size_t(k)*R + r0, t1 + size_t(k)*C, C*sizeof(complex_t));
+                        storeRow<C>(y + size_t(k)*R + r0, t1 + size_t(k)*C, nty);
                 }
-                // the implicit barrier of the loop above: y is complete
+                // non-temporal stores are weakly ordered: the fence makes them visible before the barrier,
+                // after which other threads read y
+                if (nty) _mm_sfence();
+#ifdef _OPENMP
+#pragma omp barrier
+#endif
+                // y is complete
 
 #ifdef _OPENMP
-#pragma omp for schedule(static)
+#pragma omp for schedule(static) nowait
 #endif
                 for (int k0 = 0; k0 < M; k0 += C) {
                     for (int b = 0; b < C; b++) {
@@ -164,8 +193,9 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
                     }
                     Kernel<R,C,inv>::run(t1, t2, cx.W2);
                     for (int q = 0; q < R; q++)
-                        std::memcpy(x + size_t(k0) + size_t(q)*M, t1 + size_t(q)*C, C*sizeof(complex_t));
+                        storeRow<C>(x + size_t(k0) + size_t(q)*M, t1 + size_t(q)*C, ntx);
                 }
+                if (ntx) _mm_sfence();   // before the barrier at the end of the parallel region
             }
         }
     };

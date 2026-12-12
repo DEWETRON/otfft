@@ -713,3 +713,25 @@ Started on request after the summary above, as the "larger design change" named 
     Data: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/`.
 *   **Next:** 2^23 and 2^24 with one thread stay at DIF16, 1.39 to 1.43 times FFTW (D53); closing that needs a
     TwoPhase without power-of-two strides on the caller's array (buffered batches of columns).
+
+### 30. 2026-12-12, non-temporal stores in TwoPhase for one thread (D58); a flaw in the bench (D57)
+
+*   **Hypothesis:** TwoPhase's strided rows are whole 64-byte lines that are not read again in the phase; plain
+    stores read each line first and keep it in the L2, where the power-of-two stride piles the lines into a few sets
+    (D53). Non-temporal stores skip both, and might make TwoPhase robust enough for 2^23 and 2^24 with one thread
+    (DIF16 there is 1.4 times FFTW).
+*   **Quick check** (one process each, TwoPhase forced at 2^23 / 2^24): `--scatter` 2^21 to 2^24 0.84 to 0.95 of plain
+    stores, `--contiguous` 0.68 to 0.91.
+*   **First A/B** (12 processes, base / streamed / streamed + TwoPhase at 2^23 and 2^24): the two streamed variants
+    ran the same code at 2^21 and 2^22 but took 26.0 / 64.7 and 20.4 / 37.3 ms. Cause: glibc's dynamic mmap
+    threshold put the arrays into memory of earlier lengths, so each command line had its own heap history; a
+    `--scatter` seed made no difference. Fixed in the bench (D57).
+*   **A/B with D57:** streamed stores with `--scatter` complex 2^20 0.852, 2^21 0.892, 2^22 0.879, real 2^23 0.876;
+    with `--contiguous` faster or unclear, none slower. TwoPhase at 2^23 / 2^24: `--scatter` 0.650 / 0.660, but
+    `--contiguous` 2^23 1.351.
+*   **Result: kept** (D58, CFFT-26), one thread from 2^20, aligned arrays only. D52 stays. Data:
+    `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/`.
+*   **Lesson:** A/Bs need identical allocation histories; D55 and D56 ran without D57 (D56's numbers agree with the
+    base of this A/B).
+*   **Next:** 2^24 alone with TwoPhase (more processes on `--contiguous`); streamed stores with several threads from
+    2^20.

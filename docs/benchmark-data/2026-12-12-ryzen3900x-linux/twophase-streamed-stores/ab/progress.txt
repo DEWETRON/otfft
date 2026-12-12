@@ -1,0 +1,269 @@
+[1/72] scatter nt round 1: 80 s, exit 0, about 95 min left
+[2/72] scatter nt_tp round 1: 79 s, exit 0, about 93 min left
+[3/72] scatter base round 1: 80 s, exit 0, about 92 min left
+[4/72] contiguous nt_tp round 1: 87 s, exit 0, about 92 min left
+[5/72] contiguous base round 1: 89 s, exit 0, about 93 min left
+[6/72] contiguous nt round 1: 89 s, exit 0, about 92 min left
+[7/72] scatter base round 2: 80 s, exit 0, about 90 min left
+[8/72] scatter nt_tp round 2: 79 s, exit 0, about 88 min left
+[9/72] scatter nt round 2: 80 s, exit 0, about 87 min left
+[10/72] contiguous base round 2: 89 s, exit 0, about 86 min left
+[11/72] contiguous nt_tp round 2: 88 s, exit 0, about 85 min left
+[12/72] contiguous nt round 2: 89 s, exit 0, about 84 min left
+[13/72] scatter nt round 3: 80 s, exit 0, about 82 min left
+[14/72] scatter nt_tp round 3: 78 s, exit 0, about 81 min left
+[15/72] scatter base round 3: 80 s, exit 0, about 79 min left
+[16/72] contiguous nt_tp round 3: 86 s, exit 0, about 78 min left
+[17/72] contiguous base round 3: 88 s, exit 0, about 77 min left
+[18/72] contiguous nt round 3: 88 s, exit 0, about 75 min left
+[19/72] scatter base round 4: 80 s, exit 0, about 74 min left
+[20/72] scatter nt_tp round 4: 78 s, exit 0, about 72 min left
+[21/72] scatter nt round 4: 80 s, exit 0, about 71 min left
+[22/72] contiguous nt round 4: 90 s, exit 0, about 70 min left
+[23/72] contiguous base round 4: 91 s, exit 0, about 68 min left
+[24/72] contiguous nt_tp round 4: 89 s, exit 0, about 67 min left
+[25/72] scatter base round 5: 80 s, exit 0, about 66 min left
+[26/72] scatter nt round 5: 80 s, exit 0, about 64 min left
+[27/72] scatter nt_tp round 5: 78 s, exit 0, about 63 min left
+[28/72] contiguous nt_tp round 5: 88 s, exit 0, about 61 min left
+[29/72] contiguous base round 5: 91 s, exit 0, about 60 min left
+[30/72] contiguous nt round 5: 91 s, exit 0, about 59 min left
+[31/72] scatter nt round 6: 80 s, exit 0, about 57 min left
+[32/72] scatter base round 6: 80 s, exit 0, about 56 min left
+[33/72] scatter nt_tp round 6: 78 s, exit 0, about 54 min left
+[34/72] contiguous nt_tp round 6: 87 s, exit 0, about 53 min left
+[35/72] contiguous base round 6: 89 s, exit 0, about 52 min left
+[36/72] contiguous nt round 6: 91 s, exit 0, about 51 min left
+[37/72] scatter nt round 7: 80 s, exit 0, about 49 min left
+[38/72] scatter nt_tp round 7: 78 s, exit 0, about 48 min left
+[39/72] scatter base round 7: 80 s, exit 0, about 46 min left
+[40/72] contiguous nt round 7: 90 s, exit 0, about 45 min left
+[41/72] contiguous base round 7: 92 s, exit 0, about 43 min left
+[42/72] contiguous nt_tp round 7: 91 s, exit 0, about 42 min left
+[43/72] scatter nt_tp round 8: 78 s, exit 0, about 41 min left
+[44/72] scatter base round 8: 80 s, exit 0, about 39 min left
+[45/72] scatter nt round 8: 80 s, exit 0, about 38 min left
+[46/72] contiguous nt_tp round 8: 91 s, exit 0, about 36 min left
+[47/72] contiguous base round 8: 91 s, exit 0, about 35 min left
+[48/72] contiguous nt round 8: 90 s, exit 0, about 34 min left
+[49/72] scatter nt round 9: 80 s, exit 0, about 32 min left
+[50/72] scatter base round 9: 80 s, exit 0, about 31 min left
+[51/72] scatter nt_tp round 9: 79 s, exit 0, about 29 min left
+[52/72] contiguous base round 9: 93 s, exit 0, about 28 min left
+[53/72] contiguous nt_tp round 9: 91 s, exit 0, about 27 min left
+[54/72] contiguous nt round 9: 93 s, exit 0, about 25 min left
+[55/72] scatter nt round 10: 80 s, exit 0, about 24 min left
+[56/72] scatter base round 10: 80 s, exit 0, about 23 min left
+[57/72] scatter nt_tp round 10: 78 s, exit 0, about 21 min left
+[58/72] contiguous nt_tp round 10: 91 s, exit 0, about 20 min left
+[59/72] contiguous base round 10: 94 s, exit 0, about 18 min left
+[60/72] contiguous nt round 10: 92 s, exit 0, about 17 min left
+[61/72] scatter nt round 11: 80 s, exit 0, about 16 min left
+[62/72] scatter base round 11: 80 s, exit 0, about 14 min left
+[63/72] scatter nt_tp round 11: 78 s, exit 0, about 13 min left
+[64/72] contiguous base round 11: 92 s, exit 0, about 11 min left
+[65/72] contiguous nt_tp round 11: 91 s, exit 0, about 10 min left
+[66/72] contiguous nt round 11: 93 s, exit 0, about 8 min left
+[67/72] scatter nt_tp round 12: 78 s, exit 0, about 7 min left
+[68/72] scatter nt round 12: 80 s, exit 0, about 6 min left
+[69/72] scatter base round 12: 80 s, exit 0, about 4 min left
+[70/72] contiguous nt round 12: 92 s, exit 0, about 3 min left
+[71/72] contiguous base round 12: 94 s, exit 0, about 1 min left
+[72/72] contiguous nt_tp round 12: 90 s, exit 0, about 0 min left
+Baseline: base. Ratio = median time of the variant / median time of the baseline, over the processes; interval: 95% bootstrap; P(faster): chance that a process of the variant is faster than one of the baseline; spread: slowest / fastest process; needed: processes per variant for an interval of about +-0.025. Verdict limits: 0.95 and 1.03.
+
+State: scatter
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 11.66 (1.01) | 9.93 (1.03) | 0.852 | 0.848 - 0.858 | 1.00 | 2 | faster |
+| complex | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 11.66 (1.01) | 9.92 (1.04) | 0.851 | 0.848 - 0.855 | 1.00 | 2 | faster |
+| complex | 1048576 | resident | PocketFFT | nt | 12/12 | 44.08 (1.02) | 44.17 (1.02) | 1.002 | 0.992 - 1.010 | 0.44 | 2 | same |
+| complex | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 44.08 (1.02) | 44.03 (1.02) | 0.999 | 0.994 - 1.009 | 0.51 | 2 | same |
+| complex | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 22.87 (1.05) | 20.39 (1.05) | 0.892 | 0.878 - 0.902 | 1.00 | 4 | faster |
+| complex | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 22.87 (1.05) | 20.41 (1.02) | 0.893 | 0.879 - 0.900 | 1.00 | 3 | faster |
+| complex | 2097152 | resident | PocketFFT | nt | 12/12 | 87.87 (1.01) | 87.90 (1.01) | 1.000 | 0.998 - 1.002 | 0.51 | 2 | same |
+| complex | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 87.87 (1.01) | 87.96 (1.01) | 1.001 | 0.998 - 1.003 | 0.51 | 2 | same |
+| complex | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 46.66 (1.06) | 41.02 (1.05) | 0.879 | 0.847 - 0.894 | 1.00 | 15 | faster |
+| complex | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 46.66 (1.06) | 40.93 (1.05) | 0.877 | 0.846 - 0.889 | 1.00 | 13 | faster |
+| complex | 4194304 | resident | PocketFFT | nt | 12/12 | 176.91 (1.01) | 176.49 (1.01) | 0.998 | 0.995 - 1.002 | 0.63 | 2 | same |
+| complex | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 176.91 (1.01) | 176.67 (1.01) | 0.999 | 0.994 - 1.003 | 0.56 | 2 | same |
+| complex | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 154.46 (1.01) | 154.37 (1.01) | 0.999 | 0.998 - 1.002 | 0.50 | 2 | same |
+| complex | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 154.46 (1.01) | 100.46 (1.02) | 0.650 | 0.649 - 0.653 | 1.00 | 2 | faster |
+| complex | 8388608 | resident | PocketFFT | nt | 12/12 | 379.83 (1.02) | 380.25 (1.02) | 1.001 | 0.993 - 1.012 | 0.40 | 2 | same |
+| complex | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 379.83 (1.02) | 379.59 (1.02) | 0.999 | 0.995 - 1.009 | 0.44 | 2 | same |
+| complex | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 319.55 (1.01) | 319.73 (1.01) | 1.001 | 0.996 - 1.003 | 0.53 | 2 | same |
+| complex | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 319.55 (1.01) | 210.89 (1.05) | 0.660 | 0.658 - 0.663 | 1.00 | 2 | faster |
+| complex | 16777216 | resident | PocketFFT | nt | 12/12 | 749.85 (1.01) | 748.60 (1.01) | 0.998 | 0.992 - 1.004 | 0.65 | 2 | same |
+| complex | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 749.85 (1.01) | 749.37 (1.01) | 0.999 | 0.993 - 1.004 | 0.64 | 2 | same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 8.39 (1.02) | 8.39 (1.03) | 1.000 | 0.995 - 1.009 | 0.49 | 2 | same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 8.39 (1.02) | 8.39 (1.03) | 1.001 | 0.995 - 1.010 | 0.47 | 2 | same |
+| dct | 1048576 | resident | PocketFFT | nt | 12/12 | 26.22 (1.01) | 26.24 (1.01) | 1.001 | 0.996 - 1.004 | 0.49 | 2 | same |
+| dct | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 26.22 (1.01) | 26.22 (1.01) | 1.000 | 0.997 - 1.002 | 0.51 | 2 | same |
+| dct | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 18.58 (1.02) | 18.54 (1.02) | 0.998 | 0.990 - 1.006 | 0.54 | 2 | same |
+| dct | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 18.58 (1.02) | 18.57 (1.02) | 1.000 | 0.992 - 1.008 | 0.47 | 2 | same |
+| dct | 2097152 | resident | PocketFFT | nt | 12/12 | 71.16 (1.01) | 71.09 (1.00) | 0.999 | 0.998 - 1.002 | 0.63 | 2 | same |
+| dct | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 71.16 (1.01) | 71.04 (1.01) | 0.998 | 0.996 - 1.002 | 0.60 | 2 | same |
+| dct | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 40.83 (1.03) | 40.78 (1.02) | 0.999 | 0.992 - 1.006 | 0.51 | 2 | same |
+| dct | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 40.83 (1.03) | 40.88 (1.02) | 1.001 | 0.994 - 1.007 | 0.44 | 2 | same |
+| dct | 4194304 | resident | PocketFFT | nt | 12/12 | 147.19 (1.01) | 146.82 (1.01) | 0.997 | 0.996 - 0.999 | 0.84 | 2 | same |
+| dct | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 147.19 (1.01) | 146.83 (1.01) | 0.998 | 0.996 - 0.999 | 0.82 | 2 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 84.60 (1.03) | 84.46 (1.03) | 0.998 | 0.983 - 1.000 | 0.76 | 2 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 84.60 (1.03) | 84.49 (1.01) | 0.999 | 0.983 - 1.000 | 0.74 | 2 | same |
+| dct | 8388608 | resident | PocketFFT | nt | 12/12 | 302.36 (1.02) | 301.95 (1.01) | 0.999 | 0.996 - 1.002 | 0.62 | 2 | same |
+| dct | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 302.36 (1.02) | 302.45 (1.01) | 1.000 | 0.998 - 1.003 | 0.48 | 2 | same |
+| dct | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 236.09 (1.01) | 235.63 (1.01) | 0.998 | 0.996 - 1.006 | 0.49 | 2 | same |
+| dct | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 236.09 (1.01) | 190.91 (1.01) | 0.809 | 0.806 - 0.811 | 1.00 | 2 | faster |
+| dct | 16777216 | resident | PocketFFT | nt | 12/12 | 610.67 (1.01) | 610.82 (1.01) | 1.000 | 0.997 - 1.002 | 0.53 | 2 | same |
+| dct | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 610.67 (1.01) | 610.64 (1.01) | 1.000 | 0.998 - 1.002 | 0.49 | 2 | same |
+| real | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 5.19 (1.06) | 5.20 (1.03) | 1.003 | 0.990 - 1.012 | 0.42 | 3 | same |
+| real | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 5.19 (1.06) | 5.16 (1.04) | 0.994 | 0.979 - 1.012 | 0.58 | 6 | same |
+| real | 1048576 | resident | PocketFFT | nt | 12/12 | 23.10 (1.02) | 23.08 (1.01) | 0.999 | 0.995 - 1.002 | 0.61 | 2 | same |
+| real | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 23.10 (1.02) | 23.09 (1.01) | 1.000 | 0.997 - 1.004 | 0.46 | 2 | same |
+| real | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 12.62 (1.05) | 12.66 (1.03) | 1.003 | 0.996 - 1.012 | 0.40 | 2 | same |
+| real | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 12.62 (1.05) | 12.55 (1.05) | 0.994 | 0.983 - 1.008 | 0.56 | 3 | same |
+| real | 2097152 | resident | PocketFFT | nt | 12/12 | 61.91 (1.01) | 61.83 (1.01) | 0.999 | 0.997 - 1.001 | 0.60 | 2 | same |
+| real | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 61.91 (1.01) | 62.02 (1.01) | 1.002 | 0.998 - 1.003 | 0.38 | 2 | same |
+| real | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 29.20 (1.03) | 29.30 (1.03) | 1.004 | 0.993 - 1.009 | 0.41 | 2 | same |
+| real | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 29.20 (1.03) | 29.19 (1.04) | 1.000 | 0.989 - 1.011 | 0.51 | 3 | same |
+| real | 4194304 | resident | PocketFFT | nt | 12/12 | 127.56 (1.01) | 127.70 (1.01) | 1.001 | 0.999 - 1.002 | 0.46 | 2 | same |
+| real | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 127.56 (1.01) | 127.63 (1.01) | 1.001 | 0.999 - 1.002 | 0.42 | 2 | same |
+| real | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 60.01 (1.03) | 52.57 (1.03) | 0.876 | 0.870 - 0.881 | 1.00 | 2 | faster |
+| real | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 60.01 (1.03) | 52.52 (1.02) | 0.875 | 0.870 - 0.880 | 1.00 | 2 | faster |
+| real | 8388608 | resident | PocketFFT | nt | 12/12 | 263.01 (1.01) | 263.08 (1.01) | 1.000 | 0.996 - 1.005 | 0.45 | 2 | same |
+| real | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 263.01 (1.01) | 263.16 (1.01) | 1.001 | 0.996 - 1.004 | 0.50 | 2 | same |
+| real | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 188.15 (1.01) | 188.21 (1.01) | 1.000 | 0.999 - 1.002 | 0.43 | 2 | same |
+| real | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 188.15 (1.01) | 123.37 (1.01) | 0.656 | 0.654 - 0.658 | 1.00 | 2 | faster |
+| real | 16777216 | resident | PocketFFT | nt | 12/12 | 534.65 (1.01) | 534.46 (1.01) | 1.000 | 0.997 - 1.004 | 0.44 | 2 | same |
+| real | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 534.65 (1.01) | 534.16 (1.01) | 0.999 | 0.998 - 1.002 | 0.49 | 2 | same |
+
+State: contiguous
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 32.70 (3.36) | 21.16 (3.14) | 0.647 | 0.388 - 0.938 | 0.80 | 3836 | faster |
+| complex | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 32.70 (3.36) | 16.76 (3.13) | 0.512 | 0.396 - 0.756 | 0.86 | 2062 | faster |
+| complex | 1048576 | resident | PocketFFT | nt | 12/12 | 47.90 (1.06) | 47.74 (1.13) | 0.997 | 0.985 - 1.007 | 0.59 | 3 | same |
+| complex | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 47.90 (1.06) | 47.75 (1.17) | 0.997 | 0.988 - 1.006 | 0.58 | 2 | same |
+| complex | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 23.89 (1.43) | 23.33 (1.43) | 0.976 | 0.685 - 1.187 | 0.71 | 1483 | unclear |
+| complex | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 23.89 (1.43) | 27.80 (1.43) | 1.164 | 0.807 - 1.191 | 0.61 | 745 | unclear |
+| complex | 2097152 | resident | PocketFFT | nt | 12/12 | 95.90 (1.10) | 95.17 (1.09) | 0.992 | 0.939 - 1.050 | 0.64 | 63 | unclear |
+| complex | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 95.90 (1.10) | 91.99 (1.09) | 0.959 | 0.936 - 1.024 | 0.67 | 40 | unclear |
+| complex | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 71.05 (1.46) | 64.09 (1.55) | 0.902 | 0.752 - 0.909 | 0.88 | 179 | faster |
+| complex | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 71.05 (1.46) | 64.14 (1.57) | 0.903 | 0.612 - 0.911 | 0.89 | 781 | faster |
+| complex | 4194304 | resident | PocketFFT | nt | 12/12 | 198.92 (1.07) | 198.03 (1.05) | 0.996 | 0.989 - 1.003 | 0.65 | 2 | same |
+| complex | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 198.92 (1.07) | 198.47 (1.10) | 0.998 | 0.992 - 1.006 | 0.56 | 2 | same |
+| complex | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 165.05 (1.14) | 169.93 (1.11) | 1.030 | 0.971 - 1.080 | 0.34 | 56 | unclear |
+| complex | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 165.05 (1.14) | 222.98 (1.17) | 1.351 | 1.238 - 1.422 | 0.00 | 95 | slower |
+| complex | 8388608 | resident | PocketFFT | nt | 12/12 | 419.26 (1.02) | 419.47 (1.02) | 1.001 | 0.996 - 1.008 | 0.49 | 2 | same |
+| complex | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 419.26 (1.02) | 420.22 (1.04) | 1.002 | 0.991 - 1.009 | 0.47 | 2 | same |
+| complex | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 467.29 (1.66) | 470.28 (1.38) | 1.006 | 0.913 - 1.088 | 0.51 | 153 | unclear |
+| complex | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 467.29 (1.66) | 462.38 (1.28) | 0.990 | 0.920 - 1.078 | 0.56 | 125 | unclear |
+| complex | 16777216 | resident | PocketFFT | nt | 12/12 | 806.45 (1.04) | 808.13 (1.08) | 1.002 | 0.986 - 1.011 | 0.53 | 4 | same |
+| complex | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 806.45 (1.04) | 807.35 (1.05) | 1.001 | 0.988 - 1.017 | 0.45 | 4 | same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 8.41 (1.04) | 8.41 (1.09) | 1.000 | 0.988 - 1.011 | 0.54 | 3 | same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 8.41 (1.04) | 8.42 (1.03) | 1.001 | 0.988 - 1.008 | 0.56 | 2 | same |
+| dct | 1048576 | resident | PocketFFT | nt | 12/12 | 26.08 (1.05) | 26.07 (1.14) | 1.000 | 0.986 - 1.026 | 0.47 | 8 | same |
+| dct | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 26.08 (1.05) | 26.15 (1.04) | 1.003 | 0.989 - 1.029 | 0.40 | 8 | same |
+| dct | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 20.76 (1.16) | 20.62 (1.16) | 0.993 | 0.891 - 1.053 | 0.66 | 139 | unclear |
+| dct | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 20.76 (1.16) | 21.00 (1.14) | 1.012 | 0.980 - 1.075 | 0.46 | 42 | unclear |
+| dct | 2097152 | resident | PocketFFT | nt | 12/12 | 70.53 (1.02) | 70.54 (1.03) | 1.000 | 0.994 - 1.004 | 0.51 | 2 | same |
+| dct | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 70.53 (1.02) | 70.27 (1.03) | 0.996 | 0.994 - 1.004 | 0.54 | 2 | same |
+| dct | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 47.95 (1.23) | 49.69 (1.23) | 1.036 | 0.969 - 1.179 | 0.42 | 190 | unclear |
+| dct | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 47.95 (1.23) | 44.00 (1.24) | 0.918 | 0.843 - 1.097 | 0.61 | 342 | unclear |
+| dct | 4194304 | resident | PocketFFT | nt | 12/12 | 144.70 (1.06) | 144.73 (1.03) | 1.000 | 0.988 - 1.010 | 0.51 | 3 | same |
+| dct | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 144.70 (1.06) | 144.59 (1.02) | 0.999 | 0.993 - 1.006 | 0.51 | 2 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 105.05 (1.02) | 105.20 (1.02) | 1.001 | 0.997 - 1.007 | 0.37 | 2 | same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 105.05 (1.02) | 105.05 (1.02) | 1.000 | 0.996 - 1.008 | 0.39 | 2 | same |
+| dct | 8388608 | resident | PocketFFT | nt | 12/12 | 302.31 (1.02) | 303.59 (1.03) | 1.004 | 0.999 - 1.013 | 0.28 | 2 | same |
+| dct | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 302.31 (1.02) | 302.25 (1.05) | 1.000 | 0.997 - 1.009 | 0.47 | 2 | same |
+| dct | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 396.13 (1.31) | 396.93 (1.64) | 1.002 | 0.997 - 1.121 | 0.41 | 67 | unclear |
+| dct | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 396.13 (1.31) | 396.04 (1.03) | 1.000 | 0.996 - 1.118 | 0.49 | 66 | unclear |
+| dct | 16777216 | resident | PocketFFT | nt | 12/12 | 610.37 (1.01) | 609.98 (1.01) | 0.999 | 0.997 - 1.002 | 0.55 | 2 | same |
+| dct | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 610.37 (1.01) | 608.59 (1.01) | 0.997 | 0.996 - 1.000 | 0.76 | 2 | same |
+| real | 1048576 | resident | OTFFT-avx2 | nt | 12/12 | 5.24 (1.07) | 5.17 (1.09) | 0.987 | 0.975 - 1.001 | 0.74 | 4 | same |
+| real | 1048576 | resident | OTFFT-avx2 | nt_tp | 12/12 | 5.24 (1.07) | 5.19 (1.15) | 0.991 | 0.979 - 1.018 | 0.60 | 8 | same |
+| real | 1048576 | resident | PocketFFT | nt | 12/12 | 23.18 (1.06) | 22.99 (1.08) | 0.992 | 0.967 - 1.008 | 0.66 | 9 | same |
+| real | 1048576 | resident | PocketFFT | nt_tp | 12/12 | 23.18 (1.06) | 23.01 (1.06) | 0.993 | 0.980 - 1.016 | 0.56 | 7 | same |
+| real | 2097152 | resident | OTFFT-avx2 | nt | 12/12 | 14.48 (1.23) | 14.09 (1.22) | 0.973 | 0.888 - 1.083 | 0.58 | 195 | unclear |
+| real | 2097152 | resident | OTFFT-avx2 | nt_tp | 12/12 | 14.48 (1.23) | 14.27 (1.22) | 0.986 | 0.912 - 1.079 | 0.55 | 139 | unclear |
+| real | 2097152 | resident | PocketFFT | nt | 12/12 | 60.97 (1.05) | 61.16 (1.04) | 1.003 | 0.988 - 1.020 | 0.42 | 5 | same |
+| real | 2097152 | resident | PocketFFT | nt_tp | 12/12 | 60.97 (1.05) | 60.64 (1.03) | 0.995 | 0.986 - 1.014 | 0.47 | 5 | same |
+| real | 4194304 | resident | OTFFT-avx2 | nt | 12/12 | 38.33 (1.08) | 38.23 (1.17) | 0.997 | 0.982 - 1.015 | 0.55 | 6 | same |
+| real | 4194304 | resident | OTFFT-avx2 | nt_tp | 12/12 | 38.33 (1.08) | 38.03 (1.06) | 0.992 | 0.978 - 1.013 | 0.52 | 6 | same |
+| real | 4194304 | resident | PocketFFT | nt | 12/12 | 124.26 (1.06) | 124.46 (1.03) | 1.002 | 0.994 - 1.005 | 0.56 | 2 | same |
+| real | 4194304 | resident | PocketFFT | nt_tp | 12/12 | 124.26 (1.06) | 123.94 (1.02) | 0.997 | 0.992 - 1.002 | 0.65 | 2 | same |
+| real | 8388608 | resident | OTFFT-avx2 | nt | 12/12 | 86.16 (1.36) | 75.90 (1.39) | 0.881 | 0.870 - 0.893 | 0.86 | 4 | faster |
+| real | 8388608 | resident | OTFFT-avx2 | nt_tp | 12/12 | 86.16 (1.36) | 75.50 (1.39) | 0.876 | 0.869 - 0.892 | 0.86 | 4 | faster |
+| real | 8388608 | resident | PocketFFT | nt | 12/12 | 268.50 (1.05) | 268.32 (1.03) | 0.999 | 0.996 - 1.010 | 0.51 | 2 | same |
+| real | 8388608 | resident | PocketFFT | nt_tp | 12/12 | 268.50 (1.05) | 267.38 (1.07) | 0.996 | 0.993 - 1.007 | 0.63 | 2 | same |
+| real | 16777216 | resident | OTFFT-avx2 | nt | 12/12 | 248.11 (1.38) | 246.73 (1.08) | 0.994 | 0.976 - 1.051 | 0.51 | 28 | unclear |
+| real | 16777216 | resident | OTFFT-avx2 | nt_tp | 12/12 | 248.11 (1.38) | 243.00 (1.19) | 0.979 | 0.946 - 1.036 | 0.63 | 41 | unclear |
+| real | 16777216 | resident | PocketFFT | nt | 12/12 | 537.21 (1.02) | 536.83 (1.01) | 0.999 | 0.996 - 1.004 | 0.55 | 2 | same |
+| real | 16777216 | resident | PocketFFT | nt_tp | 12/12 | 537.21 (1.02) | 536.93 (1.01) | 0.999 | 0.998 - 1.005 | 0.50 | 2 | same |
+
+Over the states (geometric mean of the ratios; the verdicts per state)
+
+| kind | n | input | library | variant | geometric mean | verdicts |
+|---|---|---|---|---|---|---|
+| complex | 1048576 | resident | OTFFT-avx2 | nt | 0.742 | scatter faster, contiguous faster |
+| complex | 1048576 | resident | OTFFT-avx2 | nt_tp | 0.660 | scatter faster, contiguous faster |
+| complex | 1048576 | resident | PocketFFT | nt | 0.999 | scatter same, contiguous same |
+| complex | 1048576 | resident | PocketFFT | nt_tp | 0.998 | scatter same, contiguous same |
+| complex | 2097152 | resident | OTFFT-avx2 | nt | 0.933 | scatter faster, contiguous unclear |
+| complex | 2097152 | resident | OTFFT-avx2 | nt_tp | 1.019 | scatter faster, contiguous unclear |
+| complex | 2097152 | resident | PocketFFT | nt | 0.996 | scatter same, contiguous unclear |
+| complex | 2097152 | resident | PocketFFT | nt_tp | 0.980 | scatter same, contiguous unclear |
+| complex | 4194304 | resident | OTFFT-avx2 | nt | 0.890 | scatter faster, contiguous faster |
+| complex | 4194304 | resident | OTFFT-avx2 | nt_tp | 0.890 | scatter faster, contiguous faster |
+| complex | 4194304 | resident | PocketFFT | nt | 0.997 | scatter same, contiguous same |
+| complex | 4194304 | resident | PocketFFT | nt_tp | 0.998 | scatter same, contiguous same |
+| complex | 8388608 | resident | OTFFT-avx2 | nt | 1.014 | scatter same, contiguous unclear |
+| complex | 8388608 | resident | OTFFT-avx2 | nt_tp | 0.937 | scatter faster, contiguous slower |
+| complex | 8388608 | resident | PocketFFT | nt | 1.001 | scatter same, contiguous same |
+| complex | 8388608 | resident | PocketFFT | nt_tp | 1.001 | scatter same, contiguous same |
+| complex | 16777216 | resident | OTFFT-avx2 | nt | 1.003 | scatter same, contiguous unclear |
+| complex | 16777216 | resident | OTFFT-avx2 | nt_tp | 0.808 | scatter faster, contiguous unclear |
+| complex | 16777216 | resident | PocketFFT | nt | 1.000 | scatter same, contiguous same |
+| complex | 16777216 | resident | PocketFFT | nt_tp | 1.000 | scatter same, contiguous same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt | 1.000 | scatter same, contiguous same |
+| dct | 1048576 | resident | OTFFT-avx2 | nt_tp | 1.001 | scatter same, contiguous same |
+| dct | 1048576 | resident | PocketFFT | nt | 1.000 | scatter same, contiguous same |
+| dct | 1048576 | resident | PocketFFT | nt_tp | 1.002 | scatter same, contiguous same |
+| dct | 2097152 | resident | OTFFT-avx2 | nt | 0.996 | scatter same, contiguous unclear |
+| dct | 2097152 | resident | OTFFT-avx2 | nt_tp | 1.006 | scatter same, contiguous unclear |
+| dct | 2097152 | resident | PocketFFT | nt | 1.000 | scatter same, contiguous same |
+| dct | 2097152 | resident | PocketFFT | nt_tp | 0.997 | scatter same, contiguous same |
+| dct | 4194304 | resident | OTFFT-avx2 | nt | 1.017 | scatter same, contiguous unclear |
+| dct | 4194304 | resident | OTFFT-avx2 | nt_tp | 0.959 | scatter same, contiguous unclear |
+| dct | 4194304 | resident | PocketFFT | nt | 0.999 | scatter same, contiguous same |
+| dct | 4194304 | resident | PocketFFT | nt_tp | 0.998 | scatter same, contiguous same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt | 1.000 | scatter same, contiguous same |
+| dct | 8388608 | resident | OTFFT-avx2 | nt_tp | 0.999 | scatter same, contiguous same |
+| dct | 8388608 | resident | PocketFFT | nt | 1.001 | scatter same, contiguous same |
+| dct | 8388608 | resident | PocketFFT | nt_tp | 1.000 | scatter same, contiguous same |
+| dct | 16777216 | resident | OTFFT-avx2 | nt | 1.000 | scatter same, contiguous unclear |
+| dct | 16777216 | resident | OTFFT-avx2 | nt_tp | 0.899 | scatter faster, contiguous unclear |
+| dct | 16777216 | resident | PocketFFT | nt | 1.000 | scatter same, contiguous same |
+| dct | 16777216 | resident | PocketFFT | nt_tp | 0.999 | scatter same, contiguous same |
+| real | 1048576 | resident | OTFFT-avx2 | nt | 0.995 | scatter same, contiguous same |
+| real | 1048576 | resident | OTFFT-avx2 | nt_tp | 0.993 | scatter same, contiguous same |
+| real | 1048576 | resident | PocketFFT | nt | 0.996 | scatter same, contiguous same |
+| real | 1048576 | resident | PocketFFT | nt_tp | 0.996 | scatter same, contiguous same |
+| real | 2097152 | resident | OTFFT-avx2 | nt | 0.988 | scatter same, contiguous unclear |
+| real | 2097152 | resident | OTFFT-avx2 | nt_tp | 0.990 | scatter same, contiguous unclear |
+| real | 2097152 | resident | PocketFFT | nt | 1.001 | scatter same, contiguous same |
+| real | 2097152 | resident | PocketFFT | nt_tp | 0.998 | scatter same, contiguous same |
+| real | 4194304 | resident | OTFFT-avx2 | nt | 1.000 | scatter same, contiguous same |
+| real | 4194304 | resident | OTFFT-avx2 | nt_tp | 0.996 | scatter same, contiguous same |
+| real | 4194304 | resident | PocketFFT | nt | 1.001 | scatter same, contiguous same |
+| real | 4194304 | resident | PocketFFT | nt_tp | 0.999 | scatter same, contiguous same |
+| real | 8388608 | resident | OTFFT-avx2 | nt | 0.878 | scatter faster, contiguous faster |
+| real | 8388608 | resident | OTFFT-avx2 | nt_tp | 0.876 | scatter faster, contiguous faster |
+| real | 8388608 | resident | PocketFFT | nt | 1.000 | scatter same, contiguous same |
+| real | 8388608 | resident | PocketFFT | nt_tp | 0.998 | scatter same, contiguous same |
+| real | 16777216 | resident | OTFFT-avx2 | nt | 0.997 | scatter same, contiguous unclear |
+| real | 16777216 | resident | OTFFT-avx2 | nt_tp | 0.801 | scatter faster, contiguous unclear |
+| real | 16777216 | resident | PocketFFT | nt | 0.999 | scatter same, contiguous same |
+| real | 16777216 | resident | PocketFFT | nt_tp | 0.999 | scatter same, contiguous same |
+

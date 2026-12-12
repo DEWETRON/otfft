@@ -6,11 +6,13 @@
 #include "otfft_class_check.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <xmmintrin.h>
 
 // the algorithm a new plan of length 2^log_N gets with the current thread count (src/otfft_algo.cpp)
 #ifdef OTFFT_WITH_SSE2
@@ -25,16 +27,16 @@ namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRe
 
 // the strip width C a TwoPhase plan of 2^log_n made now gets (src/otfft_algo_twophase.cpp, D56)
 #ifdef OTFFT_WITH_SSE2
-namespace OTFFT_SSE2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+namespace OTFFT_SSE2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX
-namespace OTFFT_AVX { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+namespace OTFFT_AVX { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX2
-namespace OTFFT_AVX2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+namespace OTFFT_AVX2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX512
-namespace OTFFT_AVX512 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; } }
+namespace OTFFT_AVX512 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 
 #ifdef OTFFT_WITH_AVX512
@@ -127,6 +129,74 @@ namespace
         }
     }
 
+    // 64-byte aligned arrays (the non-temporal stores of D58 need them; std::vector gives 16 bytes)
+    struct Aligned64
+    {
+        complex_t* p;
+        explicit Aligned64(int n) : p(static_cast<complex_t*>(_mm_malloc(static_cast<std::size_t>(n) * sizeof(complex_t), 64)))
+        {
+            if (!p) throw std::bad_alloc();
+        }
+        ~Aligned64() { _mm_free(p); }
+        Aligned64(const Aligned64&) = delete;
+        Aligned64& operator=(const Aligned64&) = delete;
+    };
+
+    // as compareWholeArrays, but the TwoPhase class gets 64-byte aligned input and work arrays, so a plan made with
+    // one thread from 2^20 takes the path with non-temporal stores (D58); fwd0From is checked against fwd0 too
+    template <class Make2, class Make8>
+    void compareWholeArraysAligned(const char* name, Make2 makeTwoPhase, Make8 makeDif8, int log_n)
+    {
+        CAPTURE(name);
+        CAPTURE(log_n);
+        const int n = 1 << log_n;
+        auto two = makeTwoPhase();
+        auto ref = makeDif8();
+        two->setup(n);
+        ref->setup(n);
+        const std::vector<complex_t> in = randomSignal(n);
+
+        typedef typename decltype(two)::element_type F;
+        typedef void (F::*Function)(complex_vector, complex_vector) const;
+        const Function funcs[6] = {&F::fwd, &F::fwd0, &F::fwdu, &F::inv, &F::invu, &F::invn};
+        const char* const names[6] = {"fwd", "fwd0", "fwdu", "inv", "invu", "invn"};
+        Aligned64 a(n);
+        Aligned64 w1(n);
+        REQUIRE((reinterpret_cast<std::uintptr_t>(a.p) & 63) == 0);
+        REQUIRE((reinterpret_cast<std::uintptr_t>(w1.p) & 63) == 0);
+        for (int f = 0; f < 6; ++f)
+        {
+            CAPTURE(names[f]);
+            std::copy(in.begin(), in.end(), a.p);
+            std::vector<complex_t> b = in;
+            simd_array<complex_t> w2(n);
+            ((*two).*funcs[f])(complex_vector{a.p}, complex_vector{w1.p});
+            ((*ref).*funcs[f])(complex_vector{b.data()}, complex_vector{&w2});
+            double num = 0;
+            double den = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                const double dr = a.p[i].Re - b[static_cast<std::size_t>(i)].Re;
+                const double di = a.p[i].Im - b[static_cast<std::size_t>(i)].Im;
+                num += dr * dr + di * di;
+                den += b[static_cast<std::size_t>(i)].Re * b[static_cast<std::size_t>(i)].Re +
+                       b[static_cast<std::size_t>(i)].Im * b[static_cast<std::size_t>(i)].Im;
+            }
+            CHECK_SMALL(std::sqrt(num / den), 1e-13);
+        }
+        // fwd0From from a separate input into the aligned arrays: the same values as fwd0, bit for bit
+        Aligned64 c(n);
+        std::copy(in.begin(), in.end(), a.p);
+        two->fwd0(complex_vector{a.p}, complex_vector{w1.p});
+        REQUIRE(two->fwd0From(in.data(), complex_vector{c.p}, complex_vector{w1.p}));
+        bool same = true;
+        for (int i = 0; i < n; ++i)
+        {
+            same = same && a.p[i].Re == c.p[i].Re && a.p[i].Im == c.p[i].Im;
+        }
+        CHECK(same);
+    }
+
     // fwd0From (D45) reads its input from a separate array, leaves it unchanged, and gives the same
     // values as fwd0 of a copy, bit for bit (the same passes on the same values); the DIF8 class
     // does not offer it and returns false without writing anything.
@@ -216,6 +286,22 @@ namespace
 #endif
 #ifdef OTFFT_WITH_AVX512
         compareWholeArrays("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+#endif
+    }
+
+    void compareAllBackendsAligned(int log_n)
+    {
+#ifdef OTFFT_WITH_SSE2
+        compareWholeArraysAligned("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX
+        compareWholeArraysAligned("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        compareWholeArraysAligned("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        compareWholeArraysAligned("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
 #endif
     }
 
@@ -359,6 +445,55 @@ TEST_CASE("TestTwoPhaseStripWidth")
 #endif
     }
 #endif
+}
+
+TEST_CASE("TestTwoPhaseStreamedStores")
+{
+    // a plan made with one thread from 2^20 writes its strided rows with non-temporal stores (D58); plans made with
+    // several threads, and below 2^20, do not
+    struct Case { int threads; int log_n; bool stream; };
+    const Case cases[] = {
+        {1, 16, false}, {1, 19, false}, {1, 20, true}, {1, 22, true}, {1, 24, true},
+        {2, 20, false}, {2, 24, false}, {12, 20, false}, {12, 24, false}};
+#ifdef _OPENMP
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.log_n);
+#ifdef OTFFT_WITH_SSE2
+        CHECK(OTFFT_SSE2::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+#endif
+#ifdef OTFFT_WITH_AVX
+        CHECK(OTFFT_AVX::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        CHECK(OTFFT_AVX2::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        CHECK(OTFFT_AVX512::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+#endif
+    }
+#endif
+}
+
+TEST_CASE("TestTwoPhaseStreamedStoresWholeArrayOneThread")
+{
+    // with 64-byte aligned arrays a plan made with one thread takes the path with non-temporal stores (D58) from
+    // 2^20: strips of 8 (2^20), 16 (2^21, 2^22, D56) and 4 (2^23); every value against DIF8, all six functions, and
+    // fwd0From against fwd0
+    ClassTestThreads threads(1);
+    compareAllBackendsAligned(20);
+    compareAllBackendsAligned(21);
+    compareAllBackendsAligned(22);
+    compareAllBackendsAligned(23);
+}
+
+TEST_CASE("TestTwoPhaseStreamedStoresOffWithThreeThreads")
+{
+    // the same aligned arrays with a plan made with three threads: plain stores, the same values
+    ClassTestThreads threads(3);
+    compareAllBackendsAligned(20);
 }
 
 TEST_CASE("TestTwoPhaseBinsThreeThreads")

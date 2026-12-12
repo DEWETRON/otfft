@@ -23,6 +23,9 @@
 #include "pocketfft_hdronly.h"
 
 #ifdef HAVE_FFTW
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include <fftw3.h>
 #endif
 
@@ -674,6 +677,7 @@ struct Options
     std::vector<Input> inputs{Input::Fresh, Input::Resident};
     double fftwTimeLimit = 0.0; // seconds per plan; 0: no limit
     double fragmentGiB = 0.0;   // --fragment: give back every other page of this much memory (D51, D53); 0: off
+    unsigned long long scatterSeed = 53;   // --scatter-seed: which random half is given back
     double scatterGiB = 0.0;    // --scatter: give back a random half of the pages of this much memory (D53); 0: off
     bool contiguous = false;    // --contiguous: use up the small free blocks first (D51)
 };
@@ -916,6 +920,7 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "--fftw-time-limit") o.fftwTimeLimit = std::atof(next().c_str());
         else if (a == "--fragment") o.fragmentGiB = std::atof(next().c_str());
         else if (a == "--scatter") o.scatterGiB = std::atof(next().c_str());
+        else if (a == "--scatter-seed") o.scatterSeed = std::strtoull(next().c_str(), nullptr, 10);
         else if (a == "--contiguous") o.contiguous = true;
         else if (a == "--input")
         {
@@ -966,7 +971,7 @@ bool parseArgs(int argc, char** argv, Options& o)
 // (fixed seed): pages of all colours in random order, as in a machine whose free memory is
 // mixed. The rest stays allocated until the process ends, so the pages given back cannot merge
 // into larger free blocks. Linux only. Returns the bytes given back (0 if not done).
-std::size_t fragmentFreeMemory(double gib, bool random)
+std::size_t fragmentFreeMemory(double gib, bool random, unsigned long long seed)
 {
 #if defined(__linux__)
     const std::size_t page = 4096;
@@ -992,7 +997,7 @@ std::size_t fragmentFreeMemory(double gib, bool random)
         {
             order[i] = i;
         }
-        std::shuffle(order.begin(), order.end(), std::mt19937_64(53));
+        std::shuffle(order.begin(), order.end(), std::mt19937_64(seed));
         for (std::size_t i = 0; i < pages / 2; ++i)
         {
             madvise(c + order[i] * page, page, MADV_DONTNEED);
@@ -1062,6 +1067,13 @@ std::size_t useUpSmallFreeBlocks()
 
 int main(int argc, char** argv)
 {
+#if defined(__GLIBC__)
+    // A fixed mmap threshold (D57): every large array gets its own fresh mapping. glibc raises the threshold
+    // after a large block is freed; arrays then come from the heap, in memory of earlier lengths, and the
+    // timings depend on what the process allocated before (a longer --csv name moved one-thread TwoPhase
+    // at 2^22 from 42 to 70 ms).
+    mallopt(M_MMAP_THRESHOLD, 128 * 1024);
+#endif
     Options o;
     if (!parseArgs(argc, argv, o))
     {
@@ -1117,7 +1129,7 @@ int main(int argc, char** argv)
     }
     if (o.fragmentGiB > 0)
     {
-        const std::size_t given = fragmentFreeMemory(o.fragmentGiB, false);
+        const std::size_t given = fragmentFreeMemory(o.fragmentGiB, false, 0);
         if (given == 0)
         {
             std::fprintf(stderr, "--fragment: not available on this system\n");
@@ -1128,7 +1140,7 @@ int main(int argc, char** argv)
     }
     if (o.scatterGiB > 0)
     {
-        const std::size_t given = fragmentFreeMemory(o.scatterGiB, true);
+        const std::size_t given = fragmentFreeMemory(o.scatterGiB, true, o.scatterSeed);
         if (given == 0)
         {
             std::fprintf(stderr, "--scatter: not available on this system\n");

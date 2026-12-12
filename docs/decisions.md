@@ -1196,3 +1196,51 @@ D56: TwoPhase with strips of 16 for one thread at 2^21 and 2^22
     the forward functions).
     12 threads were not re-measured: their code path is unchanged.
 *   **Revisit when:** TwoPhase avoids power-of-two strides on the caller's array (then D52 as well), or on another CPU.
+*   **Evidence revisited** by D57: this A/B ran before `otfft_bench` fixed glibc's mmap threshold, so each variant's
+    arrays could sit in memory left by its earlier lengths. Not re-run; the D58 A/B (with D57) has D56 in all its
+    variants and measured complex 2^21 at 22.9 ms with `--scatter`, against 22.6 ms for D56 and 25.2 ms for its
+    baseline here.
+
+D57: `otfft_bench` fixes glibc's mmap threshold
+-----------------------------------------------
+*   **What:** `otfft_bench` calls `mallopt(M_MMAP_THRESHOLD, 128 KiB)` at the start (glibc only). Every array of
+    128 KiB or more, the bench's and the library's, then gets its own fresh mapping.
+*   **Why:** glibc raises the mmap threshold when a mapped block is freed, up to 32 MiB. After the 2^20 runs, the
+    arrays of 2^21 (32 MiB) and the library's tiles and tables came from the heap, in memory of the earlier lengths,
+    and which pages they got depended on everything the process had allocated before. In an A/B on 2026-12-12 (one
+    thread, `--scatter`) one binary gave complex 2^21 / 2^22 in 26.0 / 64.7 ms with one command line and 20.4 / 37.3
+    ms with another that differed only in `--kinds`; a longer `--csv` name or a tuning file was enough. Each variant
+    was consistent over its 12 processes (spread 1.01 to 1.07), so the A/B compared heap histories, not code. A
+    different `--scatter` seed changed nothing (six seeds within 2%); with the threshold fixed both command lines gave
+    22.9 / 23.0 ms at 2^21.
+*   **Rejected:** a seed for `--scatter` per round (no effect, see above); `MALLOC_MMAP_THRESHOLD_` in `ab.py` (other
+    callers of the bench would still get the history).
+*   **Limit:** glibc only. With fresh mappings `--contiguous` gives each process its own layout: spreads up to 3.4
+    times between processes (before: 1.01 to 1.3), so decisions with `--contiguous` need wide intervals read as
+    unclear. A/Bs before this one (D55, D56) ran without it.
+
+D58: TwoPhase with one thread writes its strided rows with non-temporal stores
+------------------------------------------------------------------------------
+*   **What:** a TwoPhase plan made with one OpenMP thread for 2^20 or more writes the strided rows of both phases (the
+    work array y in phase 1, x in phase 2) with `_mm_stream_pd` when that array is 64-byte aligned, then a fence
+    before the barrier between the phases. Several threads, shorter lengths and unaligned arrays keep plain stores.
+    The table is unchanged: one thread keeps DIF16 at 2^23 and 2^24 (D52). Spec CFFT-26.
+*   **Why:** each row of a strip is C*16 bytes, whole 64-byte lines that this phase does not read again. A plain
+    store reads the line first and keeps it in the L2, where the power-of-two stride puts all rows into a few sets
+    (D53) and evicts the tile. A/B with `benchmarks/ab.py` (D55) and the bench of D57, Ryzen 9 3900X, one thread
+    pinned, resident, 12 processes per variant and state, against the same binary with plain stores; ratio of the
+    medians, `--scatter` / `--contiguous`: complex 2^20 0.852 / 0.647, 2^21 0.892 / 0.976 (unclear), 2^22 0.879 /
+    0.902, real 2^23 (inner 2^22) 0.876 / 0.881; every other row "same" or "unclear" (medians 0.97 to 1.04), none
+    slower. Data: `docs/benchmarks.md`, "TwoPhase with non-temporal stores for one thread (D58)". RealDIT (D50)
+    uses streaming stores in its combining pass for the same reason.
+*   **Rejected:** TwoPhase again at 2^23 and 2^24 with one thread (with streamed stores and a tuning file:
+    `--scatter` 0.650 / 0.660 of DIF16, real 2^24 0.656, DCT 2^24 0.809, but `--contiguous` 2^23 1.351, slower, and
+    2^24 0.990, interval 0.922 to 1.066); streamed stores with several threads (not measured; below 2^20 the arrays
+    fit in the L3, where the next pass would find them); streaming only the full lines of unaligned rows (with C = 4
+    an unaligned row has none).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2). Only for 64-byte aligned arrays: large `std::vector`s are 16-byte
+    aligned and OTFFT's own `simd_array` 32-byte aligned with the AVX backends; the work array of `ComplexFFT`
+    follows x (D31). The A/B's arrays were 64-byte aligned. The output x is not in the cache afterwards; at 2^20 and
+    more with one thread it did not fit in the L2 anyway.
+*   **Revisit when:** 2^24 alone with TwoPhase and streamed stores (more processes on `--contiguous`), several
+    threads from 2^20, or another CPU.

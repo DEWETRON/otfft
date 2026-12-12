@@ -127,6 +127,13 @@ Rules
     there only through a tuning file). The result is the same as with strips of 4 (CFFT-17).
     (`otfft_twophase_test: TestTwoPhaseStripWidth, TestTwoPhaseBinsOneThread, TestTwoPhaseWholeArrayOneThread`; the
     speed is in `docs/benchmarks.md`, not in a test)
+*   **CFFT-26** `[done]` A TwoPhase plan made with one OpenMP thread for 2^20 or more writes the strided rows of
+    both phases with non-temporal stores when the array they go to (the work array in phase 1, x in phase 2) is
+    64-byte aligned (D58); otherwise, and for plans made with several threads or below 2^20, with plain stores. The
+    result is the same either way: every value against DIF8 for all six functions at 2^20 to 2^23 with aligned
+    arrays, and `fwd0From` equal to `fwd0` bit for bit. (`otfft_twophase_test: TestTwoPhaseStreamedStores,
+    TestTwoPhaseStreamedStoresWholeArrayOneThread, TestTwoPhaseStreamedStoresOffWithThreeThreads`; the speed is in
+    `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

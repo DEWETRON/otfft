@@ -4069,3 +4069,40 @@ needs 1.5 to 2.2 times DIF16's time there, though only 0.6 to 0.7 of it with con
 Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/` (`ab-from-2p21/`: the first run,
 `ab-2p21-2p22/`: the kept version; one CSV and log per process, `runs.csv`, `summary.md`, `summary.csv`,
 `progress.txt`, `command.txt`).
+
+TwoPhase with non-temporal stores for one thread (D58)
+------------------------------------------------------
+
+TwoPhase writes the rows of each strip to an array whose rows are a power of two apart (y in phase 1, x in phase 2).
+D58 writes them with non-temporal stores in plans made with one thread from 2^20. Ryzen 9 3900X, Linux, GCC 15.2.0,
+2026-12-12, master `a0714b8` plus the change with a switch (environment variable, prototype only), the bench with
+D57. `benchmarks/ab.py`, one binary in three variants: `base` (plain stores), `nt` (streamed stores), `nt_tp`
+(streamed stores and a tuning file with TwoPhase at 2^23 and 2^24 for one thread); 12 processes per variant and state,
+`--states scatter,contiguous --pin 2`, `--kinds complex,real,dct --sizes pow2all --min-n 1048576 --lib OTFFT-avx2
+--threads 1 --input resident`. 72 processes, all exit 0, about 105 minutes.
+
+Ratio of the medians variant / base; below 1 is faster (`unclear`: the 95% interval reaches past the keep rule's
+limits):
+
+| kind | N | nt, scatter | nt, contiguous | nt_tp, scatter | nt_tp, contiguous |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| complex | 2^20 | 0.852 | 0.647 | 0.851 | 0.512 |
+| complex | 2^21 | 0.892 | 0.976 unclear | 0.893 | 1.164 unclear |
+| complex | 2^22 | 0.879 | 0.902 | 0.877 | 0.903 |
+| complex | 2^23 | 0.999 | 1.030 unclear | 0.650 | 1.351 |
+| complex | 2^24 | 1.001 | 1.006 unclear | 0.660 | 0.990 unclear |
+| real | 2^23 | 0.876 | 0.881 | 0.875 | 0.876 |
+| real | 2^24 | 1.000 | 0.994 unclear | 0.656 | 0.979 unclear |
+| DCT | 2^24 | 0.998 | 1.002 unclear | 0.809 | 1.000 unclear |
+
+The other rows (real and DCT at 2^20 to 2^22, DCT 2^23) are "same" or "unclear" with medians of 0.97 to 1.04. Median
+ms with `--scatter`, base -> nt: complex 2^20 11.66 -> 9.93, 2^21 22.87 -> 20.39, 2^22 46.66 -> 41.02; real 2^23 60.01
+-> 52.57. TwoPhase at 2^23 with one thread stays out: 0.65 of DIF16 with random pages, 1.35 with contiguous pages.
+With D57 the `--contiguous` processes spread widely (slowest / fastest up to 3.4 at 2^20), so most of its rows are
+"unclear"; `--scatter` spreads 1.01 to 1.07.
+
+A first run of the same A/B without D57 compared the variants' heap histories: `nt` and `nt_tp` run the same code at
+2^21 and 2^22 but took 26.0 / 64.7 and 20.4 / 37.3 ms, each consistent over its 12 processes (D57).
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-streamed-stores/` (`ab/`: the A/B with D57;
+`ab-heap-history/`: the first run; the wrapper scripts and tuning file of the variants).
