@@ -771,3 +771,14 @@ Started on request after the summary above, as the "larger design change" named 
     *   1 thread, small and smooth lengths: real 480 1.51, 10,080 1.31, 3,000 1.30, complex 480 to 3,000 1.29 to 1.31
 *   **Next:** the one-thread real FFT at 2^19 to 2^22 and 2^24 (largest group, one code path each), or complex
     1,000,000 with one thread.
+
+### 34. 2026-12-12, the one-thread real FFT of 2^22 leaves RealDIT (D60)
+
+*   **Hypothesis:** D50 compared RealDIT with an inner TwoPhase that D56 and D58 have since made faster; at 2^22
+    (inner 2^21) and maybe 2^21 the inner FFT now wins.
+*   **A/B** (one thread, master `45021e2` against RealDIT switched off, 20 processes per variant and state): real
+    2^22 0.88 to 0.90 with `--scatter`, 0.70 to 0.73 with `--contiguous`; real 2^21 same / 0.86 to 0.89 but DCT
+    2^21 1.045 slower with `--scatter`; real 2^20 1.15 to 1.48 slower.
+*   **Result: kept for 2^22** (D60, RFFT-11). Data: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/realdit-vs-twophase/ab/`.
+*   **Next:** real 2^19 and 2^20 with one thread (1.24 to 1.38 against FFTW), real 2^24 (inner DIF16), or complex
+    1,000,000.

@@ -4243,3 +4243,32 @@ are the middle lengths with a resident input: complex 32,768 (2.44), 100,000 (2.
 of them are below 1.10 except real 65,536 (1.02 / 2.22 resident).
 
 Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/fftw-snapshot/` (`LIBRARY-tT.csv`; the one-thread logs).
+
+The real FFT of 2^22 with one thread: RealDIT against the inner TwoPhase (D60)
+------------------------------------------------------------------------------
+
+D50 chose RealDIT for the one-thread forward real FFT at 2^20 to 2^22 before D56 and D58 made the inner TwoPhase
+faster. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-12: master `45021e2` with RealDIT against the same binary with
+RealDIT switched off by a prototype environment switch (`bench-noreal.sh`; the switch is not in the library),
+`benchmarks/ab.py`, 20 processes per variant and state, `--states scatter,contiguous --pin 2 --max-load 2.5`,
+`--kinds real,dct --sizes pow2all --min-n 1048576 --lib OTFFT-avx2 --threads 1 --input fresh,resident`. 80 processes,
+all exit 0, 103 minutes.
+
+Ratio of the medians inner FFT / RealDIT, fresh / resident; below 1 means the inner FFT is faster:
+
+| kind | N | scatter | contiguous |
+| --- | ---: | --- | --- |
+| real | 2^20 | 1.153 / 1.172 | 1.369 / 1.477 |
+| real | 2^21 | 1.015 / 0.995 same | 0.890 / 0.859 |
+| real | 2^22 | 0.901 / 0.884 | 0.727 / 0.700 |
+| real | 2^23 | 1.001 / 1.001 same | 0.996 / 0.998 same |
+| real | 2^24 | 1.000 / 1.000 same | 0.998 / 1.001 unclear |
+| DCT | 2^20 | 1.103 / 1.119 | 1.072 / 1.087 |
+| DCT | 2^21 | 1.045 / 1.046 | 1.044 / 1.046 unclear |
+| DCT | 2^22 | 0.992 / 0.989 same | 0.858 / 0.850 |
+| DCT | 2^23, 2^24 | 1.001 to 1.011 same | 1.011 to 1.039 same or unclear |
+
+Median ms, real 2^22 resident: 29.36 -> 25.95 with `--scatter`, 37.46 -> 26.24 with `--contiguous`. 2^22 passes the
+keep rule and leaves RealDIT (D60); 2^20 stays; 2^21 stays because its DCT is 4.5% slower with random pages.
+
+Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/realdit-vs-twophase/ab/`.

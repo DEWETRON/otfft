@@ -1,5 +1,5 @@
-// The forward real FFT by decimation in time (RealDIT, decision D50, spec RFFT-11): with the AVX2 and
-// AVX-512 backends and one OpenMP thread, N = 2^20, 2^21 and 2^22 use it. Its whole spectrum (all N bins)
+// The forward real FFT by decimation in time (RealDIT, decisions D50 and D60, spec RFFT-11): with the AVX2
+// and AVX-512 backends and one OpenMP thread, N = 2^20 and 2^21 use it. Its whole spectrum (all N bins)
 // is compared with the complex FFT of the same data for the four forward functions; the default rule is
 // checked per backend.
 #include "otfft.h"
@@ -94,7 +94,7 @@ TEST_CASE("TestRealDitDefaultRule")
         {1, 1 << 19, false},          // slower there
         {1, 1 << 20, true},
         {1, 1 << 21, true},
-        {1, 1 << 22, true},
+        {1, 1 << 22, false},          // the inner TwoPhase is faster there (D60)
         {1, 1 << 23, false},          // slower there
         {1, 1000000, false},          // not a power of two: slower
         {1, 3 << 19, false},
@@ -125,8 +125,8 @@ TEST_CASE("TestRealDitDefaultRule")
 
 TEST_CASE("TestRealDitWholeSpectrumAllForwardFunctions")
 {
-    // with one thread: the three lengths of the rule; the bins are checked over the whole array, the
-    // mirrored half included
+    // with one thread: the two lengths of the rule, and 2^22, which has left it (D60); the bins are
+    // checked over the whole array, the mirrored half included
     for (int n : {1 << 20, 1 << 21, 1 << 22})
     {
         const auto input = makeRealSignal(n);
@@ -145,7 +145,7 @@ TEST_CASE("TestRealDitWholeSpectrumAllForwardFunctions")
 TEST_CASE("TestRealDitInverseRoundTrip")
 {
     // the inverse functions keep the inner complex FFT; fwd then inv gives back the input
-    for (int n : {1 << 20, 1 << 22})
+    for (int n : {1 << 20, 1 << 21})
     {
         ThreadCount count(1);
         CAPTURE(n);
