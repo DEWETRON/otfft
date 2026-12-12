@@ -1,5 +1,5 @@
 // Copyright DEWETRON GmbH 2026
-// RealDIT (decision D50): the forward real FFT by decimation in time, used with one thread at 2^20 to 2^22.
+// RealDIT (decisions D50, D60): the forward real FFT by decimation in time, used with one thread at 2^20 and 2^21.
 //
 // The N real values x are read as h = N/2 complex values z[n] = x[2n] + i*x[2n+1], and h = P*m.
 //   1. gather:   B_j[t] = z[j + P*t] for j < P, t < m   (P sequences of length m, one array)
@@ -67,14 +67,16 @@ namespace OTFFT_NAMESPACE
         }
     }
 
-    // With the AVX2 and AVX-512 backends and one OpenMP thread, for N = 2^20, 2^21 and 2^22 (D50). Measured
+    // With the AVX2 and AVX-512 backends and one OpenMP thread, for N = 2^20 and 2^21 (D50, D60). Measured
     // on a Ryzen 9 3900X against the inner complex FFT and the split: 0.77 to 0.88 of the time there, but
     // 1.21 to 1.26 at 2^19, 1.03 to 1.13 at 2^23 and 2^24, and 1.16 to 1.28 at 1,000,000. With several
     // threads it was slower whenever the input had just been written by one thread (perf-loop iteration 21).
+    // At 2^22 the inner TwoPhase (with D56 and D58) is now faster: 0.88 to 0.91 of RealDIT's time with
+    // scattered pages, 0.68 to 0.73 with contiguous ones (D60).
     bool RealDIT::selected(int n) noexcept
     {
 #ifdef OTFFT_REALDIT_ENABLED
-        return omp_get_max_threads() == 1 && (n == (1 << 20) || n == (1 << 21) || n == (1 << 22));
+        return omp_get_max_threads() == 1 && (n == (1 << 20) || n == (1 << 21));
 #else
         (void)n;
         return false;

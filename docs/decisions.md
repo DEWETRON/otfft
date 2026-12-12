@@ -1037,6 +1037,7 @@ D50: The real FFT by decimation in time with one thread at 2^20 to 2^22
 *   **Revisit when:** sub-FFTs that read the input with a stride (no gather) or a radix-16 combining pass are tried,
     or another CPU is measured; then also 2^23, 2^24 and the DCT. If 2^20 does not gain on a third CPU either, drop
     it from the rule or tie it to the L3 size.
+*   **Superseded in part** by D60: 2^22 uses the inner complex FFT again.
 
 D51: The benchmark measures with scattered and with contiguous physical memory
 ------------------------------------------------------------------------------
@@ -1266,3 +1267,21 @@ D59: TwoPhase with several threads streams its strided rows from 2^21
     is in use, which may move the limit). One CPU (Ryzen 9 3900X: 4 CCXs of 16 MiB L3), AVX2 backend. The real FFT
     of 2^21 (inner 2^20) is unchanged (unclear in the A/B, 0.97 to 1.06).
 *   **Revisit when:** another CPU or L3 size, or a thread count other than 12 matters.
+
+D60: The real FFT of 2^22 with one thread leaves RealDIT
+--------------------------------------------------------
+*   **What:** `RealDIT::selected` (`src/otfft_algo_realdit.cpp`) takes N = 2^20 and 2^21 only; with one thread the
+    forward real FFT of 2^22 runs the inner complex FFT of 2^21 (TwoPhase with D56 and D58) and the split again.
+    Spec RFFT-11.
+*   **Why:** D50 compared RealDIT with the inner FFT before D56 and D58 made TwoPhase faster at 2^21. A/B with
+    `benchmarks/ab.py`, Ryzen 9 3900X, one thread pinned to CPU 2, 20 processes per variant and state, master
+    `45021e2` with RealDIT against the same binary with RealDIT switched off (a prototype environment switch, not
+    in the library); ratio of the medians inner / RealDIT, fresh / resident: real 2^22 0.901 / 0.884 with
+    `--scatter`, 0.727 / 0.700 with `--contiguous`; DCT 2^22 0.992 / 0.989 (same) and 0.858 / 0.850. Data:
+    `docs/benchmarks.md`, "The real FFT of 2^22 with one thread: RealDIT against the inner TwoPhase (D60)".
+*   **Rejected:** leaving RealDIT at 2^20 (inner FFT 1.15 / 1.17 slower with `--scatter`, 1.37 / 1.48 with
+    `--contiguous`; DCT 1.07 to 1.12) and at 2^21 (real "same" with `--scatter`, 0.89 / 0.86 with `--contiguous`,
+    but the DCT 1.045 / 1.046 slower with `--scatter`, over the 3% limit).
+*   **Limit:** one CPU (Ryzen 9 3900X), AVX2 backend. On the Core Ultra 7 268V D50 measured RealDIT at 2^22 at 0.66
+    to 0.76 of the then inner FFT, before D56 and D58; unmeasured since. 2^23 and 2^24 were "same" (no change).
+*   **Revisit when:** another CPU is measured, or the inner TwoPhase at 2^20 changes (then 2^21 again).
