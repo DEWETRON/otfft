@@ -735,3 +735,13 @@ Started on request after the summary above, as the "larger design change" named 
     base of this A/B).
 *   **Next:** 2^24 alone with TwoPhase (more processes on `--contiguous`); streamed stores with several threads from
     2^20.
+
+### 31. 2026-12-12, D56 re-checked with the fixed bench (D57)
+
+*   **Why:** D56's A/B ran before D57, when each variant's heap history could decide its layout.
+*   **A/B** (master `8c0d97b` against the same source with strips of 4 at 2^21 / 2^22, 16 processes per variant and
+    state): `--scatter` complex 2^21 0.886, 2^22 0.859, real 2^23 0.887, DCT 2^23 0.937; `--contiguous` 2^22 0.847,
+    real 2^23 0.926, DCT 2^23 0.544, 2^21 unclear (1.078, spread 2.8); none slower.
+*   **Result:** D56 holds with random pages; its contiguous gain at 2^21 is unconfirmed. Data:
+    `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/ab-recheck-d57/`.
+*   **Next:** TwoPhase at 2^24 alone with one thread; streamed stores with several threads from 2^20.

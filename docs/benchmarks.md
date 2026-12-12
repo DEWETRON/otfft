@@ -4070,6 +4070,21 @@ Raw results: `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophase-strips/` 
 `ab-2p21-2p22/`: the kept version; one CSV and log per process, `runs.csv`, `summary.md`, `summary.csv`,
 `progress.txt`, `command.txt`).
 
+Both runs above were made before D57 (`otfft_bench` with glibc's dynamic mmap threshold). Re-check with D57, the same
+day: master `8c0d97b` (with D58) against the same source with `SerialShape` off (strips of 4), 16 processes per
+variant and state, `--min-n 2097152`, otherwise as above; 64 processes, all exit 0, 88 minutes. Ratio strips of 16 /
+strips of 4:
+
+| kind | N | scatter | contiguous |
+| --- | ---: | ---: | ---: |
+| complex | 2^21 | 0.886 | 1.078 (unclear, 0.440 to 1.312) |
+| complex | 2^22 | 0.859 | 0.847 |
+| real | 2^23 | 0.887 | 0.926 |
+| DCT | 2^23 | 0.937 | 0.544 |
+
+Every other row (complex 2^23 and 2^24; real and DCT 2^21, 2^22 and 2^24) is "same" with `--scatter` (complex 2^24
+1.005) and "same" or "unclear" with `--contiguous`. Raw results: `ab-recheck-d57/` in the same directory.
+
 TwoPhase with non-temporal stores for one thread (D58)
 ------------------------------------------------------
 
