@@ -4438,3 +4438,36 @@ to 1.29) and 100,000 (1.21). Complex 1,000,000 (1.16 resident) and 262,144 (1.14
 is closed (complex 0.50 to 0.94, real 0.64 to 0.95, DCT 0.36 to 0.67).
 
 Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/fftw-snapshot/` (`LIBRARY-tT.csv`; the one-thread logs).
+
+FourStep with one thread at 2^23 and 2^24 (D63)
+-----------------------------------------------
+
+With one thread the table gave DIF16 to the complex FFT of 2^23 and 2^24 (D52), about 1.4 times FFTW's time.
+Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-13: master `25ce363` against the branch with FourStep, `benchmarks/ab.py`,
+20 processes per variant and state, `--states scatter,contiguous --pin 2 --max-load 2.5`, `--kinds complex,real,dct
+--sizes pow2all --min-n 4194304 --lib OTFFT-avx2 --threads 1 --input fresh,resident`. 80 processes, all exit 0,
+2 hours 25 minutes.
+
+Ratio of the medians FourStep / master, fresh / resident; below 1 is faster; every "faster" row had all 20
+FourStep processes faster than all 20 of master:
+
+| kind | N | scatter | contiguous |
+| --- | ---: | --- | --- |
+| complex | 2^23 | 0.666 / 0.641 | 0.751 / 0.735 |
+| complex | 2^24 | 0.653 / 0.627 | 0.570 / 0.551 |
+| real | 2^24 | 0.744 / 0.728 | 0.602 / 0.585 |
+| DCT | 2^24 | 0.843 / 0.837 | 0.594 / 0.586 |
+| complex | 2^22 (unchanged) | 1.003 same / 1.021 unclear | 0.996 / 0.995 same |
+| real, DCT | 2^22, 2^23 (unchanged) | 0.999 to 1.004 same | 0.996 to 1.002 same |
+
+Median ms, resident, master -> FourStep: `--scatter` complex 2^23 154.2 -> 98.8, 2^24 318.2 -> 199.5, real 2^24
+188.3 -> 137.0, DCT 2^24 234.8 -> 196.5; `--contiguous` complex 2^24 472.2 -> 260.3, real 2^24 236.1 -> 138.0. The
+spread between processes of master at 2^24 with contiguous pages was 1.4 to 1.5, of FourStep 1.15. Error (`rel_error`)
+at 2^23 and 2^24: 7.0e-16 and 7.5e-16 (DIF16 1.1e-15 and 1.3e-15).
+
+Against FFTW's one-thread times of the snapshot "Gap snapshot against FFTW after D60 to D62" (other processes, an
+estimate only), resident, `--scatter`: complex 2^23 about 0.91 (was 1.42), 2^24 about 0.87 (was 1.38), real 2^24
+about 1.13 (was 1.55), DCT 2^24 about 0.62.
+
+`prototype.cpp` is the first version on the public API. Raw results:
+`docs/benchmark-data/2026-12-13-ryzen3900x-linux/fourstep-one-thread/` (`ab/`, `ab-summary.md`, `ab-progress.txt`).
