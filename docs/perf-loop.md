@@ -810,3 +810,19 @@ Started on request after the summary above, as the "larger design change" named 
     benchmark's length). D61's upper edge stays unexplained. Data:
     `docs/benchmark-data/2026-12-12-ryzen3900x-linux/twophasemixed-streamed-stores/`.
 *   **Next:** real 2^19 / 2^20 and 2^24 with one thread; the 12-thread middle lengths with a resident input.
+
+### 37. 2026-12-13, gap snapshot against FFTW after D60 to D62
+
+*   **Run:** as iteration 33, on master `bd4d48d` after a reboot. Table: `docs/benchmarks.md`, "Gap snapshot against
+    FFTW after D60 to D62".
+*   **Confirmed:** complex 1,000,000 with one thread 1.48 to 1.16 (D61); real 2^22 with one thread 1.29 to 1.11
+    (D60); with 12 threads complex 100,000 2.05 to 1.78 and real 1,000,000 1.14 to 0.95 (D62).
+*   **Noise:** five 12-thread middle lengths came out 10 to 27% worse with OTFFT's times unchanged; FFTW was faster
+    in this run.
+*   **Open, ranked** (OTFFT / FFTW, worst of fresh / resident):
+    *   12 threads, resident, middle lengths: complex 32,768 2.70, 131,072 1.90, 100,000 1.78, 524,288 1.64; real
+        65,536 and 100,000 2.34 to 2.35, 524,288 1.76, 131,072 1.71, 262,144 1.58, 32,768 1.29
+    *   1 thread: real 2^24 1.55, complex 2^23 / 2^24 1.42 / 1.38 (DIF16, D52), real 2^19 to 2^21 1.23 to 1.38,
+        real 1,000,000 1.34, real 100,000 1.21
+    *   1 thread, small and smooth lengths: complex 1,000 and 3,000 1.29 to 1.30, real 1,000 to 16,384 1.10 to 1.29
+*   **Next:** unchanged from iteration 36; the work is paused.
