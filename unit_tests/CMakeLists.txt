@@ -23,6 +23,7 @@ set(UNIT_TEST_SOURCES
   otfft_omp_threshold_test.cpp
   otfft_placement_test.cpp
   otfft_find_peak_test.cpp
+  otfft_fwd0from_test.cpp
   otfft_optimization_test.cpp
   otfft_prime_test.cpp
   otfft_radix35_test.cpp

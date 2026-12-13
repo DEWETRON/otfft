@@ -1,0 +1,1 @@
+./benchmarks/ab.py --variant master=./otfft_bench-master --variant nocopy=./otfft_bench-nocopy --processes 20 --states scatter,contiguous --pin 2 --max-load 2.5 --out run-t1 -- --kinds real,dct --sizes pow2all,smooth --max-n 65536 --lib OTFFT-avx2 --threads 1 --input fresh,resident

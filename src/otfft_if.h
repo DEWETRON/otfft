@@ -7,6 +7,22 @@
 
 using namespace OTFFT;
 
+// Below this length the serial Stockham classes (DIF4, DIF8, DIF16, mixed radix) read the input of
+// fwd0From in their first pass instead of a copy (D67). From 2^14 up it gained nothing in probes (real
+// FFT of 2^15 to 2^16: 1.00 to 1.02), so the copy stays there.
+constexpr int FWD0_FROM_MAX = 1 << 14;
+
+// Those first passes load whole SIMD registers with aligned loads, so in must be aligned to the register
+// width of the backend this file is compiled for (simd_malloc gives 32 bytes without AVX-512 in the
+// caller's flags); otherwise fwd0From returns false and the caller copies.
+#if defined(__AVX512F__)
+constexpr int FWD0_FROM_ALIGN_MASK = 63;
+#elif defined(__AVX__)
+constexpr int FWD0_FROM_ALIGN_MASK = 31;
+#else
+constexpr int FWD0_FROM_ALIGN_MASK = 15;
+#endif
+
 typedef struct FFT_IF
 {
     virtual ~FFT_IF() = default;

@@ -2288,7 +2288,7 @@ Without FFTW the benchmark runs the other libraries. To compare with an unpacked
 upstream OTFFT release, configure with `-DOTFFT_UPSTREAM_DIR=<path to otfft-11.6e>`
 and run `otfft_bench_upstream` with the same options; `benchmarks/compare_upstream.py`
 turns pairs of CSV files into the ratio tables above. `--min-n N` skips
-smaller sizes. Options: `--kinds complex,real,dct,roundtrip`,
+smaller sizes, `--max-n N` larger ones. Options: `--kinds complex,real,dct,roundtrip`,
 `--sizes pow2,pow2all,smooth,prime`, `--lib NAME`, `--samples S`, `--quick`,
 `--input fresh,resident`, `--fftw-time-limit SECONDS`, `--fragment GIB`, `--scatter GIB` or `--contiguous` (the
 physical page layout, Linux only, D51, D53). `--kinds real` or `dct` together with
@@ -4590,3 +4590,49 @@ skips it below 64.
 
 Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/rfft-split-ymm/` (`t1/`, `t12/`, the summaries,
 `probe.cpp`).
+
+The real FFT's inner FFT reads the input itself (D67)
+-----------------------------------------------------
+
+After D66 the copy of the input into the output was 6 to 9% of the real FFT of 1,000 and 4,096 with one thread.
+Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-13: master `660369e` against the branch (the serial DIF4, DIF8, DIF16 and
+mixed radix classes read the input in their first pass below 2^14; the real FFT uses that from N = 32),
+`benchmarks/ab.py`, 20 processes per variant and state, `--states scatter,contiguous`, `--kinds real,dct --sizes
+pow2all,smooth --max-n 65536 --lib OTFFT-avx2 --input fresh,resident`; one thread with `--pin 2 --max-load 2.5`, 12
+threads with `--max-load 12`, not pinned. 160 processes, all exit 0 (the third round below).
+
+Ratio of the medians new / master, resident; below 1 is faster:
+
+| kind | N | 1 thread scatter / contiguous | 12 threads scatter / contiguous |
+| --- | ---: | --- | --- |
+| real | 2 | 0.884 / 0.873 | 0.845 / 0.873 |
+| real | 4 to 16 | 0.99 to 1.03 | 0.99 to 1.03 |
+| real | 32 | 0.907 / 0.911 | 0.901 / 0.906 |
+| real | 64 | 1.015 / 1.012 (DIT8, copy) | 1.014 / 1.009 |
+| real | 128 | 0.916 / 0.919 | 0.913 / 0.914 |
+| real | 256 | 0.925 / 0.928 | 0.912 / 0.924 |
+| real | 480 | 0.941 / 0.938 | 0.931 / 0.933 |
+| real | 1,000 | 0.957 / 0.959 | 0.960 / 0.959 |
+| real | 1,024 | 0.949 / 0.947 | 0.934 / 0.939 |
+| real | 3,000 | 0.937 / 0.941 | 0.926 / 0.937 |
+| real | 4,096 | 0.871 / 0.870 | 0.898 / 0.902 |
+| real | 8,192 | 1.001 / 0.999 (DIT8, copy) | 0.998 / 0.999 |
+| real | 10,080 | 0.934 / 0.930 | 0.920 / 0.926 |
+| real | 16,384 | 0.888 / 0.885 | 0.881 / 0.869 |
+| real | 32,768 and 65,536 | 0.99 to 1.03 (unclear) | 0.99 to 1.00 |
+| DCT | 2 | 1.133 / 1.139 (slower) | 1.109 / 1.090 (slower) |
+| DCT | 4 to 16 | 0.97 to 1.01 | 0.96 to 1.01 |
+| DCT | 32 to 10,080 | 0.94 to 0.98 | 0.93 to 0.96 |
+| DCT | 16,384 | 0.852 / 0.853 | 0.862 / 0.867 |
+| DCT | 32,768 and 65,536 | 0.99 to 1.01 | 0.98 to 1.00 |
+
+With fresh input some lengths gain more (real 128 0.83, real 2 0.83 to 0.85, DCT 8 and 16 0.80 to 0.82, DCT 32 and
+128 0.86), DCT 2 comes out 0.97 to 0.98. DCT 2 resident took 16.9 ns with master and 18.9 ns with the branch (one
+thread, scatter); it runs the old copy path, and D67 records the departure from the keep rule.
+
+Two earlier rounds, same setup: with `fwd0From` at every length real 8 came out 1.12 to 1.14 and DCT 16 1.21
+(`first-t1/`, `first-t12/`); with the old copy below 32 inlined into `RFFT::inner`, real 2 to 16 1.33 to 1.49
+(`second-small-t1/`, one thread, up to 64), because GCC turned the copy into `rep movsq`.
+
+Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/rfft-no-copy/` (`t1/`, `t12/`, the earlier rounds,
+the summaries, `probe.cpp`).

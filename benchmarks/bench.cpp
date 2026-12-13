@@ -674,6 +674,7 @@ struct Options
     std::string tuningPath; // OTFFT tuning file (D22), loaded before the runs
     bool quick = false;
     std::size_t minN = 0;
+    std::size_t maxN = 0;   // 0: no upper limit
     std::vector<Input> inputs{Input::Fresh, Input::Resident};
     double fftwTimeLimit = 0.0; // seconds per plan; 0: no limit
     double fragmentGiB = 0.0;   // --fragment: give back every other page of this much memory (D51, D53); 0: off
@@ -724,7 +725,7 @@ std::vector<Size> sizesFor(const Options& o)
             v.push_back({"prime", n});
         }
     }
-    v.erase(std::remove_if(v.begin(), v.end(), [&](const Size& z) { return z.n < o.minN; }), v.end());
+    v.erase(std::remove_if(v.begin(), v.end(), [&](const Size& z) { return z.n < o.minN || (o.maxN != 0 && z.n > o.maxN); }), v.end());
     return v;
 }
 
@@ -915,6 +916,7 @@ bool parseArgs(int argc, char** argv, Options& o)
         else if (a == "--target-ms") o.targetMs = std::atof(next().c_str());
         else if (a == "--max-run-ms") o.maxRunMs = std::atof(next().c_str());
         else if (a == "--min-n") o.minN = std::strtoull(next().c_str(), nullptr, 10);
+        else if (a == "--max-n") o.maxN = std::strtoull(next().c_str(), nullptr, 10);
         else if (a == "--quick") { o.quick = true; o.samples = 5; o.targetMs = 1.0; }
         else if (a == "--sizes") o.categories = split(next(), ',');
         else if (a == "--fftw-time-limit") o.fftwTimeLimit = std::atof(next().c_str());
@@ -950,7 +952,7 @@ bool parseArgs(int argc, char** argv, Options& o)
             std::fprintf(stderr,
                          "usage: otfft_bench [--kinds complex,real,dct,roundtrip] [--sizes pow2,pow2all,smooth,prime]\n"
                          "                   [--lib NAME] [--threads T] [--samples S] [--target-ms MS]\n                   [--max-run-ms MS]\n"
-                         "                   [--csv FILE] [--quick] [--min-n N] [--tuning FILE]\n"
+                         "                   [--csv FILE] [--quick] [--min-n N] [--max-n N] [--tuning FILE]\n"
                          "                   [--input fresh,resident] [--fftw-time-limit SECONDS]\n"
                          "                   [--fragment GIB | --scatter GIB | --contiguous]\n");
             return false;

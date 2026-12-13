@@ -914,3 +914,19 @@ Started on request after the summary above, as the "larger design change" named 
     recorded there.
 *   **Open, one thread:** the input copy of the real FFT below 2^20, the inverse split, complex 3,000, real 2^19
     to 2^21 and 2^24 (the split is memory bound there, iteration 38).
+
+### 43. 2026-12-13, the real FFT's inner FFT reads the input itself (D67)
+
+*   **Why:** after D66 the copy of the input into the output was 6 to 9% of real 1,000 and 4,096 with one thread.
+    D45 and D48 already skip it from 2^20 for TwoPhase and TwoPhaseMixed.
+*   **Change:** `fwd0From` for the serial DIF4, DIF8, DIF16 and mixed radix classes below 2^14: the first pass
+    reads the real input; the real FFT uses it from N = 32. `otfft_bench --max-n` keeps such A/Bs short.
+*   **Probes:** 5 to 10% from real 32 to 4,096; nothing at 16,384 to 65,536 (the copy also brings the input into
+    the cache for the first pass), so the classes stop at 2^14.
+*   **A/B, three rounds:** the first (always `fwd0From`) had real 8 1.12 to 1.14x and DCT 16 1.21x slower; the
+    second (old copy below 32, inlined) real 2 to 16 1.33 to 1.49x, from `rep movsq` (perf annotate); the third
+    (copy in an out-of-line `noipa` helper, as master's `memcpy` call): real 32 to 16,384 0.87 to 0.96, DCT 0.85 to
+    0.98, tiny lengths back at master's time except DCT 2 resident 1.09 to 1.14 (fresh 0.97).
+*   **Result: kept** as D67 (branch `perf/rfft-no-copy`), with the DCT 2 departure recorded there.
+*   **Open, one thread:** the DIT classes' copy (real 64, 8,192), the inverse split, complex 3,000, real 2^19 to
+    2^21 and 2^24.
