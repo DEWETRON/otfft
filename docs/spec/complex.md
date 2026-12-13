@@ -162,12 +162,13 @@ Rules
     result as the Bluestein transform of the same length, at every point. With an odd s (no
     factor 2 before) and in the SSE2 backend the scalar passes are used. (D28.) The same holds for the
     first pass (s = 1) of radix 8 and radix 4, which works on two values of p at once; with an odd
-    number of p the last one uses the scalar code. (D29.) The same holds for the last pass (n = 3, 5 or
+    number of p the last one uses the scalar code; it writes two outputs per 256-bit store, and radix 8
+    takes all seven twiddle factors from the table below N = 2^14. (D29, D65.) The same holds for the last pass (n = 3, 5 or
     7, no twiddle factors) with an even s, forward and inverse, serial and OpenMP; it matches the scalar
     passes of the SSE2 backend. (D64.)
     (`otfft_mixed_avx_test: TestAvxPassesSerial, TestAvxPassesOddS,
     TestAvxPassesAboveOpenMpThreshold, TestAvxFirstPassSerial, TestAvxFirstPassAboveOpenMpThreshold`;
-    `otfft_twophasemixed_test: TestMixedRadixAvxLastPass`)
+    `otfft_twophasemixed_test: TestMixedRadixAvxLastPass, TestMixedRadixAvxFirstPass`)
 *   **CFFT-15** `[done]` The mixed radix code runs on one thread below N = 2^19 whatever the
     thread count, and on several threads from there on; the result does not depend on the thread count.
     (D30.) (`otfft_omp_threshold_test: TestMixedRadixAroundThreshold`; the speed is measured in

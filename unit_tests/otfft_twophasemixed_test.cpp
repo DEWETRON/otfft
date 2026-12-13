@@ -416,4 +416,29 @@ TEST_CASE("TestMixedRadixAvxLastPass")
 #endif
 }
 
+TEST_CASE("TestMixedRadixAvxFirstPass")
+{
+    // the first pass (s = 1) of radix 8 and 4 stores two outputs per 256-bit register, and radix 8 loads all
+    // seven twiddle factors from the table below N = 2^14 (D65): all six functions of the mixed radix class
+    // of each AVX backend against the one of the SSE2 backend (scalar passes). Radix 8 first with m = N/8 odd
+    // and even, below and above 2^14; radix 4 first (m odd); one thread and four (all below 2^19: serial)
+#ifdef OTFFT_WITH_SSE2
+    const int lengths[] = {24, 72, 240, 1000, 5040, 8 * 1575, 16000, 8 * 2187, 40000, 12, 60, 420, 4 * 2025, 4 * 4725};
+    for (int threads : {1, 4})
+    {
+        ClassTestThreads count(threads);
+        CAPTURE(threads);
+#ifdef OTFFT_WITH_AVX
+        compareMixedWithScalar("OTFFT_AVX", OTFFT_AVX::OTFFT_MixedRadix::instance, lengths);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        compareMixedWithScalar("OTFFT_AVX2", OTFFT_AVX2::OTFFT_MixedRadix::instance, lengths);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, lengths);
+#endif
+    }
+#endif
+}
+
 }

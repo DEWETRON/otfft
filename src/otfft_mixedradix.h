@@ -269,11 +269,14 @@ constexpr int OMP_THRESHOLD = 1<<19;
     //
     // With s = 1 the inputs of p and p+1 are adjacent (x[p + N1*k], x[p+1 + N1*k]), so one
     // register holds both. The twiddle factors w1 to w3 come from the table (W[k*p] and
-    // W[k*(p+1)]), w4 to w7 are products as in the s >= 2 branch; loading all seven from the
-    // table is faster for small N but reads seven strided streams of the table, which made
-    // N = 10^6 7% slower (D29). The outputs of p and p+1 are 8 (or 4) points apart: the two
-    // halves of a register go to two places.
+    // W[k*(p+1)]); w4 to w7 are products as in the s >= 2 branch from N = 2^14 and come from the
+    // table below it (D65): seven strided streams of the table made N = 10^6 7% slower (D29), and
+    // from about 16,000 they no longer gain. The outputs of p and p+1 are 8 (or 4) points apart:
+    // outputs k and k+1 of p and of p+1 are paired into two 256-bit stores (D65).
     ///////////////////////////////////////////////////////////////////////////////
+
+    // Below this length the first pass of radix 8 loads all seven twiddle factors from the table (D65).
+    constexpr int FIRST_PASS_TABLE_MAX = 1 << 14;
 
     static inline ymm loadTwiddle2(const_complex_vector W, const int k, const int p) noexcept
     {
@@ -296,7 +299,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
         _mm_storeu_pd(&y1->Re, _mm256_extractf128_pd(v, 1));
     }
 
-    template <int DIR>
+    template <int DIR, bool TABLE>
     static inline void core8s1Y(const int N1, const int p,
                                 complex_vector x, complex_vector y, const_complex_vector W) noexcept
     {
@@ -305,10 +308,11 @@ constexpr int OMP_THRESHOLD = 1<<19;
         const ymm w1p = twiddle2<DIR>(W, 1, p);
         const ymm w2p = twiddle2<DIR>(W, 2, p);
         const ymm w3p = twiddle2<DIR>(W, 3, p);
-        const ymm w4p = mulpz2(w2p, w2p);
-        const ymm w5p = mulpz2(w2p, w3p);
-        const ymm w6p = mulpz2(w3p, w3p);
-        const ymm w7p = mulpz2(w3p, w4p);
+        // TABLE (N below FIRST_PASS_TABLE_MAX): w4 to w7 from the table as well (D65)
+        const ymm w4p = TABLE ? twiddle2<DIR>(W, 4, p) : mulpz2(w2p, w2p);
+        const ymm w5p = TABLE ? twiddle2<DIR>(W, 5, p) : mulpz2(w2p, w3p);
+        const ymm w6p = TABLE ? twiddle2<DIR>(W, 6, p) : mulpz2(w3p, w3p);
+        const ymm w7p = TABLE ? twiddle2<DIR>(W, 7, p) : mulpz2(w3p, w4p);
         const ymm x0 = getpz2(x_p);
         const ymm x1 = getpz2(x_p + N1);
         const ymm x2 = getpz2(x_p + N1*2);
@@ -333,24 +337,30 @@ constexpr int OMP_THRESHOLD = 1<<19;
         const ymm w8_s15_mj_s37 = w8xpz2(subpz2(s15, js37));
         const ymm  j_a15_m1_a37 =  jxpz2(subpz2(a15,  a37));
         const ymm v8_s15_pj_s37 = v8xpz2(addpz2(s15, js37));
-        storeSplit2(y_8p + 0, y_8p + 8 + 0,             addpz2(a04_p1_a26,    a15_p1_a37));
-        storeSplit2(y_8p + 4, y_8p + 8 + 4, mulpz2(w4p, subpz2(a04_p1_a26,    a15_p1_a37)));
+        ymm r0, r1, r2, r3, r4, r5, r6, r7;
+        r0 =             addpz2(a04_p1_a26,    a15_p1_a37);
+        r4 = mulpz2(w4p, subpz2(a04_p1_a26,    a15_p1_a37));
         if (DIR < 0) {
-            storeSplit2(y_8p + 1, y_8p + 8 + 1, mulpz2(w1p, addpz2(s04_mj_s26, w8_s15_mj_s37)));
-            storeSplit2(y_8p + 2, y_8p + 8 + 2, mulpz2(w2p, subpz2(a04_m1_a26,  j_a15_m1_a37)));
-            storeSplit2(y_8p + 3, y_8p + 8 + 3, mulpz2(w3p, subpz2(s04_pj_s26, v8_s15_pj_s37)));
-            storeSplit2(y_8p + 5, y_8p + 8 + 5, mulpz2(w5p, subpz2(s04_mj_s26, w8_s15_mj_s37)));
-            storeSplit2(y_8p + 6, y_8p + 8 + 6, mulpz2(w6p, addpz2(a04_m1_a26,  j_a15_m1_a37)));
-            storeSplit2(y_8p + 7, y_8p + 8 + 7, mulpz2(w7p, addpz2(s04_pj_s26, v8_s15_pj_s37)));
+            r1 = mulpz2(w1p, addpz2(s04_mj_s26, w8_s15_mj_s37));
+            r2 = mulpz2(w2p, subpz2(a04_m1_a26,  j_a15_m1_a37));
+            r3 = mulpz2(w3p, subpz2(s04_pj_s26, v8_s15_pj_s37));
+            r5 = mulpz2(w5p, subpz2(s04_mj_s26, w8_s15_mj_s37));
+            r6 = mulpz2(w6p, addpz2(a04_m1_a26,  j_a15_m1_a37));
+            r7 = mulpz2(w7p, addpz2(s04_pj_s26, v8_s15_pj_s37));
         }
         else {
-            storeSplit2(y_8p + 1, y_8p + 8 + 1, mulpz2(w1p, addpz2(s04_pj_s26, v8_s15_pj_s37)));
-            storeSplit2(y_8p + 2, y_8p + 8 + 2, mulpz2(w2p, addpz2(a04_m1_a26,  j_a15_m1_a37)));
-            storeSplit2(y_8p + 3, y_8p + 8 + 3, mulpz2(w3p, subpz2(s04_mj_s26, w8_s15_mj_s37)));
-            storeSplit2(y_8p + 5, y_8p + 8 + 5, mulpz2(w5p, subpz2(s04_pj_s26, v8_s15_pj_s37)));
-            storeSplit2(y_8p + 6, y_8p + 8 + 6, mulpz2(w6p, subpz2(a04_m1_a26,  j_a15_m1_a37)));
-            storeSplit2(y_8p + 7, y_8p + 8 + 7, mulpz2(w7p, addpz2(s04_mj_s26, w8_s15_mj_s37)));
+            r1 = mulpz2(w1p, addpz2(s04_pj_s26, v8_s15_pj_s37));
+            r2 = mulpz2(w2p, addpz2(a04_m1_a26,  j_a15_m1_a37));
+            r3 = mulpz2(w3p, subpz2(s04_mj_s26, w8_s15_mj_s37));
+            r5 = mulpz2(w5p, subpz2(s04_pj_s26, v8_s15_pj_s37));
+            r6 = mulpz2(w6p, subpz2(a04_m1_a26,  j_a15_m1_a37));
+            r7 = mulpz2(w7p, addpz2(s04_mj_s26, w8_s15_mj_s37));
         }
+        // outputs k and k+1 of p are adjacent, and those of p+1 8 points further: one 256-bit store each
+        setpz2(y_8p + 0, catlo(r0, r1)); setpz2(y_8p + 8 + 0, cathi(r0, r1));
+        setpz2(y_8p + 2, catlo(r2, r3)); setpz2(y_8p + 8 + 2, cathi(r2, r3));
+        setpz2(y_8p + 4, catlo(r4, r5)); setpz2(y_8p + 8 + 4, cathi(r4, r5));
+        setpz2(y_8p + 6, catlo(r6, r7)); setpz2(y_8p + 8 + 6, cathi(r6, r7));
     }
 
     template <int DIR>
@@ -370,16 +380,20 @@ constexpr int OMP_THRESHOLD = 1<<19;
         const ymm  amc =       subpz2(a, c);
         const ymm  bpd =       addpz2(b, d);
         const ymm jbmd = jxpz2(subpz2(b, d));
-        storeSplit2(y_4p + 0, y_4p + 4 + 0,             addpz2(apc,  bpd));
-        storeSplit2(y_4p + 2, y_4p + 4 + 2, mulpz2(w2p, subpz2(apc,  bpd)));
+        ymm r1, r3;
+        const ymm r0 =             addpz2(apc,  bpd);
+        const ymm r2 = mulpz2(w2p, subpz2(apc,  bpd));
         if (DIR < 0) {
-            storeSplit2(y_4p + 1, y_4p + 4 + 1, mulpz2(w1p, subpz2(amc, jbmd)));
-            storeSplit2(y_4p + 3, y_4p + 4 + 3, mulpz2(w3p, addpz2(amc, jbmd)));
+            r1 = mulpz2(w1p, subpz2(amc, jbmd));
+            r3 = mulpz2(w3p, addpz2(amc, jbmd));
         }
         else {
-            storeSplit2(y_4p + 1, y_4p + 4 + 1, mulpz2(w1p, addpz2(amc, jbmd)));
-            storeSplit2(y_4p + 3, y_4p + 4 + 3, mulpz2(w3p, subpz2(amc, jbmd)));
+            r1 = mulpz2(w1p, addpz2(amc, jbmd));
+            r3 = mulpz2(w3p, subpz2(amc, jbmd));
         }
+        // outputs k and k+1 of p are adjacent, and those of p+1 4 points further: one 256-bit store each
+        setpz2(y_4p + 0, catlo(r0, r1)); setpz2(y_4p + 4 + 0, cathi(r0, r1));
+        setpz2(y_4p + 2, catlo(r2, r3)); setpz2(y_4p + 4 + 2, cathi(r2, r3));
     }
 #endif // __AVX__
 
@@ -693,7 +707,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
 #ifdef OTFFT_MIXED_YMM
             for (int i = 0; i < (m + 1)/2; i++) {
                 const int p = 2*i;
-                if (p + 1 < m) { core8s1Y<-1>(N1, p, x, y, W); continue; }
+                if (p + 1 < m) { if (N < FIRST_PASS_TABLE_MAX) core8s1Y<-1, true>(N1, p, x, y, W); else core8s1Y<-1, false>(N1, p, x, y, W); continue; }
 #else
             for (int p = 0; p < m; p++) {
 #endif
@@ -1349,7 +1363,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
 #ifdef OTFFT_MIXED_YMM
             for (int i = 0; i < (m + 1)/2; i++) {
                 const int p = 2*i;
-                if (p + 1 < m) { core8s1Y<1>(N1, p, x, y, W); continue; }
+                if (p + 1 < m) { if (N < FIRST_PASS_TABLE_MAX) core8s1Y<1, true>(N1, p, x, y, W); else core8s1Y<1, false>(N1, p, x, y, W); continue; }
 #else
             for (int p = 0; p < m; p++) {
 #endif
@@ -1979,7 +1993,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
 #pragma omp for schedule(static)
             for (int i = 0; i < (m + 1)/2; i++) {
                 const int p = 2*i;
-                if (p + 1 < m) { core8s1Y<-1>(N1, p, x, y, W); continue; }
+                if (p + 1 < m) { if (N < FIRST_PASS_TABLE_MAX) core8s1Y<-1, true>(N1, p, x, y, W); else core8s1Y<-1, false>(N1, p, x, y, W); continue; }
 #else
 #pragma omp for schedule(static)
             for (int p = 0; p < m; p++) {
@@ -2621,7 +2635,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
 #pragma omp for schedule(static)
             for (int i = 0; i < (m + 1)/2; i++) {
                 const int p = 2*i;
-                if (p + 1 < m) { core8s1Y<1>(N1, p, x, y, W); continue; }
+                if (p + 1 < m) { if (N < FIRST_PASS_TABLE_MAX) core8s1Y<1, true>(N1, p, x, y, W); else core8s1Y<1, false>(N1, p, x, y, W); continue; }
 #else
 #pragma omp for schedule(static)
             for (int p = 0; p < m; p++) {

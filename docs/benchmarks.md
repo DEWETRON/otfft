@@ -4510,3 +4510,40 @@ about 0.98 (1.11); real 1,000 about 1.10 (1.24), 3,000 about 1.21 (1.28), 10,080
 
 `probe.cpp` times one length with one thread through the public API. Raw results:
 `docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-last-pass-avx/` (`t1/`, `t12/`, `t12-100k/`, the summaries).
+
+First pass of the mixed radix code (D65)
+----------------------------------------
+
+After D64 the radix-8 first pass (`s` = 1) was 33% of complex 1,000 with one thread. Ryzen 9 3900X, Linux, GCC
+15.2.0, 2026-12-13: master `4c3e393` against the branch (paired 256-bit stores in the radix-8 and radix-4 first
+pass; radix 8 takes all seven twiddle factors from the table below 2^14), `benchmarks/ab.py`, 20 processes per
+variant and state, `--states scatter,contiguous`, `--kinds complex,real,dct --sizes smooth --lib OTFFT-avx2 --input
+fresh,resident`; one thread with `--pin 2 --max-load 2.5`, 12 threads with `--max-load 12`, not pinned. 160
+processes, all exit 0, 30 minutes; a re-check of 12-thread complex and real 1,000,000 with 30 processes per variant
+(120 processes, exit 0).
+
+Ratio of the medians new / master, resident, scatter / contiguous; below 1 is faster:
+
+| kind | N | 1 thread | 12 threads |
+| --- | ---: | --- | --- |
+| complex | 480 | 0.882 / 0.890 | 0.884 / 0.902 |
+| complex | 1,000 | 0.920 / 0.927 | 0.929 / 0.934 |
+| complex | 3,000 | 0.935 / 0.941 | 0.940 / 0.947 |
+| complex | 10,080 | 0.947 / 0.950 | 0.947 / 0.961 |
+| complex | 100,000 | 0.974 / 0.978 | same |
+| complex | 1,000,000 | 0.955 / 0.950 (same, unclear) | same (re-check 0.986 / 0.980) |
+| real | 480 to 100,000 | 0.95 to 0.99 (same or unclear) | 0.95 to 1.00 (same or unclear) |
+| real | 1,000,000 | same | 1.109 unclear / 0.993 (re-check 0.999 / 0.996) |
+| DCT | 480 to 1,000,000 | 0.96 to 1.00 (same) | 0.97 to 1.01 (same or unclear) |
+
+Probes before the A/B (`probe.cpp`, one thread, resident), against master: paired stores alone 0.95 at 480 to
+1,000, 0.96 to 0.98 at 3,000 to 100,000; with all seven twiddle factors from the table at every length, 0.92 at 480
+and 0.96 at 1,000 and 3,000, but 0.99 to 1.02 from 16,000 to 64,000 and 1.02 to 1.06 at 100,000. A run-time check
+inside the pass made complex 1,000 1.03 and 1,000,000 1.04.
+
+Against FFTW's one-thread times of the snapshot "Gap snapshot against FFTW after D60 to D62" (other processes, an
+estimate only), resident, with D64: complex 480 about 1.04 (was 1.33 before D64), 1,000 about 1.04 (1.30), 3,000 about
+1.12 (1.29), 10,080 about 0.92 (1.11).
+
+Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-first-pass/` (`t1/`, `t12/`, `t12-1m/`, the
+summaries, `probe.cpp`).

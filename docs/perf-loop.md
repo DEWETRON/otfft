@@ -880,3 +880,20 @@ Started on request after the summary above, as the "larger design change" named 
     about 1.20, 480 about 1.18, 10,080 about 0.98; real 1,000 about 1.10.
 *   **Next:** the radix-8 first pass of the mixed radix code (33% of complex 1,000, about 0.8 ns per value against
     about 0.43 ns for a pass of the power-of-two code at 1,024).
+
+### 41. 2026-12-13, the first pass of the mixed radix code (D65)
+
+*   **Why:** after D64 the radix-8 first pass was 33% of complex 1,000 with one thread, about 0.8 ns per value
+    against about 0.43 ns for a pass of the power-of-two code at 1,024. The power-of-two code (`otfft_avxdit8.h`)
+    stores whole 256-bit lines and loads all twiddles; the mixed radix first pass stored 16 halves of 128 bits
+    per two p and computed w4 to w7.
+*   **Change:** outputs k and k+1 of p and p+1 paired into 256-bit stores (radix 8 and 4); radix 8 takes all
+    seven twiddle factors from the table below N = 2^14, chosen once per call (a run-time flag inside the pass
+    was slower than both variants).
+*   **A/B:** 20 processes per variant and state, 1 and 12 threads: complex 480 0.88 to 0.90, 1,000 0.92 to 0.93,
+    3,000 0.94, 10,080 0.95 to 0.96; real and DCT 0.95 to 1.00; nothing slower. One "unclear" 1.109 (12 threads,
+    real 1,000,000) was 0.999 in a re-check with 30 processes.
+*   **Result: kept** as D65 (branch `perf/mixed-first-pass`). Estimated against FFTW with D64: complex 480 and
+    1,000 about 1.04, 3,000 about 1.12, 10,080 about 0.92.
+*   **Open, one thread:** real 480 to 16,384 (the real FFT's split and its inner FFT of N/2), complex 3,000, real
+    2^19 to 2^21 and 2^24 (the split, iteration 38).
