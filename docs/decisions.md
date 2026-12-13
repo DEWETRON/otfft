@@ -524,6 +524,8 @@ D29: AVX version of the first pass (s = 1) of radix 8 and 4 of the mixed radix c
     are unchanged. One CPU, one compiler, AVX2. The test breaks when the butterfly of any of the
     four functions is changed (a changed add/sub in the first output of each, checked by hand).
 *   **Revisit when:** the end passes or the odd-`s` passes are vectorised, or AVX-512 is added.
+*   **Superseded in part** by D65: below N = 2^14 radix 8 now loads all seven twiddle factors from the table,
+    and the results of p and p+1 are written as whole 256-bit lines.
 
 D30: OpenMP thresholds of the mixed radix code, the real FFT and the DCT
 ------------------------------------------------------------------------
@@ -1389,3 +1391,28 @@ D64: AVX versions of the last pass of radix 3, 5 and 7 in the mixed radix code
     a factor 2 (odd `s`) still use the scalar passes, also in the core passes (D28).
 *   **Revisit when:** odd lengths matter (two values of `q` would need a different pairing), or the radix-8 first
     pass (33% of complex 1,000) is looked at again (D29).
+
+D65: The first pass of the mixed radix code: paired stores, and twiddle factors from the table below 2^14
+--------------------------------------------------------------------------------------------------------
+*   **What:** in the AVX first pass (`s` = 1) of radix 8 and 4 (`core8s1Y`, `core4s1Y` in `src/otfft_mixedradix.h`,
+    D29) outputs k and k+1 of p and p+1 are paired with `catlo` / `cathi` into one 256-bit store each (8 or 4
+    stores instead of 16 or 8 of 128 bits). Below N = 2^14 (`FIRST_PASS_TABLE_MAX`) radix 8 loads w4 to w7 from
+    the table as well instead of computing them; the choice is a template parameter, made once per call. Spec
+    CFFT-14. Supersedes D29 in part.
+*   **Why:** after D64 the radix-8 first pass was 33% of complex 1,000 with one thread, about 0.8 ns per value
+    against about 0.43 ns for a pass of the power-of-two code at 1,024, which stores whole lines and loads its
+    twiddles. Probes (one thread, `probe.cpp`): paired stores alone 0.95 at 480 to 1,000, 0.98 at 100,000;
+    all seven twiddles from the table 0.92 at 480, 0.96 at 1,000 and 3,000, neutral from 16,000 to 64,000,
+    1.02 to 1.06 at 100,000. A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 20 processes per variant and state,
+    master `4c3e393` against the branch, `--sizes smooth`; ratio of the medians, resident, `--scatter` /
+    `--contiguous`: one thread complex 480 0.882 / 0.890, 1,000 0.920 / 0.927, 3,000 0.935 / 0.941, 10,080
+    0.947 / 0.950; real and DCT 0.95 to 1.00 ("same" or "unclear"); 12 threads complex 480 to 3,000 0.88 to 0.95; nothing
+    slower. 12-thread real 1,000,000 came out 1.109 "unclear" (interval 0.994 to 1.143); a re-check with 30
+    processes per variant gave 0.995 to 0.999 ("same"). Data: `docs/benchmarks.md`, "First pass of the mixed
+    radix code (D65)".
+*   **Rejected:** deciding the table per call inside the pass (a run-time flag): slower than both variants
+    (complex 1,000 1.03, 1,000,000 1.04 against master).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. The radix-4
+    first pass keeps w1 to w3 from the table (it has no products). The threshold 2^14 is from probes at 10,080,
+    16,000 and 20,160, not an A/B.
+*   **Revisit when:** another CPU is measured, or the radix-2 first pass and odd `s` are vectorised.
