@@ -1059,7 +1059,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
     inline bool fwdfftFrom(const int n, const_complex_vector in,
                 complex_vector x, complex_vector y, const_complex_vector W) noexcept
     {
-        const complex_vector u = const_cast<complex_vector>(in);
+        const complex_vector u = const_cast<complex_t*>(in);
         int r;
         if      (n%8 == 0) r = 8;
         else if (n%4 == 0) r = 4;
