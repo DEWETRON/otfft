@@ -902,6 +902,7 @@ D44: the real FFT's split writes the mirrored half, and runs threaded when the i
     threshold 2^17 for all thread counts (iteration 1 of the perf loop: 2 threads up to 1.68x slower with the old
     two loops); a threaded input copy (no gain in the prototype, iteration 3); writing only N/2+1 values as FFTW
     does (an API change: RFFT-1 promises the whole spectrum).
+    Extended by D66: the same split, two values of k at once in 256-bit registers.
 *   **Limit:** one CPU (Ryzen 9 3900X, AVX2). The rule for the threaded split follows the table's choice of
     TwoPhase (D35), so a tuning file that gives TwoPhase changes it too. Only powers of two get the exception;
     other lengths below 2^20 keep the split on one thread. The inverse functions are unchanged (they have no
@@ -1416,3 +1417,37 @@ D65: The first pass of the mixed radix code: paired stores, and twiddle factors 
     first pass keeps w1 to w3 from the table (it has no products). The threshold 2^14 is from probes at 10,080,
     16,000 and 20,160, not an A/B.
 *   **Revisit when:** another CPU is measured, or the radix-2 first pass and odd `s` are vectorised.
+
+D66: The real FFT's forward split takes two values of k at once
+---------------------------------------------------------------
+*   **What:** the split of `RFFT::fwd`, `fwd0` and `fwdu` (`src/otfft_algo.cpp`, D44) handles k and k+1 in one
+    256-bit register (`splitPair`): z[k], z[k+1] and U[k], U[k+1] with one unaligned load each, z[N/2-k-1],
+    z[N/2-k] with one load and a swap of the halves, and the four outputs y[k], y[N/2-k], y[N-k] and y[N/2+k]
+    as four 256-bit stores (two of them swapped). Pairs run up to k + 1 < N/4, the rest one k at a time
+    (`splitScalar`). The serial and the threaded loop are separate functions (`splitForward<SCALE, PARALLEL>`),
+    and the pair loop is kept out of line (`OTFFT_NOINLINE`); below N = 64 (`SPLIT_PAIRS_MIN`) the forward
+    functions call the scalar split directly. The inverse split is unchanged. Spec RFFT-13. Extends D44.
+*   **Why:** a profile of the real FFT of 1,000 and 4,096 with one thread put about 28% of the time in the split
+    (`RFFT::fwd0`), which handled one complex value per step with 128-bit loads and stores. OTFFT's real FFT took
+    about 1.58 times its complex FFT of N/2, FFTW's about 1.41 times. A/B with `benchmarks/ab.py`, Ryzen 9 3900X,
+    12 processes per variant and state, master `dbac944` against the branch, `--kinds real,dct --sizes
+    pow2all,smooth`; ratio of the medians, resident, one thread `--scatter` / `--contiguous`:
+    *   real 64 0.934 / 0.937, 256 0.905 / 0.905, 480 0.930 / 0.928, 1,000 0.933 / 0.928, 1,024 0.911 / 0.914,
+        4,096 0.943 / 0.945, 10,080 and 16,384 0.96; DCT 256 0.927, 480 0.942, 512 0.939, 1,024 0.944, 2,048 to
+        100,000 0.96 to 0.98 ("same"); from 2^18 up 0.97 to 1.00
+    *   12 threads: the same picture, real 256 to 4,096 0.89 to 0.95
+    *   rows "slower": the fresh input of N = 2 to 8, DCT 2 1.040 to 1.057 in all four runs, real 4 and 8 and
+        DCT 4 1.03 to 1.04 in single runs, 0.6 to 0.7 ns of about 15 to 25 ns. Those N run the same scalar code as
+        before; with resident input the same N came out 0.94 to 1.02, DCT 2 0.94 to 0.96 faster. Kept despite the
+        3% limit of the keep rule: below 1 ns, with the sign depending on the input mode, this is code
+        placement, not work.
+    Data: `docs/benchmarks.md`, "The real FFT's split, two values of k at once (D66)".
+*   **Rejected:** one loop with `#pragma omp parallel for if(PARALLEL)`: it opens a parallel region on the
+    serial path too (real 1,000 1.17x slower in a probe). The pair loop inlined into the forward functions: a
+    first A/B (stopped after 37 of 48 one-thread processes, not filed) showed real N = 2 to 16 1.18 to 1.25x and
+    DCT up to 1.16x slower, although those N never reach the pairs.
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. 12
+    processes per variant, so rows between 0.95 and 0.97 stay "unclear" or "same". Large N gain little (the
+    split is limited by memory there, iteration 38).
+*   **Revisit when:** the inverse split is looked at (it is still one k at a time), or the input copy of the
+    real FFT below 2^20 (6 to 9% of real 1,000 and 4,096) is removed.

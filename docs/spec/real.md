@@ -66,6 +66,13 @@ Rules
     transform, because the complex FFT of length 1 inside had no plan (D54, CFFT-24).
     (`otfft_transform_test: TestSmallestLengths`; `otfft_omp_threshold_test:
     TestRealFftWholeSpectrumAllForwardFunctions`)
+*   **RFFT-13** `[done]` From N = 64 the split of the forward functions takes k and k+1 in one 256-bit register
+    (AVX, AVX2, AVX-512; the SSE2 backend emulates the register with two halves), up to k + 1 < N/4; the last
+    k, if any, and every N below 64 are done one at a time as before. The pair loop is not inlined into the
+    forward functions, so that small N keep the old code. Every bin of `fwd`, `fwd0`, `fwdu` and `fwdn` matches
+    the complex FFT of the same data for N = 4 to 34 (with and without a pair left over), 480, 1,002, 1,024,
+    10,080 and 2^16, with 1, 4 and 8 threads (D66). (`otfft_omp_threshold_test: TestRealFftSplitPairs,
+    TestRealFftWholeSpectrumAllForwardFunctions`)
 
 Seen in upstream
 ----------------
@@ -77,6 +84,7 @@ Decided
 
 *   D2.
 *   D54: N = 2 works.
+*   D66: the forward split takes two values of k at once from N = 64.
 
 Questions
 ---------

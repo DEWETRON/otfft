@@ -897,3 +897,20 @@ Started on request after the summary above, as the "larger design change" named 
     1,000 about 1.04, 3,000 about 1.12, 10,080 about 0.92.
 *   **Open, one thread:** real 480 to 16,384 (the real FFT's split and its inner FFT of N/2), complex 3,000, real
     2^19 to 2^21 and 2^24 (the split, iteration 38).
+
+### 42. 2026-12-13, the real FFT's forward split, two values of k at once (D66)
+
+*   **Why:** after D64 and D65 the small real FFT was still 1.1 to 1.4 times FFTW with one thread. A profile of
+    real 1,000 and 4,096 put about 28% in the split (`RFFT::fwd0`) and 6 to 9% in the input copy; OTFFT's real FFT
+    took 1.58 times its complex FFT of N/2, FFTW's 1.41 times.
+*   **Change:** the forward split takes k and k+1 in one 256-bit register, from N = 64; the pair loop is out of
+    line, and N below 64 call the scalar split directly.
+*   **First A/B stopped:** with the pair loop inlined, real N = 2 to 16 were 1.18 to 1.25x slower, although they
+    never reach the pairs. Fixed as above; probes then put N = 2 to 32 at master's time.
+*   **A/B:** 12 processes per variant and state (the shorter run, about 1.5 hours), 1 and 12 threads: real 64 to
+    4,096 0.89 to 0.95, 8,192 to 65,536 0.94 to 0.98; DCT 256 to 1,024 0.93 to 0.97; large N 0.97 to 1.02. DCT 2 and
+    a few other N up to 8 with fresh input 1.03 to 1.06 (below 1 ns, the same scalar code; resident 0.94 to 1.02).
+*   **Result: kept** as D66 (branch `perf/rfft-split-ymm`), with the departure from the 3% limit for N up to 8
+    recorded there.
+*   **Open, one thread:** the input copy of the real FFT below 2^20, the inverse split, complex 3,000, real 2^19
+    to 2^21 and 2^24 (the split is memory bound there, iteration 38).

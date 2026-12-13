@@ -40,6 +40,47 @@ namespace
         for (std::size_t i = 0; i < a.size(); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
         return d;
     }
+
+    // every bin of fwd, fwd0, fwdu and fwdn of the real FFT of length n against the complex FFT of the same
+    // data, with one thread, four and eight
+    void checkRealWholeSpectrum(int n)
+    {
+        const auto input = makeRealSignal(n);
+        std::vector<OTFFT::complex_t> reference(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) reference[static_cast<std::size_t>(i)] = OTFFT::complex_t(input[static_cast<std::size_t>(i)], 0.0);
+        OTFFT::Factory::createComplexFFT(n)->fwd0(OTFFT::complex_vector{reference.data()});
+        double largest = 0;
+        for (const auto& v : reference) largest = std::max(largest, std::max(std::fabs(v.Re), std::fabs(v.Im)));
+
+        for (int threads : {1, 4, 8})
+        {
+            ThreadCount count(threads);
+            auto rfft = OTFFT::Factory::createRealFFT(n);
+            for (int function = 0; function < 4; ++function)
+            {
+                CAPTURE(n);
+                CAPTURE(threads);
+                CAPTURE(function);
+                std::vector<OTFFT::complex_t> spectrum(static_cast<std::size_t>(n), OTFFT::complex_t(1e300, 1e300));
+                OTFFT::complex_vector y{spectrum.data()};
+                double scale = 1;
+                switch (function)
+                {
+                case 0: rfft->fwd(input.data(), y); scale = 1.0 / n; break;
+                case 1: rfft->fwd0(input.data(), y); break;
+                case 2: rfft->fwdu(input.data(), y); scale = 1.0 / std::sqrt(static_cast<double>(n)); break;
+                default: rfft->fwdn(input.data(), y); scale = 1.0 / n; break;
+                }
+                double worst = 0;
+                for (std::size_t k = 0; k < spectrum.size(); ++k)
+                {
+                    worst = std::max(worst, std::max(std::fabs(spectrum[k].Re - scale * reference[k].Re),
+                                                     std::fabs(spectrum[k].Im - scale * reference[k].Im)));
+                }
+                CHECK(worst < 1e-12 * scale * largest);
+            }
+        }
+    }
 }
 
 TEST_SUITE("otfft_omp_threshold_test")
@@ -93,43 +134,15 @@ TEST_CASE("TestRealFftWholeSpectrumAllForwardFunctions")
     // (1,000,000: with 4 and 8 threads its complex FFT of 500,000 is TwoPhaseMixed and the split runs threaded, D47;
     // 200,000: with 8 threads its complex FFT of 100,000 is TwoPhaseMixed, D49)
     for (int n : {2, 4, 6, 8, 12, 16, 1000, 4096, 1 << 17, 1 << 19, 200000, 1000000, 1 << 20, 3 << 19})
-    {
-        const auto input = makeRealSignal(n);
-        std::vector<OTFFT::complex_t> reference(static_cast<std::size_t>(n));
-        for (int i = 0; i < n; ++i) reference[static_cast<std::size_t>(i)] = OTFFT::complex_t(input[static_cast<std::size_t>(i)], 0.0);
-        OTFFT::Factory::createComplexFFT(n)->fwd0(OTFFT::complex_vector{reference.data()});
-        double largest = 0;
-        for (const auto& v : reference) largest = std::max(largest, std::max(std::fabs(v.Re), std::fabs(v.Im)));
+        checkRealWholeSpectrum(n);
+}
 
-        for (int threads : {1, 4, 8})
-        {
-            ThreadCount count(threads);
-            auto rfft = OTFFT::Factory::createRealFFT(n);
-            for (int function = 0; function < 4; ++function)
-            {
-                CAPTURE(n);
-                CAPTURE(threads);
-                CAPTURE(function);
-                std::vector<OTFFT::complex_t> spectrum(static_cast<std::size_t>(n), OTFFT::complex_t(1e300, 1e300));
-                OTFFT::complex_vector y{spectrum.data()};
-                double scale = 1;
-                switch (function)
-                {
-                case 0: rfft->fwd(input.data(), y); scale = 1.0 / n; break;
-                case 1: rfft->fwd0(input.data(), y); break;
-                case 2: rfft->fwdu(input.data(), y); scale = 1.0 / std::sqrt(static_cast<double>(n)); break;
-                default: rfft->fwdn(input.data(), y); scale = 1.0 / n; break;
-                }
-                double worst = 0;
-                for (std::size_t k = 0; k < spectrum.size(); ++k)
-                {
-                    worst = std::max(worst, std::max(std::fabs(spectrum[k].Re - scale * reference[k].Re),
-                                                     std::fabs(spectrum[k].Im - scale * reference[k].Im)));
-                }
-                CHECK(worst < 1e-12 * scale * largest);
-            }
-        }
-    }
+TEST_CASE("TestRealFftSplitPairs")
+{
+    // the split takes k and k+1 in one 256-bit register up to k + 1 < N/4 and the rest one at a time (D66):
+    // N/4 = 1 to 8 (N = 2 mod 4 included), longer lengths, and 2^16 (the threaded loop, also with one thread)
+    for (int n : {4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 480, 1002, 1024, 10080, 1 << 16})
+        checkRealWholeSpectrum(n);
 }
 
 TEST_CASE("TestDctAroundThreshold")
