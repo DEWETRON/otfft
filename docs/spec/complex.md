@@ -172,7 +172,8 @@ Rules
     number of p the last one uses the scalar code; it writes two outputs per 256-bit store, and radix 8
     takes all seven twiddle factors from the table below N = 2^14. (D29, D65.) The same holds for the last pass (n = 3, 5 or
     7, no twiddle factors) with an even s, forward and inverse, serial and OpenMP; it matches the scalar
-    passes of the SSE2 backend. (D64.)
+    passes of the SSE2 backend. (D64.) In the core passes the twiddle factor is the first operand of the
+    complex multiply (D68), which changes the rounding of the product, not its accuracy.
     (`otfft_mixed_avx_test: TestAvxPassesSerial, TestAvxPassesOddS,
     TestAvxPassesAboveOpenMpThreshold, TestAvxFirstPassSerial, TestAvxFirstPassAboveOpenMpThreshold`;
     `otfft_twophasemixed_test: TestMixedRadixAvxLastPass, TestMixedRadixAvxFirstPass`)

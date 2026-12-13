@@ -4636,3 +4636,37 @@ Two earlier rounds, same setup: with `fwd0From` at every length real 8 came out 
 
 Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/rfft-no-copy/` (`t1/`, `t12/`, the earlier rounds,
 the summaries, `probe.cpp`).
+
+The twiddle factor first in the radix-3, 5 and 7 passes (D68)
+-------------------------------------------------------------
+
+A profile of complex 3,000 with one thread put 66% of the time in the three radix-5 core passes. Ryzen 9 3900X,
+Linux, GCC 15.2.0, 2026-12-13: master `9bce26d` against the branch (`mulpz2(w[k], r[k])` in `coreY`),
+`benchmarks/ab.py`, 20 processes per variant and state, `--states scatter,contiguous`, `--kinds complex,real,dct
+--sizes smooth --lib OTFFT-avx2 --input fresh,resident`; one thread with `--pin 2 --max-load 2.5`, 12 threads with
+`--max-load 12`, not pinned. 160 processes, all exit 0.
+
+Ratio of the medians new / master, resident, scatter / contiguous; below 1 is faster:
+
+| kind | N | 1 thread | 12 threads |
+| --- | ---: | --- | --- |
+| complex | 480 | 0.958 / 0.958 | 0.938 / 0.959 |
+| complex | 1,000 | 0.936 / 0.932 | 0.924 / 0.940 |
+| complex | 3,000 | 0.915 / 0.916 | 0.915 / 0.923 |
+| complex | 10,080 | 0.928 / 0.928 | 0.925 / 0.928 |
+| complex | 100,000 | 0.915 / 0.919 | 0.997 / 1.005 (TwoPhaseMixed) |
+| complex | 1,000,000 | 0.976 / 0.989 | 0.990 / 0.991 |
+| real | 480 | 0.968 / 0.968 | 0.961 / 0.971 |
+| real | 1,000 to 100,000 | 0.94 to 0.95 | 0.93 to 0.95 |
+| real | 1,000,000 | 0.971 / 0.986 | 1.006 / 1.012 (unclear) |
+| DCT | 480 to 10,080 | 0.96 to 0.99 | 0.95 to 0.98 |
+| DCT | 100,000 | 0.947 / 0.945 | 0.942 / 0.946 |
+| DCT | 1,000,000 | 0.972 / 1.002 | 1.003 / 1.001 |
+
+With fresh input the same within 0.02. Probes before the A/B (`probe.cpp`, one thread): complex 480 0.96, 1,000
+0.93, 3,000 0.92 (6.88 to 6.34 us), 10,080 0.93, 100,000 about 0.95. Against FFTW's one-thread time of the snapshot
+"Gap snapshot against FFTW after D60 to D62" (other processes, an estimate only), complex 3,000 goes from about 1.12
+to about 1.03.
+
+Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-twiddle-order/` (`t1/`, `t12/`, the summaries,
+`probe.cpp`).
