@@ -930,3 +930,16 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept** as D67 (branch `perf/rfft-no-copy`), with the DCT 2 departure recorded there.
 *   **Open, one thread:** the DIT classes' copy (real 64, 8,192), the inverse split, complex 3,000, real 2^19 to
     2^21 and 2^24.
+
+### 44. 2026-12-13, the twiddle factor first in the radix-3, 5 and 7 core passes (D68)
+
+*   **Why:** complex 3,000 was about 1.12 times FFTW with one thread. Its factors are 8 x 5 x 5 x 5 x 3, every
+    pass with an even s (the guess of iteration 43, odd s, was wrong); a profile put 66% in the three radix-5 core
+    passes.
+*   **Change:** `mulpz2(w[k], r[k])` in `coreY`: the shuffles that duplicate the twiddle's parts leave the q
+    loop. One line; the other multiplies of the mixed radix code already had this order.
+*   **A/B:** 20 processes per variant and state, 1 and 12 threads, smooth lengths: complex 1,000 to 10,080 0.92 to
+    0.94, real and DCT 0.94 to 0.97, nothing slower; TwoPhaseMixed lengths "same".
+*   **Result: kept** as D68 (branch `perf/mixed-twiddle-order`). Complex 3,000 against FFTW about 1.03 (estimate).
+*   **Open, one thread:** the radix-5 butterfly (`jxpz2`), the DIT classes' copy (real 64, 8,192), the inverse
+    split, real 2^19 to 2^21 and 2^24.

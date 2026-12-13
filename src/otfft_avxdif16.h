@@ -640,7 +640,7 @@ namespace OTFFT_AVXDIF16 { ////////////////////////////////////////////////////
                 const_complex_vector W) const noexcept
         {
             static_assert(n >= 32, "the first pass must be a core pass");
-            fwdcore<n,1>()(const_cast<complex_vector>(in), y, W);
+            fwdcore<n,1>()(const_cast<complex_t*>(in), y, W);
             fwdfft<n/16,16,true,mode>()(y, x, W);
         }
     };

@@ -496,6 +496,7 @@ D28: AVX versions of the radix-3, 5 and 7 core passes of the mixed radix code
     butterfly fails the test, checked by hand).
 *   **Revisit when:** the end passes and the first pass are vectorised, or AVX-512 is added.
 *   **Extended** by D64: the end passes of radix 3, 5 and 7 now have AVX versions as well.
+*   **Extended** by D68: the twiddle factor is the first operand of the multiply in these passes.
 
 D29: AVX version of the first pass (s = 1) of radix 8 and 4 of the mixed radix code
 -----------------------------------------------------------------------------------
@@ -1485,3 +1486,28 @@ D67: The real FFT's inner FFT reads the input itself below 2^15
     input that is not aligned to the register width (a `std::vector`) keeps the copy. With clang and MSVC the copy
     helper is only `noinline`; its code there was not checked.
 *   **Revisit when:** the DIT classes are looked at, or another compiler is measured at N = 2 to 16.
+
+D68: The twiddle factor first in the multiply of the AVX radix-3, 5 and 7 core passes
+-------------------------------------------------------------------------------------
+*   **What:** `coreY` in `src/otfft_mixedradix.h` (D28), used by the serial and the OpenMP core passes of radix 3,
+    5 and 7, multiplies `mulpz2(w[k], r[k])` instead of `mulpz2(r[k], w[k])`. `mulpz2` duplicates the real and the
+    imaginary part of its first operand; w[k] is the same for every q of the inner loop, so those two shuffles
+    leave the loop, and one shuffle of the data remains (4 fewer per radix-5 butterfly). Every other 256-bit
+    multiply of the mixed radix code already had the twiddle factor first. With FMA the other product of the
+    two is the rounded one, so the result changes in the last bits, not in accuracy. Spec CFFT-14. Extends D28.
+*   **Why:** a profile of complex 3,000 (8 x 5 x 5 x 5 x 3) with one thread put 66% of the time in the three
+    radix-5 core passes, about 0.5 ns per value each; complex 3,000 was about 1.12 times FFTW's time (D65's
+    estimate). A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 20 processes per variant and state, master `9bce26d`
+    against the branch, `--kinds complex,real,dct --sizes smooth`; ratio of the medians, resident, one thread
+    `--scatter` / `--contiguous`:
+    *   complex 480 0.958 / 0.958, 1,000 0.936 / 0.932, 3,000 0.915 / 0.916, 10,080 0.928 / 0.928, 100,000
+        0.915 / 0.919, 1,000,000 0.976 / 0.989 (TwoPhaseMixed, D61)
+    *   real 1,000 to 100,000 0.94 to 0.95, 480 0.968; DCT 100,000 0.946, 480 to 10,080 0.96 to 0.99
+    *   12 threads: complex 480 to 10,080 0.92 to 0.96, real and DCT 0.93 to 0.98; complex 100,000 and the
+        lengths of 1,000,000 (TwoPhaseMixed) 0.99 to 1.02, "same" or "unclear"
+    *   nothing slower; the mutation of the line (a conjugated twiddle) failed 812 checks of the four
+        `TestAvxPasses*` tests
+    Data: `docs/benchmarks.md`, "The twiddle factor first in the radix-3, 5 and 7 passes (D68)".
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. The scalar
+    passes (odd s, SSE2) are unchanged.
+*   **Revisit when:** the radix-5 butterfly itself is looked at (its `jxpz2` could fold into the sine constants).

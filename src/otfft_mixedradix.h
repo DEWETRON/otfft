@@ -190,7 +190,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
         for (int k = 0; k < R; k++) a[k] = getpz2(x + (q_sp + N1*k));
         BflyY<R>::template apply<DIR>(a, r);
         setpz2(y + q_sRp, r[0]);
-        for (int k = 1; k < R; k++) setpz2(y + (q_sRp + s*k), mulpz2(r[k], w[k]));
+        // twiddle first: mulpz2 duplicates the real and imaginary parts of its first operand, and w[k] is the
+        // same for every q, so those shuffles leave the q loop (D68)
+        for (int k = 1; k < R; k++) setpz2(y + (q_sRp + s*k), mulpz2(w[k], r[k]));
     }
 
     template <int R, int DIR> static inline ymm twiddleY(const int N, const int k, const int sp,
@@ -1059,7 +1061,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
     inline bool fwdfftFrom(const int n, const_complex_vector in,
                 complex_vector x, complex_vector y, const_complex_vector W) noexcept
     {
-        const complex_vector u = const_cast<complex_vector>(in);
+        const complex_vector u = const_cast<complex_t*>(in);
         int r;
         if      (n%8 == 0) r = 8;
         else if (n%4 == 0) r = 4;
