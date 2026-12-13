@@ -826,3 +826,22 @@ Started on request after the summary above, as the "larger design change" named 
         real 1,000,000 1.34, real 100,000 1.21
     *   1 thread, small and smooth lengths: complex 1,000 and 3,000 1.29 to 1.30, real 1,000 to 16,384 1.10 to 1.29
 *   **Next:** unchanged from iteration 36; the work is paused.
+
+### 38. 2026-12-13, non-temporal stores in the real FFT's split: refuted
+
+*   **Why:** the snapshot of iteration 37 shows the one-thread real FFT costing 22 to 27% more than OTFFT's complex
+    FFT of N/2 (2^20: 5.11 against 4.11 ms; 2^24: 188 against 154 ms), FFTW's at most 9% more. The split pass after
+    the inner FFT is the difference.
+*   **Hypothesis:** the split writes the lower half of `y` and the mirrored upper half (D44) with plain stores; at
+    2^22 to 2^24 each write first reads its cache line. Streamed stores (as D58) would save that traffic.
+*   **Prototype:** `_mm_stream_pd` for the four stores of the split from 2^20, behind an environment switch.
+    Note: the split runs its OpenMP loop from `OMP_THRESHOLD` (2^16 with AVX2) whatever the thread count
+    (`parallelSplit`), so with one thread the threaded loop is the one that runs; a first probe that changed only
+    the serial loop measured nothing.
+*   **Probe:** one thread pinned, `--kinds real,dct --min-n 4194304`, `--scatter 8` and `--contiguous`, 3 processes
+    per variant and state. Streamed / plain: real 2^22 to 2^24 0.980 to 1.010 (no change); DCT 1.040 to 1.072
+    (slower: the DCT reads the real FFT's output right after the split, which the streamed stores have pushed out of
+    the cache).
+*   **Result: refuted**, not kept. The split is not limited by reading the lines it writes. Closing the gap needs the
+    split folded into the inner FFT's last pass, as FFTW's `rdft/ct-hc2c.c` does (an idea only): a larger redesign,
+    with RealDIT (D50) as the existing attempt at 2^20 and 2^21.
