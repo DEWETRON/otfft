@@ -1,0 +1,149 @@
+[1/120] scatter endymm round 1: 7 s, exit 0, about 13 min left
+[2/120] scatter master round 1: 7 s, exit 0, about 13 min left
+[3/120] contiguous endymm round 1: 9 s, exit 0, about 15 min left
+[4/120] contiguous master round 1: 9 s, exit 0, about 16 min left
+[5/120] scatter master round 2: 6 s, exit 0, about 15 min left
+[6/120] scatter endymm round 2: 7 s, exit 0, about 14 min left
+[7/120] contiguous endymm round 2: 9 s, exit 0, about 15 min left
+[8/120] contiguous master round 2: 9 s, exit 0, about 15 min left
+[9/120] scatter master round 3: 7 s, exit 0, about 14 min left
+[10/120] scatter endymm round 3: 7 s, exit 0, about 14 min left
+[11/120] contiguous master round 3: 10 s, exit 0, about 14 min left
+[12/120] contiguous endymm round 3: 9 s, exit 0, about 14 min left
+[13/120] scatter master round 4: 7 s, exit 0, about 14 min left
+[14/120] scatter endymm round 4: 7 s, exit 0, about 14 min left
+[15/120] contiguous master round 4: 9 s, exit 0, about 14 min left
+[16/120] contiguous endymm round 4: 9 s, exit 0, about 14 min left
+[17/120] scatter endymm round 5: 7 s, exit 0, about 14 min left
+[18/120] scatter master round 5: 7 s, exit 0, about 13 min left
+[19/120] contiguous endymm round 5: 9 s, exit 0, about 13 min left
+[20/120] contiguous master round 5: 9 s, exit 0, about 13 min left
+[21/120] scatter master round 6: 7 s, exit 0, about 13 min left
+[22/120] scatter endymm round 6: 7 s, exit 0, about 13 min left
+[23/120] contiguous endymm round 6: 9 s, exit 0, about 13 min left
+[24/120] contiguous master round 6: 9 s, exit 0, about 13 min left
+[25/120] scatter master round 7: 7 s, exit 0, about 13 min left
+[26/120] scatter endymm round 7: 7 s, exit 0, about 12 min left
+[27/120] contiguous master round 7: 9 s, exit 0, about 12 min left
+[28/120] contiguous endymm round 7: 9 s, exit 0, about 12 min left
+[29/120] scatter endymm round 8: 7 s, exit 0, about 12 min left
+[30/120] scatter master round 8: 7 s, exit 0, about 12 min left
+[31/120] contiguous master round 8: 9 s, exit 0, about 12 min left
+[32/120] contiguous endymm round 8: 9 s, exit 0, about 12 min left
+[33/120] scatter master round 9: 7 s, exit 0, about 12 min left
+[34/120] scatter endymm round 9: 7 s, exit 0, about 11 min left
+[35/120] contiguous endymm round 9: 9 s, exit 0, about 11 min left
+[36/120] contiguous master round 9: 9 s, exit 0, about 11 min left
+[37/120] scatter endymm round 10: 7 s, exit 0, about 11 min left
+[38/120] scatter master round 10: 7 s, exit 0, about 11 min left
+[39/120] contiguous master round 10: 9 s, exit 0, about 11 min left
+[40/120] contiguous endymm round 10: 9 s, exit 0, about 11 min left
+[41/120] scatter endymm round 11: 7 s, exit 0, about 11 min left
+[42/120] scatter master round 11: 7 s, exit 0, about 10 min left
+[43/120] contiguous endymm round 11: 9 s, exit 0, about 10 min left
+[44/120] contiguous master round 11: 9 s, exit 0, about 10 min left
+[45/120] scatter endymm round 12: 7 s, exit 0, about 10 min left
+[46/120] scatter master round 12: 7 s, exit 0, about 10 min left
+[47/120] contiguous endymm round 12: 9 s, exit 0, about 10 min left
+[48/120] contiguous master round 12: 9 s, exit 0, about 10 min left
+[49/120] scatter master round 13: 7 s, exit 0, about 9 min left
+[50/120] scatter endymm round 13: 7 s, exit 0, about 9 min left
+[51/120] contiguous endymm round 13: 9 s, exit 0, about 9 min left
+[52/120] contiguous master round 13: 9 s, exit 0, about 9 min left
+[53/120] scatter master round 14: 7 s, exit 0, about 9 min left
+[54/120] scatter endymm round 14: 7 s, exit 0, about 9 min left
+[55/120] contiguous endymm round 14: 9 s, exit 0, about 9 min left
+[56/120] contiguous master round 14: 9 s, exit 0, about 9 min left
+[57/120] scatter endymm round 15: 7 s, exit 0, about 8 min left
+[58/120] scatter master round 15: 7 s, exit 0, about 8 min left
+[59/120] contiguous master round 15: 9 s, exit 0, about 8 min left
+[60/120] contiguous endymm round 15: 9 s, exit 0, about 8 min left
+[61/120] scatter master round 16: 7 s, exit 0, about 8 min left
+[62/120] scatter endymm round 16: 7 s, exit 0, about 8 min left
+[63/120] contiguous endymm round 16: 9 s, exit 0, about 8 min left
+[64/120] contiguous master round 16: 9 s, exit 0, about 7 min left
+[65/120] scatter master round 17: 7 s, exit 0, about 7 min left
+[66/120] scatter endymm round 17: 7 s, exit 0, about 7 min left
+[67/120] contiguous endymm round 17: 10 s, exit 0, about 7 min left
+[68/120] contiguous master round 17: 9 s, exit 0, about 7 min left
+[69/120] scatter endymm round 18: 7 s, exit 0, about 7 min left
+[70/120] scatter master round 18: 7 s, exit 0, about 7 min left
+[71/120] contiguous master round 18: 10 s, exit 0, about 7 min left
+[72/120] contiguous endymm round 18: 9 s, exit 0, about 6 min left
+[73/120] scatter master round 19: 7 s, exit 0, about 6 min left
+[74/120] scatter endymm round 19: 7 s, exit 0, about 6 min left
+[75/120] contiguous endymm round 19: 10 s, exit 0, about 6 min left
+[76/120] contiguous master round 19: 10 s, exit 0, about 6 min left
+[77/120] scatter master round 20: 7 s, exit 0, about 6 min left
+[78/120] scatter endymm round 20: 7 s, exit 0, about 6 min left
+[79/120] contiguous endymm round 20: 9 s, exit 0, about 5 min left
+[80/120] contiguous master round 20: 9 s, exit 0, about 5 min left
+[81/120] scatter endymm round 21: 7 s, exit 0, about 5 min left
+[82/120] scatter master round 21: 7 s, exit 0, about 5 min left
+[83/120] contiguous master round 21: 9 s, exit 0, about 5 min left
+[84/120] contiguous endymm round 21: 9 s, exit 0, about 5 min left
+[85/120] scatter endymm round 22: 7 s, exit 0, about 5 min left
+[86/120] scatter master round 22: 7 s, exit 0, about 5 min left
+[87/120] contiguous master round 22: 9 s, exit 0, about 4 min left
+[88/120] contiguous endymm round 22: 10 s, exit 0, about 4 min left
+[89/120] scatter master round 23: 7 s, exit 0, about 4 min left
+[90/120] scatter endymm round 23: 7 s, exit 0, about 4 min left
+[91/120] contiguous endymm round 23: 9 s, exit 0, about 4 min left
+[92/120] contiguous master round 23: 9 s, exit 0, about 4 min left
+[93/120] scatter master round 24: 7 s, exit 0, about 4 min left
+[94/120] scatter endymm round 24: 7 s, exit 0, about 3 min left
+[95/120] contiguous master round 24: 10 s, exit 0, about 3 min left
+[96/120] contiguous endymm round 24: 10 s, exit 0, about 3 min left
+[97/120] scatter master round 25: 7 s, exit 0, about 3 min left
+[98/120] scatter endymm round 25: 7 s, exit 0, about 3 min left
+[99/120] contiguous master round 25: 10 s, exit 0, about 3 min left
+[100/120] contiguous endymm round 25: 10 s, exit 0, about 3 min left
+[101/120] scatter endymm round 26: 7 s, exit 0, about 3 min left
+[102/120] scatter master round 26: 7 s, exit 0, about 2 min left
+[103/120] contiguous master round 26: 9 s, exit 0, about 2 min left
+[104/120] contiguous endymm round 26: 9 s, exit 0, about 2 min left
+[105/120] scatter endymm round 27: 7 s, exit 0, about 2 min left
+[106/120] scatter master round 27: 7 s, exit 0, about 2 min left
+[107/120] contiguous master round 27: 9 s, exit 0, about 2 min left
+[108/120] contiguous endymm round 27: 10 s, exit 0, about 2 min left
+[109/120] scatter master round 28: 7 s, exit 0, about 1 min left
+[110/120] scatter endymm round 28: 7 s, exit 0, about 1 min left
+[111/120] contiguous endymm round 28: 9 s, exit 0, about 1 min left
+[112/120] contiguous master round 28: 10 s, exit 0, about 1 min left
+[113/120] scatter master round 29: 7 s, exit 0, about 1 min left
+[114/120] scatter endymm round 29: 7 s, exit 0, about 1 min left
+[115/120] contiguous master round 29: 10 s, exit 0, about 1 min left
+[116/120] contiguous endymm round 29: 10 s, exit 0, about 1 min left
+[117/120] scatter endymm round 30: 7 s, exit 0, about 0 min left
+[118/120] scatter master round 30: 7 s, exit 0, about 0 min left
+[119/120] contiguous master round 30: 9 s, exit 0, about 0 min left
+[120/120] contiguous endymm round 30: 9 s, exit 0, about 0 min left
+Baseline: master. Ratio = median time of the variant / median time of the baseline, over the processes; interval: 95% bootstrap; P(faster): chance that a process of the variant is faster than one of the baseline; spread: slowest / fastest process; needed: processes per variant for an interval of about +-0.025. Verdict limits: 0.95 and 1.03.
+
+State: scatter
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 100000 | fresh | OTFFT-avx2 | endymm | 30/30 | 0.42 (1.15) | 0.42 (1.14) | 1.004 | 0.986 - 1.029 | 0.43 | 23 | same |
+| complex | 100000 | resident | OTFFT-avx2 | endymm | 30/30 | 0.26 (1.20) | 0.26 (1.15) | 0.992 | 0.985 - 1.010 | 0.59 | 8 | same |
+| complex | 1000000 | fresh | OTFFT-avx2 | endymm | 30/30 | 3.08 (1.25) | 3.06 (1.19) | 0.994 | 0.986 - 0.998 | 0.68 | 2 | same |
+| complex | 1000000 | resident | OTFFT-avx2 | endymm | 30/30 | 1.33 (1.36) | 1.30 (1.29) | 0.978 | 0.970 - 0.987 | 0.81 | 4 | same |
+
+State: contiguous
+
+| kind | n | input | library | variant | processes | baseline ms (spread) | variant ms (spread) | ratio | 95% interval | P(faster) | needed | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| complex | 100000 | fresh | OTFFT-avx2 | endymm | 30/30 | 0.42 (1.14) | 0.42 (1.17) | 1.017 | 0.994 - 1.042 | 0.36 | 27 | unclear |
+| complex | 100000 | resident | OTFFT-avx2 | endymm | 30/30 | 0.26 (1.21) | 0.25 (1.17) | 0.987 | 0.975 - 1.002 | 0.67 | 10 | same |
+| complex | 1000000 | fresh | OTFFT-avx2 | endymm | 30/30 | 2.98 (1.21) | 2.96 (1.21) | 0.994 | 0.987 - 0.997 | 0.76 | 2 | same |
+| complex | 1000000 | resident | OTFFT-avx2 | endymm | 30/30 | 1.32 (1.36) | 1.29 (1.35) | 0.976 | 0.962 - 0.988 | 0.80 | 9 | same |
+
+Over the states (geometric mean of the ratios; the verdicts per state)
+
+| kind | n | input | library | variant | geometric mean | verdicts |
+|---|---|---|---|---|---|---|
+| complex | 100000 | fresh | OTFFT-avx2 | endymm | 1.010 | scatter same, contiguous unclear |
+| complex | 100000 | resident | OTFFT-avx2 | endymm | 0.990 | scatter same, contiguous same |
+| complex | 1000000 | fresh | OTFFT-avx2 | endymm | 0.994 | scatter same, contiguous same |
+| complex | 1000000 | resident | OTFFT-avx2 | endymm | 0.977 | scatter same, contiguous same |
+

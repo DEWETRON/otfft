@@ -105,7 +105,7 @@ constexpr int OMP_THRESHOLD = 1<<19;
 
 #if defined(__AVX__) && defined(USE_INTRINSIC)
     ///////////////////////////////////////////////////////////////////////////////
-    // AVX versions of the radix-3, 5 and 7 passes (roadmap R1.5, decision D28)
+    // AVX versions of the radix-3, 5 and 7 passes (roadmap R1.5, decision D28; the last pass, D64)
     //
     // Two values of q at once in one 256-bit register, for an even s. The butterflies
     // are those above, operation by operation, so the result is the same. With an odd s
@@ -233,6 +233,34 @@ constexpr int OMP_THRESHOLD = 1<<19;
             ymm w[R];
             for (int k = 1; k < R; k++) w[k] = twiddleY<R, DIR>(N, k, sp, W);
             coreY<R, DIR>(N1, s, q + sp, q + sp*R, w, x, y);
+        }
+    }
+
+    // Last pass (n = R) for an even s: two values of q at once, no twiddle factors. x and z may be
+    // the same array: every q reads and writes only its own R values.
+    template <int R, int DIR>
+    static inline void endPassY(const int s, complex_vector x, complex_vector z) noexcept
+    {
+        for (int q = 0; q < s; q += 2) {
+            ymm a[R], r[R];
+            for (int k = 0; k < R; k++) a[k] = getpz2(x + (q + s*k));
+            BflyY<R>::template apply<DIR>(a, r);
+            for (int k = 0; k < R; k++) setpz2(z + (q + s*k), r[k]);
+        }
+    }
+
+    // OpenMP last pass for an even s: called by every thread of a parallel region (no barrier).
+    template <int R, int DIR>
+    static inline void endPassYp(const int s, complex_vector x, complex_vector z) noexcept
+    {
+        const int hs = s/2;
+#pragma omp for schedule(static) nowait
+        for (int h = 0; h < hs; h++) {
+            const int q = 2*h;
+            ymm a[R], r[R];
+            for (int k = 0; k < R; k++) a[k] = getpz2(x + (q + s*k));
+            BflyY<R>::template apply<DIR>(a, r);
+            for (int k = 0; k < R; k++) setpz2(z + (q + s*k), r[k]);
         }
     }
 
@@ -720,6 +748,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<5, -1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[5];
             bfly5<-1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), getpz(x[q+s*3]), getpz(x[q+s*4]), r);
@@ -762,6 +793,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<3, -1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[3];
             bfly3<-1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), r);
@@ -844,6 +878,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<7, -1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[7];
             bfly7<-1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), getpz(x[q+s*3]),
@@ -1367,6 +1404,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<5, 1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[5];
             bfly5<1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), getpz(x[q+s*3]), getpz(x[q+s*4]), r);
@@ -1409,6 +1449,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<3, 1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[3];
             bfly3<1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), r);
@@ -1446,6 +1489,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                  complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassY<7, 1>(s, x, z); return; }
+#endif
         for (int q = 0; q < s; q++) {
             xmm r[7];
             bfly7<1>(getpz(x[q+s*0]), getpz(x[q+s*1]), getpz(x[q+s*2]), getpz(x[q+s*3]),
@@ -1989,6 +2035,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<5, -1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[5];
@@ -2033,6 +2082,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<3, -1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[3];
@@ -2072,6 +2124,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<7, -1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[7];
@@ -2622,6 +2677,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<5, 1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[5];
@@ -2666,6 +2724,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<3, 1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[3];
@@ -2705,6 +2766,9 @@ constexpr int OMP_THRESHOLD = 1<<19;
                   complex_vector x, complex_vector y) noexcept
     {
         complex_vector z = eo ? y : x;
+#ifdef OTFFT_MIXED_YMM
+        if ((s & 1) == 0) { endPassYp<7, 1>(s, x, z); return; }
+#endif
 #pragma omp for schedule(static) nowait
         for (int q = 0; q < s; q++) {
             xmm r[7];

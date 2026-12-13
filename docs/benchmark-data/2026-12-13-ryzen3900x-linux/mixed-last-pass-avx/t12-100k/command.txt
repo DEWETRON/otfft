@@ -1,0 +1,1 @@
+benchmarks/ab.py --variant master=otfft_bench-master --variant endymm=otfft_bench-endymm --processes 30 --states scatter,contiguous --max-load 12 --out run-t12-100k -- --kinds complex --sizes smooth --min-n 100000 --lib OTFFT-avx2 --threads 12 --input fresh,resident

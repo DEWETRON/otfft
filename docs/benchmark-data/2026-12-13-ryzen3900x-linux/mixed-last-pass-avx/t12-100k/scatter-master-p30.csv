@@ -1,0 +1,5 @@
+library,kind,category,n,threads,median_ns,min_ns,mflops,plan_us,rel_error,scale,status,copy_ns,input
+OTFFT-avx2,complex,smooth,100000,12,409517.6,402789.4,20279.5,797.3,6.4e-16,1,ok,26756.2,fresh
+OTFFT-avx2,complex,smooth,100000,12,257113.5,255618.5,32300.2,797.3,6.4e-16,1,ok,0.0,resident
+OTFFT-avx2,complex,smooth,1000000,12,3099946.0,3061847.0,32148.3,8240.9,5.54e-16,1,ok,1027098.0,fresh
+OTFFT-avx2,complex,smooth,1000000,12,1767490.5,1744640.5,56383.8,8240.9,5.54e-16,1,ok,0.0,resident
