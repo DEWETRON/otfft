@@ -258,6 +258,19 @@ namespace OTFFT_AVXDIF4 { /////////////////////////////////////////////////////
         }
     };
 
+    // fwdfft of the n values at in, result in x, for n >= 8: the first pass only reads its input
+    // and writes y, so it can read in instead of x (fwd0From, D67)
+    template <int n, int mode> struct fwdfftFrom
+    {
+        inline void operator()(const_complex_vector in, complex_vector x, complex_vector y,
+                const_complex_vector W) const noexcept
+        {
+            static_assert(n >= 8, "the first pass must be a core pass");
+            fwdcore<n,1>()(const_cast<complex_vector>(in), y, W);
+            fwdfft<n/4,4,true,mode>()(y, x, W);
+        }
+    };
+
     ///////////////////////////////////////////////////////////////////////////////
     // Inverse Butterfly Operation
     ///////////////////////////////////////////////////////////////////////////////

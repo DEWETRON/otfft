@@ -626,20 +626,34 @@ namespace OTFFT_NAMESPACE
             }
     }
 
-    // z = FFT of x read as N/2 complex values; y is the work buffer. From OMP_THRESHOLD the inner FFT
-    // reads x itself if it can (TwoPhase, D45), which saves the copy into z. Below it the copy stays:
-    // with 12 threads, input just written by one thread (a fresh input, or the DCT's reordering)
-    // made the inner FFT reading it 1.05-1.2x slower than the copy and the FFT.
+    constexpr int RFFT_FROM_MIN = 32;
+
+    // z = FFT of x read as N/2 complex values; y is the work buffer. The inner FFT reads x itself if it
+    // can, which saves the copy into z: TwoPhase and TwoPhaseMixed from OMP_THRESHOLD or with a threaded
+    // split (D45, D48), FourStep (D63), and the serial DIF4, DIF8, DIF16 and mixed radix classes below
+    // FWD0_FROM_MAX (D67). Otherwise fwd0From copies x into z and runs fwd0.
+    // x read as Nh complex values into z. Out of line and without interprocedural analysis (GCC's noipa):
+    // where the compiler knows that Nh is below 16 it turns the loop into rep movsq, whose start costs more
+    // than the whole real FFT of N = 2 to 16 (10 ns against 6 ns at N = 2); here it calls memcpy.
+#if defined(__GNUC__) && !defined(__clang__)
+#define OTFFT_NOIPA __attribute__((noipa))
+#else
+#define OTFFT_NOIPA OTFFT_NOINLINE
+#endif
+    OTFFT_NOIPA static void copyInput(const_double_vector x, complex_vector z, int Nh) noexcept
+    {
+        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
+    }
+
     void RFFT::inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept
     {
-        // also below it when the inner FFT is TwoPhaseMixed (a length that is not a power of two with a
-        // threaded split, D47): its phase 1 reads x directly as well (D48)
-        if (N >= OMP_THRESHOLD || (parallelSplit && (N & (N - 1)) != 0)) {
+        // below 32 no class reads x itself except DIF4 at 16, and the call into fwd0From costs more than the
+        // copy saves (A/B: real 8 1.12-1.14x, DCT 16 1.21x)
+        if (N >= RFFT_FROM_MIN) {
             fft.fwd0From(reinterpret_cast<const complex_t*>(x), z, y);
             return;
         }
-        const int Nh = N/2;
-        for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
+        copyInput(x, z, N/2);
         fft.fwd0(z, y);
     }
 

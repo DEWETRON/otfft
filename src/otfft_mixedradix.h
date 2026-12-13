@@ -1053,6 +1053,34 @@ constexpr int OMP_THRESHOLD = 1<<19;
         else fwdfftany(7, n, s, eo, x, y, W);
     }
 
+    // fwdfft of the n values at in, result in x: the first pass only reads its input and writes y, so it
+    // can read in instead of x (fwd0From, D67). Returns false, doing nothing, when the first pass would
+    // also be the last (n is 8, 4, 2, 5, 3 or 7) or n has no factor up to 8.
+    inline bool fwdfftFrom(const int n, const_complex_vector in,
+                complex_vector x, complex_vector y, const_complex_vector W) noexcept
+    {
+        const complex_vector u = const_cast<complex_vector>(in);
+        int r;
+        if      (n%8 == 0) r = 8;
+        else if (n%4 == 0) r = 4;
+        else if (n%2 == 0) r = 2;
+        else if (n%5 == 0) r = 5;
+        else if (n%3 == 0) r = 3;
+        else if (n%7 == 0) r = 7;
+        else return false;
+        if (n == r) return false;
+        switch (r) {
+        case 8: fwdcore8(n, 1, u, y, W); break;
+        case 4: fwdcore4(n, 1, u, y, W); break;
+        case 2: fwdcore2(n, 1, u, y, W); break;
+        case 5: fwdcore5(n, 1, u, y, W); break;
+        case 3: fwdcore3(n, 1, u, y, W); break;
+        default: fwdcore7(n, 1, u, y, W); break;
+        }
+        fwdfft(n/r, r, true, y, x, W);
+        return true;
+    }
+
     ///////////////////////////////////////////////////////////////////////////////
     // Inverse Butterfly Operation
     ///////////////////////////////////////////////////////////////////////////////

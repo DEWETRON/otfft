@@ -1,0 +1,48 @@
+# cpu: AMD Ryzen 9 3900X 12-Core Processor
+# governor: schedutil
+# compiler: 15.2.0
+# optimised build: yes
+# fftw: fftw-3.3.10-sse2-avx
+# fftw planning limit: none
+# threads: 12, samples: 11, target batch: 2.0 ms
+# contiguous: 16.17 GiB of small free blocks used up
+# done real n=2
+# done real n=4
+# done real n=8
+# done real n=16
+# done real n=32
+# done real n=64
+# done real n=128
+# done real n=256
+# done real n=512
+# done real n=1024
+# done real n=2048
+# done real n=4096
+# done real n=8192
+# done real n=16384
+# done real n=32768
+# done real n=65536
+# done real n=480
+# done real n=1000
+# done real n=3000
+# done real n=10080
+# done dct n=2
+# done dct n=4
+# done dct n=8
+# done dct n=16
+# done dct n=32
+# done dct n=64
+# done dct n=128
+# done dct n=256
+# done dct n=512
+# done dct n=1024
+# done dct n=2048
+# done dct n=4096
+# done dct n=8192
+# done dct n=16384
+# done dct n=32768
+# done dct n=65536
+# done dct n=480
+# done dct n=1000
+# done dct n=3000
+# done dct n=10080

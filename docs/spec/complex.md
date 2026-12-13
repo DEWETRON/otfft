@@ -156,6 +156,13 @@ Rules
     refused: `setup` throws `std::domain_error`. (`otfft_twophase_test: TestFourStepBins, TestFourStepWholeArray,
     TestFourStepFwd0FromSeparateInput, TestFourStepRunWithMoreThreads, TestFourStepRefusesOtherLengths`; the table
     rule in `TestTwoPhaseDefaultTable`; the speed is in `docs/benchmarks.md`, not in a test)
+*   **CFFT-29** `[done]` Below N = 2^14 (`FWD0_FROM_MAX`) the DIF4 (from 8), DIF8 (from 16), DIF16 (from 32) and
+    mixed radix classes offer `fwd0From`: their first pass reads the separate input instead of x, the rest is
+    `fwd0`. The result equals `fwd0` of a copy bit for bit, and the input is not changed. They return false, and
+    write nothing, when the first pass would also be the last (DIF4 at 4, DIF8 at 8, DIF16 at 16, mixed radix at
+    a length of 2, 3, 4, 5, 7 or 8, or one with no factor up to 8), from 2^14, and when the input is not aligned
+    to the register width of the backend (16, 32 or 64 bytes); the caller then copies (D67). (`otfft_fwd0from_test:
+    TestSerialClassesFwd0FromSeparateInput`)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same
@@ -200,6 +207,7 @@ Decided
 *   D16: radix-3 and radix-5 butterflies in the symmetric form (speed only).
 *   D17: threading thresholds at the measured break-even.
 *   D54: N = 1 is the identity, not a crash.
+*   D67: the serial DIF4, DIF8, DIF16 and mixed radix classes read a separate input in their first pass.
 
 Questions
 ---------

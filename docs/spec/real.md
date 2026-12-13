@@ -47,7 +47,7 @@ Rules
     the complex FFT of length N/2 is TwoPhase: its first phase reads `x`, seen as N/2 complex values, itself (D45).
     `x` is not changed (RFFT-1). The same holds at any length that is not a power of two when the complex FFT of
     N/2 is TwoPhaseMixed (CFFT-22, CFFT-23, D48). Below 2^20 for powers of two, and for other algorithms, the copy
-    stays. The result is the same as with the copy, bit for bit. (`otfft_twophase_test:
+    stays, except as RFFT-14 says. The result is the same as with the copy, bit for bit. (`otfft_twophase_test:
     TestTwoPhaseFwd0FromSeparateInput`; `otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`;
     `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`)
 *   **RFFT-11** `[done]` With the AVX2 and AVX-512 backends and one OpenMP thread at plan time, the forward
@@ -73,6 +73,12 @@ Rules
     the complex FFT of the same data for N = 4 to 34 (with and without a pair left over), 480, 1,002, 1,024,
     10,080 and 2^16, with 1, 4 and 8 threads (D66). (`otfft_omp_threshold_test: TestRealFftSplitPairs,
     TestRealFftWholeSpectrumAllForwardFunctions`)
+*   **RFFT-14** `[done]` From N = 32 the forward functions also skip the copy of the input below 2^20 when the
+    complex FFT of N/2 is DIF4, DIF8, DIF16 or mixed radix below 2^14 and `x` is aligned to the register width
+    of the backend: the first pass of that FFT reads `x` (CFFT-29, D67). Below N = 32, for the other algorithms
+    (DIT4, DIT8) and for an `x` that is not aligned (a `std::vector`, say), the copy stays. The result is the same
+    either way, bit for bit. (`otfft_fwd0from_test: TestRealFftShiftedInputMatchesAligned`;
+    `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions, TestRealFftSplitPairs`)
 
 Seen in upstream
 ----------------
@@ -85,6 +91,7 @@ Decided
 *   D2.
 *   D54: N = 2 works.
 *   D66: the forward split takes two values of k at once from N = 64.
+*   D67: the inner FFT reads the input itself from N = 32 below 2^15.
 
 Questions
 ---------

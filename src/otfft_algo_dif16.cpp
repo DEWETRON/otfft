@@ -65,6 +65,7 @@ namespace OTFFT_NAMESPACE
 
             void fwd(complex_vector x, complex_vector y) const noexcept;
             void fwd0(complex_vector x, complex_vector y) const noexcept;
+            bool fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept override;
             void fwdu(complex_vector x, complex_vector y) const noexcept;
             void fwdn(complex_vector x, complex_vector y) const noexcept;
 
@@ -112,6 +113,27 @@ namespace OTFFT_NAMESPACE
             }
             else if (N < EXP_THRESHOLD) OTFFT_AVXDIF16omp::fwd(log_N, x, y, W);
             else OTFFT_AVXDIF16exp::fwd(log_N, x, y);
+        }
+
+        // from 32 to below FWD0_FROM_MAX the first pass reads in instead of a copy in x (D67); in must be
+        // aligned to the register width (FWD0_FROM_ALIGN_MASK), otherwise the caller copies
+        bool FFT0::fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept
+        {
+            constexpr int mode = scale_1;
+            if (N < 32 || N >= FWD0_FROM_MAX || (reinterpret_cast<uintptr_t>(in) & FWD0_FROM_ALIGN_MASK) != 0) return false;
+            switch (log_N) {
+            case  5: fwdfftFrom<(1<< 5),mode>()(in, x, y, W); break;
+            case  6: fwdfftFrom<(1<< 6),mode>()(in, x, y, W); break;
+            case  7: fwdfftFrom<(1<< 7),mode>()(in, x, y, W); break;
+            case  8: fwdfftFrom<(1<< 8),mode>()(in, x, y, W); break;
+            case  9: fwdfftFrom<(1<< 9),mode>()(in, x, y, W); break;
+            case 10: fwdfftFrom<(1<<10),mode>()(in, x, y, W); break;
+            case 11: fwdfftFrom<(1<<11),mode>()(in, x, y, W); break;
+            case 12: fwdfftFrom<(1<<12),mode>()(in, x, y, W); break;
+            case 13: fwdfftFrom<(1<<13),mode>()(in, x, y, W); break;
+            default: return false;
+            }
+            return true;
         }
 
         void FFT0::fwd0(complex_vector x, complex_vector y) const noexcept

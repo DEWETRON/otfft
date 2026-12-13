@@ -1451,3 +1451,37 @@ D66: The real FFT's forward split takes two values of k at once
     split is limited by memory there, iteration 38).
 *   **Revisit when:** the inverse split is looked at (it is still one k at a time), or the input copy of the
     real FFT below 2^20 (6 to 9% of real 1,000 and 4,096) is removed.
+
+D67: The real FFT's inner FFT reads the input itself below 2^15
+---------------------------------------------------------------
+*   **What:** the serial DIF4, DIF8 and DIF16 classes (`fwdfftFrom` in `src/otfft_avxdif4.h`, `otfft_avxdif8.h`,
+    `otfft_avxdif16.h`) and the mixed radix class (`fwdfftFrom` in `src/otfft_mixedradix.h`) implement
+    `FFT_IF::fwd0From` below N = 2^14 (`FWD0_FROM_MAX` in `src/otfft_if.h`): their first pass, which only reads
+    its input, reads the separate input instead of x; the rest is `fwd0`. They return false when the first pass
+    would also be the last, from 2^14, and when the input is not aligned to the register width of the backend
+    (`FWD0_FROM_ALIGN_MASK`: their loads are aligned). `RFFT::inner` (`src/otfft_algo.cpp`) calls `fwd0From`
+    from N = 32 (`RFFT_FROM_MIN`); below it copies as before, in a helper kept out of line and away from GCC's
+    interprocedural analysis (`noipa`). `otfft_bench` got `--max-n N`. Spec CFFT-29, RFFT-14. Extends D45.
+*   **Why:** a profile of the real FFT of 1,000 and 4,096 with one thread put 6 to 9% of the time in the copy of
+    the input into the output (`memmove`). A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 20 processes per variant
+    and state, master `660369e` against the branch, `--kinds real,dct --sizes pow2all,smooth --max-n 65536`;
+    ratio of the medians, resident, one thread `--scatter` / `--contiguous`:
+    *   real 32 0.907 / 0.911, 128 0.916, 256 0.925, 480 0.941, 512 0.934, 1,000 0.957, 1,024 0.949, 2,048 0.934,
+        3,000 0.937, 4,096 0.871, 10,080 0.934 / 0.930, 16,384 0.888 / 0.885; DCT 32 to 4,096 and 10,080 0.94 to
+        0.98, 16,384 0.852; real and DCT 64, 8,192 (DIT8), 32,768 and 65,536 unchanged
+    *   12 threads: the same (all these lengths run serial classes)
+    *   fresh input gains more at some lengths: real 128 0.83, DCT 8 and 16 0.81, DCT 32 and 128 0.86
+    *   one row "slower": DCT 2, resident, 1.09 to 1.14 in all four runs (16.9 to 18.9 ns with one thread), while
+        DCT 2 with fresh input came out 0.97 to 0.98 and real 2 0.85 to 0.88. DCT 2 runs the old copy path; kept
+        despite the 3% limit of the keep rule, as code placement (as D66 at the same length).
+    Data: `docs/benchmarks.md`, "The real FFT's inner FFT reads the input itself (D67)".
+*   **Rejected:** `fwd0From` at every length: below N = 32 the call into it and its fallback made real 8 1.12 to
+    1.14x and DCT 16 1.21x slower (first A/B). The copy below 32 inlined into `RFFT::inner`: GCC knows Nh < 16 there
+    and turns the loop into `rep movsq`, whose start made real 2 to 16 1.33 to 1.49x slower (second A/B); kept out
+    of line with `noinline` only, GCC still saw the range through the single caller. `fwd0From` from 2^14:
+    probes put real 16,384 to 65,536 at 1.00 to 1.02 (the copy brings the input into the cache for the first pass).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. DIT4 and DIT8
+    (real 4, 16, 64 and 8,192 with the default table) read their input in their last pass and keep the copy. An
+    input that is not aligned to the register width (a `std::vector`) keeps the copy. With clang and MSVC the copy
+    helper is only `noinline`; its code there was not checked.
+*   **Revisit when:** the DIT classes are looked at, or another compiler is measured at N = 2 to 16.

@@ -87,6 +87,14 @@ namespace OTFFT_NAMESPACE
                 }
             }
 
+            // below FWD0_FROM_MAX the first pass reads in instead of a copy in x (D67); in must be aligned
+            // to the register width (FWD0_FROM_ALIGN_MASK), otherwise the caller copies
+            bool fwd0From(const complex_t* in, complex_vector x, complex_vector y) const noexcept override
+            {
+                if (N >= FWD0_FROM_MAX || (reinterpret_cast<uintptr_t>(in) & FWD0_FROM_ALIGN_MASK) != 0) return false;
+                return fwdfftFrom(N, in, x, y, W);
+            }
+
             inline void fwdu(complex_vector x, complex_vector y) const noexcept
             {
                 const double ssrN = sqrt(1.0/N);
