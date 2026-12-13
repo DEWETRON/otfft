@@ -495,6 +495,7 @@ D28: AVX versions of the radix-3, 5 and 7 core passes of the mixed radix code
     breaks when either butterfly is changed: a sign flipped in the forward radix 3, 5 or 7
     butterfly fails the test, checked by hand).
 *   **Revisit when:** the end passes and the first pass are vectorised, or AVX-512 is added.
+*   **Extended** by D64: the end passes of radix 3, 5 and 7 now have AVX versions as well.
 
 D29: AVX version of the first pass (s = 1) of radix 8 and 4 of the mixed radix code
 -----------------------------------------------------------------------------------
@@ -1365,3 +1366,26 @@ D63: FourStep with one thread at 2^23 and 2^24
     iteration 37 snapshot, not measured against FFTW): its split pass (iteration 38).
 *   **Revisit when:** another CPU is measured, a threaded FourStep is wanted for 2^23 and 2^24 with several threads,
     or the real FFT's split is folded into the last pass.
+
+D64: AVX versions of the last pass of radix 3, 5 and 7 in the mixed radix code
+-------------------------------------------------------------------------------
+*   **What:** `fwdend3`, `fwdend5`, `fwdend7`, `invend3`, `invend5`, `invend7` and their OpenMP versions (`...p`)
+    in `src/otfft_mixedradix.h` call a 256-bit version (`endPassY`, `endPassYp`) when `s` is even and the file is
+    compiled with AVX (`OTFFT_MIXED_YMM`), as D28 did for the core passes: two values of `q` at once, the butterflies
+    of `BflyY`, no twiddle factors. The SSE2 backend and an odd `s` are unchanged. Spec CFFT-14.
+*   **Why:** D28 left the last pass scalar. A profile of complex 1,000 with one thread (8 x 5 x 5 x 5) put 25% of
+    the time in `fwdend5`, of complex 3,000 15% in `fwdend3`; these lengths were 1.24 to 1.33 times FFTW's time
+    (iteration 37). A/B with `benchmarks/ab.py`, Ryzen 9 3900X, 20 processes per variant and state, master `4fea1e3`
+    against the branch, `--sizes smooth`; ratio of the medians, resident, `--scatter` (contiguous within 0.01):
+    *   one thread: complex 480 0.891, 1,000 0.871, 3,000 0.926, 10,080 0.876, 100,000 0.914, 1,000,000 0.946;
+        real 1,000 0.891, 3,000 0.942, 10,080 0.905, 100,000 0.932; DCT 1,000 0.922, 10,080 0.927, 100,000 0.945;
+        real 480 (0.954), DCT 480, 3,000 and 1,000,000, real 1,000,000 "same" or "unclear"
+    *   12 threads: complex 480 to 10,080 0.871 to 0.933, real 1,000 to 100,000 0.893 to 0.947, DCT 1,000, 10,080
+        and 100,000 0.917 to 0.942; complex 100,000 and 1,000,000 (TwoPhaseMixed) "same"
+    *   one row "slower": 12 threads, complex 100,000, fresh input, contiguous pages, 1.033. A re-check with 30
+        processes per variant gave 1.004 / 0.992 (scatter) and 1.017 / 0.987 (contiguous), "same" or "unclear".
+    Data: `docs/benchmarks.md`, "AVX last pass of radix 3, 5 and 7 (D64)".
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. Lengths without
+    a factor 2 (odd `s`) still use the scalar passes, also in the core passes (D28).
+*   **Revisit when:** odd lengths matter (two values of `q` would need a different pairing), or the radix-8 first
+    pass (33% of complex 1,000) is looked at again (D29).

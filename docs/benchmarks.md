@@ -4471,3 +4471,42 @@ about 1.13 (was 1.55), DCT 2^24 about 0.62.
 
 `prototype.cpp` is the first version on the public API. Raw results:
 `docs/benchmark-data/2026-12-13-ryzen3900x-linux/fourstep-one-thread/` (`ab/`, `ab-summary.md`, `ab-progress.txt`).
+
+AVX last pass of radix 3, 5 and 7 (D64)
+---------------------------------------
+
+The last pass of the mixed radix code (n = 3, 5 or 7) was scalar (D28): 25% of complex 1,000 with one thread, 15% of
+3,000. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-13: master `4fea1e3` against the branch, `benchmarks/ab.py`, 20
+processes per variant and state, `--states scatter,contiguous`, `--kinds complex,real,dct --sizes smooth --lib
+OTFFT-avx2 --input fresh,resident`; one thread with `--pin 2 --max-load 2.5`, 12 threads with `--max-load 12`, not
+pinned. 160 processes, all exit 0, 30 minutes; a re-check of 12-thread complex 100,000 and 1,000,000 with 30
+processes per variant (120 processes, exit 0).
+
+Ratio of the medians AVX / scalar last pass, resident, scatter / contiguous; below 1 is faster:
+
+| kind | N | 1 thread | 12 threads |
+| --- | ---: | --- | --- |
+| complex | 480 | 0.891 / 0.897 | 0.895 / 0.902 |
+| complex | 1,000 | 0.871 / 0.874 | 0.871 / 0.874 |
+| complex | 3,000 | 0.926 / 0.925 | 0.933 / 0.924 |
+| complex | 10,080 | 0.876 / 0.875 | 0.886 / 0.878 |
+| complex | 100,000 | 0.914 / 0.917 | same (re-check 0.992 / 0.987) |
+| complex | 1,000,000 | 0.946 / 0.943 | same |
+| real | 480 | 0.954 / 0.958 (unclear, same) | unclear |
+| real | 1,000 | 0.891 / 0.895 | 0.899 / 0.893 |
+| real | 3,000 | 0.942 / 0.943 | 0.947 / 0.940 |
+| real | 10,080 | 0.905 / 0.904 | 0.909 / 0.909 |
+| real | 100,000 | 0.932 / 0.935 | 0.937 / 0.931 |
+| real | 1,000,000 | same | same or unclear |
+| DCT | 1,000 / 10,080 / 100,000 | 0.92 to 0.95 | 0.92 to 0.94 |
+| DCT | 480 / 3,000 / 1,000,000 | same | same or unclear |
+
+Fresh input gives the same ratios within about 0.02, except 12-thread complex 100,000 with contiguous pages: 1.033
+("slower") in the first run, 1.017 ("unclear") in the re-check with 30 processes; with random pages 1.018 and 1.004.
+
+Against FFTW's one-thread times of the snapshot "Gap snapshot against FFTW after D60 to D62" (other processes, an
+estimate only), resident: complex 480 about 1.18 (was 1.33), 1,000 about 1.13 (1.30), 3,000 about 1.20 (1.29), 10,080
+about 0.98 (1.11); real 1,000 about 1.10 (1.24), 3,000 about 1.21 (1.28), 10,080 about 1.17 (1.29).
+
+`probe.cpp` times one length with one thread through the public API. Raw results:
+`docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-last-pass-avx/` (`t1/`, `t12/`, `t12-100k/`, the summaries).

@@ -862,3 +862,21 @@ Started on request after the summary above, as the "larger design change" named 
     0.91 / 0.87, real 2^24 about 1.13.
 *   **Open, one thread:** real 2^19 to 2^21 and 2^24 (the split pass, iteration 38), real 1,000,000, small and smooth
     lengths.
+
+### 40. 2026-12-13, AVX last pass of radix 3, 5 and 7 (D64)
+
+*   **Why:** with one thread the mixed lengths were 1.11 to 1.33 times FFTW's time (complex 480, 1,000, 3,000,
+    10,080; real 1.22 to 1.51), the powers of two 0.94 to 1.09 (iteration 37).
+*   **Profile** (`perf`, complex 1,000 = 8 x 5 x 5 x 5, one thread): radix-8 first pass 33%, two radix-5 core
+    passes 41%, the last radix-5 pass 25%; complex 3,000: radix 5 55%, radix 8 30%, the last radix-3 pass 15%. The
+    last pass was scalar (D28 left it out).
+*   **Change:** `endPassY` / `endPassYp`, two values of q at once for an even s, forward and inverse, serial and
+    OpenMP.
+*   **A/B:** 20 processes per variant and state, 1 and 12 threads. Complex 480 to 10,080 0.87 to 0.93, real 1,000
+    to 100,000 0.89 to 0.95, DCT 1,000, 10,080 and 100,000 0.92 to 0.95, the same with both thread counts;
+    complex 100,000 and 1,000,000 0.91 / 0.95 with one thread, "same" with 12 (TwoPhaseMixed). One "slower" row
+    (12 threads, complex 100,000, fresh, contiguous, 1.033) was "unclear" (1.017) in a re-check with 30 processes.
+*   **Result: kept** as D64 (branch `perf/mixed-end-ymm`). Estimated against FFTW: complex 1,000 about 1.13, 3,000
+    about 1.20, 480 about 1.18, 10,080 about 0.98; real 1,000 about 1.10.
+*   **Next:** the radix-8 first pass of the mixed radix code (33% of complex 1,000, about 0.8 ns per value against
+    about 0.43 ns for a pass of the power-of-two code at 1,024).

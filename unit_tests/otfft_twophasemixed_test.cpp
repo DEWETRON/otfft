@@ -107,6 +107,38 @@ namespace
         }
     }
 
+#ifdef OTFFT_WITH_SSE2
+    // all six transform functions of one backend's mixed radix class against the SSE2 backend's, whose
+    // radix 3, 5 and 7 passes are scalar
+    template <class Make, std::size_t L>
+    void compareMixedWithScalar(const char* backend, Make makeMixed, const int (&lengths)[L])
+    {
+        CAPTURE(backend);
+        for (int n : lengths)
+        {
+            CAPTURE(n);
+            auto a = makeMixed();
+            auto b = OTFFT_SSE2::OTFFT_MixedRadix::instance();
+            a->setup(n);
+            b->setup(n);
+            typedef typename decltype(a)::element_type FA;
+            typedef typename decltype(b)::element_type FB;
+            void (FA::*fa[6])(complex_vector, complex_vector) const = {&FA::fwd, &FA::fwd0, &FA::fwdu, &FA::inv, &FA::invu, &FA::invn};
+            void (FB::*fb[6])(complex_vector, complex_vector) const = {&FB::fwd, &FB::fwd0, &FB::fwdu, &FB::inv, &FB::invu, &FB::invn};
+            simd_array<complex_t> work(n);
+            for (int f = 0; f < 6; ++f)
+            {
+                CAPTURE(f);
+                auto x = makeInput(n);
+                auto ref = x;
+                ((*a).*fa[f])(complex_vector{x.data()}, complex_vector{&work});
+                ((*b).*fb[f])(complex_vector{ref.data()}, complex_vector{&work});
+                CHECK(relError(x, ref) < 1e-13);
+            }
+        }
+    }
+#endif
+
 #define OTFFT_COMPARE_BACKEND(NS) \
     compareWithMixedRadix(#NS, NS::OTFFT_TwoPhaseMixed::instance, NS::OTFFT_MixedRadix::instance)
 
@@ -352,6 +384,34 @@ TEST_CASE("TestTwoPhaseMixedThroughPublicApi")
         std::vector<complex_t> refv(&ref[0], &ref[0] + n);
         CHECK(relError(one, refv) < 1e-13);
         CHECK(relError(many, refv) < 1e-13);
+    }
+#endif
+}
+
+TEST_CASE("TestMixedRadixAvxLastPass")
+{
+    // the last pass of radix 3, 5 and 7 with an even s works on two values of q at once in the AVX
+    // backends (D64), serial below 2^19 and OpenMP from there, forward and inverse: all six functions of
+    // the mixed radix class of each AVX backend against the one of the SSE2 backend (scalar passes)
+#ifdef OTFFT_WITH_SSE2
+    const int serial[] = {6, 20, 56, 50, 98, 480, 1000, 3000, 10080, 2 * 3 * 5 * 7, 100000};
+    const int threaded[] = {524288 * 3, 131072 * 5, 131072 * 7, 1000000};
+    for (int threads : {1, 4})
+    {
+        ClassTestThreads count(threads);
+        CAPTURE(threads);
+#ifdef OTFFT_WITH_AVX
+        compareMixedWithScalar("OTFFT_AVX", OTFFT_AVX::OTFFT_MixedRadix::instance, serial);
+        compareMixedWithScalar("OTFFT_AVX", OTFFT_AVX::OTFFT_MixedRadix::instance, threaded);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        compareMixedWithScalar("OTFFT_AVX2", OTFFT_AVX2::OTFFT_MixedRadix::instance, serial);
+        compareMixedWithScalar("OTFFT_AVX2", OTFFT_AVX2::OTFFT_MixedRadix::instance, threaded);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, serial);
+        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, threaded);
+#endif
     }
 #endif
 }
