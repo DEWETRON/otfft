@@ -4547,3 +4547,46 @@ estimate only), resident, with D64: complex 480 about 1.04 (was 1.33 before D64)
 
 Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-first-pass/` (`t1/`, `t12/`, `t12-1m/`, the
 summaries, `probe.cpp`).
+
+The real FFT's split, two values of k at once (D66)
+---------------------------------------------------
+
+A profile of the real FFT of 1,000 and 4,096 with one thread put about 28% of the time in the split after the inner
+FFT. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-13: master `dbac944` against the branch (the forward split takes k
+and k+1 in one 256-bit register from N = 64), `benchmarks/ab.py`, 12 processes per variant and state, `--states
+scatter,contiguous`, `--kinds real,dct --sizes pow2all,smooth --lib OTFFT-avx2 --input fresh,resident`; one thread
+with `--pin 2 --max-load 2.5`, 12 threads with `--max-load 12`, not pinned. 192 processes, all exit 0, 92 minutes.
+
+Ratio of the medians new / master, resident; below 1 is faster:
+
+| kind | N | 1 thread scatter / contiguous | 12 threads scatter / contiguous |
+| --- | ---: | --- | --- |
+| real | 2 to 16 | 0.96 to 1.01 | 0.98 to 1.02 |
+| real | 64 | 0.934 / 0.937 | 0.955 / 0.918 |
+| real | 256 | 0.905 / 0.905 | 0.914 / 0.885 |
+| real | 480 | 0.930 / 0.928 | 0.927 / 0.934 |
+| real | 1,000 | 0.933 / 0.928 | 0.932 / 0.944 |
+| real | 1,024 | 0.911 / 0.914 | 0.924 / 0.895 |
+| real | 4,096 | 0.943 / 0.945 | 0.951 / 0.923 |
+| real | 10,080 | 0.957 / 0.958 | 0.962 / 0.964 |
+| real | 16,384 | 0.958 / 0.963 | 0.953 / 0.941 |
+| real | 65,536 | 0.968 / 0.964 | 0.980 / 0.972 |
+| real | 1,000,000 and 2^24 | 0.99 to 1.00 | 0.98 to 1.02 |
+| DCT | 2 to 16 | 0.94 to 1.01 | 0.94 to 1.03 |
+| DCT | 256 | 0.927 / 0.927 | 0.944 / 0.951 |
+| DCT | 480 | 0.942 / 0.941 | 0.951 / 0.942 |
+| DCT | 1,000 | 0.954 / 0.956 | 0.964 / 0.954 |
+| DCT | 1,024 | 0.944 / 0.945 | 0.958 / 0.968 |
+| DCT | 4,096 to 16,384 | 0.96 to 0.98 | 0.97 to 0.98 |
+| DCT | 65,536 to 2^24 | 0.98 to 1.01 | 0.98 to 1.01 |
+
+Rows "slower", all with fresh input at N = 2 to 8: DCT 2 1.040 to 1.057 in all four runs (18.1 to 18.8 ns with one
+thread), real 4 and 8 and DCT 4 1.03 to 1.04 in single runs. These N run the same scalar split as before; with
+resident input DCT 2 came out 0.94 to 0.96. D66 keeps the change and records the departure from the keep rule.
+
+A first A/B with the pair loop inlined into the forward functions was stopped after 37 of 48 one-thread processes:
+real N = 2 to 16 were 1.18 to 1.25x slower. It is not filed; the change since keeps the pair loop out of line and
+skips it below 64.
+
+Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/rfft-split-ymm/` (`t1/`, `t12/`, the summaries,
+`probe.cpp`).

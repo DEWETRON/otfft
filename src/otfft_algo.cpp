@@ -461,6 +461,92 @@ namespace OTFFT_NAMESPACE
         weight.destroy();
     }
 
+    namespace
+    {
+        // Unaligned two-value load and store, and the swap of the two values, for the serial split of
+        // the forward real FFT (D66): the mirrored addresses N/2 - k have the other parity than k.
+#ifdef __AVX__
+        static inline ymm loadu2(const_complex_vector z) noexcept { return _mm256_loadu_pd(&z->Re); }
+        static inline void storeu2(complex_vector z, const ymm v) noexcept { _mm256_storeu_pd(&z->Re, v); }
+        static inline ymm swap2(const ymm v) noexcept { return _mm256_permute2f128_pd(v, v, 0x01); }
+#else
+        static inline ymm loadu2(const_complex_vector z) noexcept { ymm v; v.lo = getpz(z[0]); v.hi = getpz(z[1]); return v; }
+        static inline void storeu2(complex_vector z, const ymm v) noexcept { setpz(z[0], v.lo); setpz(z[1], v.hi); }
+        static inline ymm swap2(const ymm v) noexcept { ymm r; r.lo = v.hi; r.hi = v.lo; return r; }
+#endif
+
+        // The serial split of the forward real FFT (D44): z = y + N/2 holds the inner FFT, k = 1 to N/4 makes
+        // y[k], y[N/2-k] and their mirrors y[N-k], y[N/2+k]. Pairs k, k+1 up to N/4 - 1 in 256-bit registers
+        // (D66); the rest, where the pair would meet its mirror, one at a time. With SCALE the values are
+        // multiplied by scale (exact for the order of the scalar code).
+        constexpr int SPLIT_PAIRS_MIN = 64;
+
+        // k = k0 to N/4 of the split, one at a time (the scalar code of D44)
+        template <bool SCALE>
+        static inline void splitScalar(const int k0, const int N, complex_vector y, const_complex_vector U, const double scale) noexcept
+        {
+            const int Nh = N/2;
+            const int Nq = N/4;
+            complex_vector z = y + Nh;
+            const xmm rs = cmplx(scale, scale);
+            for (int k = k0; k <= Nq; k++) {
+                const xmm a = getpz(z[k]);
+                const xmm b = cnjpz(getpz(z[Nh-k]));
+                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
+                xmm lo =       subpz(a, c);
+                xmm hi = cnjpz(addpz(b, c));
+                if (SCALE) { lo = mulpd(rs, lo); hi = mulpd(rs, hi); }
+                setpz(y[k],    lo);
+                setpz(y[Nh-k], hi);
+                setpz(y[N-k],  cnjpz(lo));
+                setpz(y[Nh+k], cnjpz(hi));
+            }
+        }
+
+        // one pair k, k+1 of the split below
+        template <bool SCALE>
+        static inline void splitPair(const int k, const int N, complex_vector y, const_complex_vector U, const ymm sc) noexcept
+        {
+            const int Nh = N/2;
+            complex_vector z = y + Nh;
+            const ymm a = loadu2(z + k);
+            const ymm b = cnjpz2(swap2(loadu2(z + (Nh - k - 1))));
+            const ymm c = mulpz2(loadu2(U + k), subpz2(a, b));
+            ymm lo =       subpz2(a, c);
+            ymm hi = cnjpz2(addpz2(b, c));
+            if (SCALE) { lo = mulpd2(sc, lo); hi = mulpd2(sc, hi); }
+            storeu2(y + k,            lo);
+            storeu2(y + (Nh - k - 1), swap2(hi));
+            storeu2(y + (N - k - 1),  cnjpz2(swap2(lo)));
+            storeu2(y + (Nh + k),     cnjpz2(hi));
+        }
+
+        // Out of line: inlined into the forward functions it made N = 2 to 16 about 2 ns slower (the
+        // 256-bit code changed their frame even when the scalar path runs).
+#if defined(_MSC_VER)
+#define OTFFT_NOINLINE __declspec(noinline)
+#else
+#define OTFFT_NOINLINE __attribute__((noinline))
+#endif
+        template <bool SCALE, bool PARALLEL>
+        OTFFT_NOINLINE void splitForward(const int N, complex_vector y, const_complex_vector U, const double scale) noexcept
+        {
+            const int Nh = N/2;
+            const int Nq = N/4;
+            complex_vector z = y + Nh;
+            const int pairs = Nq >= 2 ? (Nq - 1)/2 : 0;
+            const ymm sc = cmplx2(scale, scale, scale, scale);
+            if (PARALLEL) {
+                #pragma omp parallel for schedule(static)
+                for (int i = 0; i < pairs; i++) splitPair<SCALE>(1 + 2*i, N, y, U, sc);
+            }
+            else {
+                for (int i = 0; i < pairs; i++) splitPair<SCALE>(1 + 2*i, N, y, U, sc);
+            }
+            splitScalar<SCALE>(1 + 2*pairs, N, y, U, scale);
+        }
+    }
+
     void RFFT::setup(int n)
     {
         assert(n <= 1 || (n & 1) == 0);
@@ -572,31 +658,12 @@ namespace OTFFT_NAMESPACE
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
         // step has just read and no other step reads, so there is no separate pass over y.
         if (!parallelSplit) {
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = mulpd(rN,       subpz(a, c));
-                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            // below 64 the call into the 256-bit split costs more than it saves (N = 4 to 32: 1.1x to 1.25x)
+            if (N < SPLIT_PAIRS_MIN) splitScalar<true>(1, N, y, U, 1.0/N);
+            else splitForward<true, false>(N, y, U, 1.0/N);
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = mulpd(rN,       subpz(a, c));
-                const xmm hi = mulpd(rN, cnjpz(addpz(b, c)));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            splitForward<true, true>(N, y, U, 1.0/N);
         }
     }
 
@@ -614,31 +681,12 @@ namespace OTFFT_NAMESPACE
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
         // step has just read and no other step reads, so there is no separate pass over y.
         if (!parallelSplit) {
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = subpz(a, c);
-                const xmm hi = cnjpz(addpz(b, c));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            // below 64 the call into the 256-bit split costs more than it saves (N = 4 to 32: 1.1x to 1.25x)
+            if (N < SPLIT_PAIRS_MIN) splitScalar<false>(1, N, y, U, 1.0);
+            else splitForward<false, false>(N, y, U, 1.0);
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = subpz(a, c);
-                const xmm hi = cnjpz(addpz(b, c));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            splitForward<false, true>(N, y, U, 1.0);
         }
     }
 
@@ -658,31 +706,12 @@ namespace OTFFT_NAMESPACE
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
         // step has just read and no other step reads, so there is no separate pass over y.
         if (!parallelSplit) {
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = mulpd(rsN,       subpz(a, c));
-                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            // below 64 the call into the 256-bit split costs more than it saves (N = 4 to 32: 1.1x to 1.25x)
+            if (N < SPLIT_PAIRS_MIN) splitScalar<true>(1, N, y, U, 1.0/sN);
+            else splitForward<true, false>(N, y, U, 1.0/sN);
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 1; k <= Nq; k++) {
-                const xmm a = getpz(z[k]);
-                const xmm b = cnjpz(getpz(z[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), subpz(a, b));
-                const xmm lo = mulpd(rsN,       subpz(a, c));
-                const xmm hi = mulpd(rsN, cnjpz(addpz(b, c)));
-                setpz(y[k],    lo);
-                setpz(y[Nh-k], hi);
-                setpz(y[N-k],  cnjpz(lo));
-                setpz(y[Nh+k], cnjpz(hi));
-            }
+            splitForward<true, true>(N, y, U, 1.0/sN);
         }
     }
 
