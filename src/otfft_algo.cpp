@@ -74,6 +74,7 @@ namespace OTFFT_NAMESPACE
     namespace OTFFT_AVXDIT8 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_SixStep { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_TwoPhase { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_FourStep { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_AVXDIF16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_AVXDIT16 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_MixedRadix { extern std::unique_ptr<FFT_IF> instance(); }
@@ -89,12 +90,13 @@ namespace OTFFT_NAMESPACE
     namespace FFT7 = OTFFT_SixStep;
     namespace FFT8 = OTFFT_MixedRadix;
     namespace FFT_TWOPHASE = OTFFT_TwoPhase;
+    namespace FFT_FOURSTEP = OTFFT_FourStep;
 
     namespace
     {
         // Algorithm per length 2^log_N (index log_N, 1 to 24), numbered as FFT1 to FFT7 above:
         // 1 DIF4, 2 DIT4, 3 DIF8, 4 DIT8, 5 DIF16, 6 DIT16, 7 SixStep, 8 TwoPhase (only for the
-        // lengths 2^16 to 2^24, threaded; D35, D46).
+        // lengths 2^16 to 2^24, threaded; D35, D46), 9 FourStep (2^23 and 2^24 with one thread; D63).
         //
         // Used when more than one OpenMP thread is configured and the length is at least
         // THREADED_MIN_LOG: the upstream table (see upstream otfft_gen_*.h), except 2^16 and
@@ -122,7 +124,7 @@ namespace OTFFT_NAMESPACE
         const int THREADED_MIN_LOG = 15;
 
         // From SERIAL_TWOPHASE_MIN_LOG to SERIAL_TWOPHASE_MAX_LOG (log2) the AVX2 and AVX-512 backends use
-        // TwoPhase with one thread as well (D43); above it DIF16 (D52).
+        // TwoPhase with one thread as well (D43); above it FourStep (D63; DIF16 from D52 before it).
         const int SERIAL_TWOPHASE_MIN_LOG = 20;
         const int SERIAL_TWOPHASE_MAX_LOG = 22;
 
@@ -169,13 +171,12 @@ namespace OTFFT_NAMESPACE
             // over the whole array per step. From 2^17 to 2^19 it is 1.15-1.9 times slower than DIF8.
             if (!threaded && log_N >= SERIAL_TWOPHASE_MIN_LOG && log_N <= SERIAL_TWOPHASE_MAX_LOG)
                 return 8;
-            // At 2^23 and 2^24 with one thread DIF16 (D52, D53, Ryzen 9 3900X): TwoPhase reads and writes columns 32
-            // to 64 KB apart; on physically contiguous pages, or with half of the page colours, these accesses meet
-            // in a few L2 sets and TwoPhase needs 1.5 to 3.8 times DIF16's time. With pages in random order it needs
-            // only 0.7 of it. DIF16 passes over the array in order and hardly depends on the page layout, so it is
-            // kept until TwoPhase avoids the conflicts. D46 had extended TwoPhase to these lengths.
+            // At 2^23 and 2^24 with one thread FourStep (D63, Ryzen 9 3900X): its strided pass does FFTs of 2^10
+            // values in a tile of 256 KB and its long FFTs run on contiguous rows in the L2 cache. TwoPhase's
+            // strided accesses meet in a few L2 sets on contiguous pages (1.5 to 3.8 times DIF16's time there, D52,
+            // D53), and DIF16 (D52) passes over the whole array six times.
             if (!threaded && log_N > SERIAL_TWOPHASE_MAX_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
-                return 5;
+                return 9;
 #endif
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
         }
@@ -259,6 +260,7 @@ namespace OTFFT_NAMESPACE
                 case 5: obj = FFT5::instance(); break;
                 case 6: obj = FFT6::instance(); break;
                 case 8: obj = FFT_TWOPHASE::instance(); break;
+                case 9: obj = FFT_FOURSTEP::instance(); break;
                 default: obj = FFT7::instance(); break;
                 }
                 obj->setup2(log_N);

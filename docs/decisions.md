@@ -1092,6 +1092,8 @@ D52: DIF16 with one thread at 2^23 and 2^24
     order (`--scatter`, and a freshly started machine) TwoPhase needs only 0.69 to 0.71 of DIF16's time at 2^23 and 2^24.
     D52 is kept for now: DIF16 takes about the same time in every state, TwoPhase between 0.7 and 3.8 times DIF16's.
     Revisit when TwoPhase no longer depends on the page layout.
+*   **Superseded in part** by D63: with one thread the AVX2 and AVX-512 backends now give FourStep, not DIF16, to
+    the complex FFT of 2^23 and 2^24. The rest of D52 (TwoPhase stays at 2^20 to 2^22 with one thread) stands.
 
 D53: TwoPhase depends on the physical page layout through L2 cache-set conflicts; `otfft_bench --scatter`
 ---------------------------------------------------------------------------------------------------------
@@ -1333,3 +1335,33 @@ D62: TwoPhaseMixed with several threads streams its work rows
     allocation; in the benchmark it did. The upper edge of D61 is not explained by stores (neutral from 1,500,000).
 *   **Revisit when:** lengths above 2,500,000 with several threads matter (phase 2 streaming), or `simd_array`
     gets 64-byte alignment.
+
+D63: FourStep with one thread at 2^23 and 2^24
+----------------------------------------------
+*   **What:** a new complex FFT class, FourStep (algorithm 9, `src/otfft_algo_fourstep.cpp`), for 2^16 to 2^24 values
+    without threads. N = M x R with M = 2^10 from 2^20: phase 1 gathers strips of 16 columns of stride R into a tile
+    of 16 x M values (256 KB), transforms each row with OTFFT's serial plan of size M, multiplies by W_N^(r k1) and the
+    scale, and writes 256-byte rows of the work array y; phase 2 transforms blocks of 4 contiguous rows of y (R values,
+    128 or 256 KB at 2^23 and 2^24) in place with the serial plan of size R and interleaves them into x, one 64-byte
+    line per row. The strided side of both phases moves whole cache lines; rows of y and lines of x are written with
+    non-temporal stores when the array is 64-byte aligned. With one OpenMP thread the AVX2 and AVX-512 backends' table
+    gives it to 2^23 and 2^24, also as the complex FFT inside the real FFT and the DCT of 2^24. It has `fwd0From`.
+    Spec CFFT-19, CFFT-28. Supersedes D52 in part. The idea is the textbook four-step FFT (Bailey, 1990); no FFTW
+    code.
+*   **Why:** with one thread at 2^23 and 2^24 OTFFT was about 1.4 times FFTW's time (DIF16, iteration 37), and
+    TwoPhase could not replace DIF16 because its power-of-two strided accesses meet in a few L2 sets on contiguous
+    pages (D53). FourStep keeps the long FFTs on contiguous rows and the strided pass short. A/B with
+    `benchmarks/ab.py`, Ryzen 9 3900X, one thread pinned, 20 processes per variant and state, master `25ce363`
+    against the branch; ratio of the medians, fresh / resident, `--scatter` and `--contiguous`: complex 2^23
+    0.666 / 0.641 and 0.751 / 0.735, 2^24 0.653 / 0.627 and 0.570 / 0.551; real 2^24 0.744 / 0.728 and 0.602 /
+    0.585; DCT 2^24 0.843 / 0.837 and 0.594 / 0.586; every other row (2^22, real and DCT 2^23) "same" or, once,
+    "unclear" (complex 2^22, code unchanged). Error at 2^23 and 2^24 7.0e-16 and 7.5e-16 (DIF16 1.1e-15 and 1.3e-15).
+    Data: `docs/benchmarks.md`, "FourStep with one thread at 2^23 and 2^24 (D63)".
+*   **Rejected:** TwoPhase with streamed stores at 2^23 and 2^24 (iteration 30: 1.35 times slower at 2^23 with
+    contiguous pages).
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX-512 backend gets the rule unmeasured, the SSE2 and AVX
+    backends do not get it (their tables are unchanged). Lengths 2^16 to 2^22 are only tested, not measured. Plans
+    with several threads keep TwoPhase. The real FFT of 2^24 is still about 1.13 times FFTW's (estimate from the
+    iteration 37 snapshot, not measured against FFTW): its split pass (iteration 38).
+*   **Revisit when:** another CPU is measured, a threaded FourStep is wanted for 2^23 and 2^24 with several threads,
+    or the real FFT's split is folded into the last pass.

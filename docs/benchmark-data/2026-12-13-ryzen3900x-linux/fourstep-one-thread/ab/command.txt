@@ -1,0 +1,1 @@
+benchmarks/ab.py --variant master=otfft_bench-master --variant fourstep=otfft_bench-fourstep --processes 20 --states scatter,contiguous --pin 2 --max-load 2.5 --out run -- --kinds complex,real,dct --sizes pow2all --min-n 4194304 --lib OTFFT-avx2 --threads 1 --input fresh,resident

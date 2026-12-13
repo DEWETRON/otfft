@@ -72,8 +72,8 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     // thread (Ryzen 9 3900X, 20 processes per variant) C = 16 needed 0.87 to 0.90 of the time of C = 4 with pages in
     // random order and 0.40 to 0.66 with contiguous pages. With 12 threads it was 1.0 to 1.06 in a prototype (larger
     // tiles fill the L3), so several threads keep Shape. The tiles are M*16 values (0.5 to 1 MiB), above the L2.
-    // 2^23 and 2^24 keep Shape: one thread gets DIF16 there (D52), and TwoPhase with C = 16 was 1.5 to 2.2 times
-    // slower than DIF16 with pages in random order.
+    // 2^23 and 2^24 keep Shape: one thread gets FourStep there (D63; DIF16 from D52 before it), and TwoPhase with
+    // C = 16 was 1.5 to 2.2 times slower than DIF16 with pages in random order.
     constexpr int SERIAL_WIDE_MIN_LOG = 21;
     constexpr int SERIAL_WIDE_MAX_LOG = 22;
     template <int LOGN> struct SerialShape { static constexpr int logm = Shape<LOGN>::logm, c = 16; };

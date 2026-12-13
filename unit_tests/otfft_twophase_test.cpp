@@ -47,6 +47,7 @@ namespace OTFFT_AVX512
 #include "otfft_if.h"
     namespace OTFFT_AVXDIF8  { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_TwoPhase { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_FourStep { extern std::unique_ptr<FFT_IF> instance(); }
 }
 #endif
 
@@ -305,6 +306,28 @@ namespace
 #endif
     }
 
+    // the FourStep class (D63) of every backend against DIF8: aligned arrays take the path with non-temporal stores,
+    // others the plain one
+    void compareFourStepAllBackends(int log_n, bool aligned)
+    {
+#ifdef OTFFT_WITH_SSE2
+        if (aligned) compareWholeArraysAligned("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+        else compareWholeArrays("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX
+        if (aligned) compareWholeArraysAligned("OTFFT_AVX FourStep", OTFFT_AVX::OTFFT_FourStep::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
+        else compareWholeArrays("OTFFT_AVX FourStep", OTFFT_AVX::OTFFT_FourStep::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        if (aligned) compareWholeArraysAligned("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+        else compareWholeArrays("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        if (aligned) compareWholeArraysAligned("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        else compareWholeArrays("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+#endif
+    }
+
     const char* const kFile = "otfft_twophase_test_file.txt";
 
     struct TuningGuard
@@ -551,8 +574,8 @@ TEST_CASE("TestTwoPhaseWholeArrayOneThread")
 
 TEST_CASE("TestOneThreadTwoToTheTwentyThreeThroughTheFactory")
 {
-    // 2^23 with one thread gets DIF16 since D52 (before: TwoPhase); its spectrum equals the one of the plan made
-    // with 4 threads (TwoPhase), for every backend the factory offers
+    // 2^23 with one thread gets FourStep since D63 (DIF16 since D52, TwoPhase before); its spectrum equals the one
+    // of the plan made with 4 threads (TwoPhase), for every backend the factory offers
     TuningGuard guard;
     const int n = 1 << 23;
     std::vector<OTFFT::complex_t> input(static_cast<std::size_t>(n));
@@ -647,8 +670,8 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 {
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
     // from 2^18 to 2^24 with 2 or more threads (2^23 and 2^24 since D46), 2^16 and 2^17 from 8 threads, 2^20 to
-    // 2^22 with one thread (D43; 2^23 and 2^24 get DIF16 since D52); never outside 2^16 to 2^24, and never to the
-    // SSE2 and AVX backends.
+    // 2^22 with one thread (D43; 2^23 and 2^24 got DIF16 in D52 and get FourStep, number 9, since D63); never outside
+    // 2^16 to 2^24, and never to the SSE2 and AVX backends (neither TwoPhase nor FourStep).
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
@@ -666,17 +689,19 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         CAPTURE(c.log_n);
 #ifdef OTFFT_WITH_AVX2
         CHECK((OTFFT_AVX2::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
-        if (c.threads == 1 && c.log_n >= 23) CHECK(OTFFT_AVX2::selectedAlgorithm(c.log_n) == 5);   // DIF16 (D52)
+        CHECK((OTFFT_AVX2::selectedAlgorithm(c.log_n) == 9) == (c.threads == 1 && c.log_n >= 23));   // FourStep (D63)
 #endif
 #ifdef OTFFT_WITH_AVX512
         CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
-        if (c.threads == 1 && c.log_n >= 23) CHECK(OTFFT_AVX512::selectedAlgorithm(c.log_n) == 5);
+        CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 9) == (c.threads == 1 && c.log_n >= 23));
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::selectedAlgorithm(c.log_n) != 8);
+        CHECK(OTFFT_AVX::selectedAlgorithm(c.log_n) != 9);
 #endif
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 8);
+        CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 9);
 #endif
     }
 #endif
@@ -693,7 +718,7 @@ TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
         {12, 16, false}, {12, 17, false}, {12, 18, true},
         {8, 16, false},  {8, 17, false},  {8, 18, true},
         {2, 17, false},  {2, 18, true},   {1, 18, false},
-        {1, 22, true},   {1, 23, false}};   // the real FFT of 2^24 with one thread: inner DIF16 (D52)
+        {1, 22, true},   {1, 23, false}};   // the real FFT of 2^24 with one thread: inner FourStep (D63)
 #ifdef _OPENMP
     for (const Case& c : cases)
     {
@@ -703,6 +728,7 @@ TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
 #ifdef OTFFT_WITH_AVX2
         CHECK((OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
         if (c.log_n < 18 && c.threads > 1) CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 1);   // DIF4
+        if (c.log_n == 23 && c.threads == 1) CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 9);   // FourStep
 #endif
 #ifdef OTFFT_WITH_AVX512
         CHECK((OTFFT_AVX512::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
@@ -769,4 +795,74 @@ TEST_CASE("TestTwoPhaseSelectedByTuningFileAvx2")
 }
 #endif
 
+}
+
+TEST_CASE("TestFourStepBins")
+{
+    // FourStep (D63): three bins against the direct sum, all six functions, every backend; M = 2^(n/2) below 2^20
+    // and 2^10 from 2^20
+    ClassTestThreads threads(1);
+#ifdef OTFFT_WITH_SSE2
+    checkClassLengths("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, 16, 20);
+#endif
+#ifdef OTFFT_WITH_AVX
+    checkClassLengths("OTFFT_AVX FourStep", OTFFT_AVX::OTFFT_FourStep::instance, 16, 20);
+#endif
+#ifdef OTFFT_WITH_AVX2
+    checkClassLengths("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, 16, 20);
+#endif
+#ifdef OTFFT_WITH_AVX512
+    checkClassLengths("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, 16, 20);
+#endif
+}
+
+TEST_CASE("TestFourStepWholeArray")
+{
+    // every value against DIF8, all six functions: plain stores (16-byte aligned arrays) and non-temporal stores
+    // (64-byte aligned, with fwd0From against fwd0 bit for bit), at the lengths the default table gives it (2^23)
+    // and shorter ones with other shapes
+    ClassTestThreads threads(1);
+    compareFourStepAllBackends(16, false);
+    compareFourStepAllBackends(17, false);
+    compareFourStepAllBackends(20, false);
+    compareFourStepAllBackends(16, true);
+    compareFourStepAllBackends(21, true);
+    compareFourStepAllBackends(23, true);
+}
+
+TEST_CASE("TestFourStepFwd0FromSeparateInput")
+{
+    // fwd0From reads a separate input, leaves it unchanged and gives fwd0's values bit for bit (D45)
+    ClassTestThreads threads(1);
+    for (int log_n : {16, 19})
+    {
+#ifdef OTFFT_WITH_SSE2
+        checkFwd0From("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        checkFwd0From("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        checkFwd0From("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+#endif
+    }
+}
+
+TEST_CASE("TestFourStepRunWithMoreThreads")
+{
+    // a plan made with one thread and run with 6: the class does not use threads, its factor plans were made for
+    // one thread, the values stay the same
+    ClassTestThreads threads(1);
+#ifdef OTFFT_WITH_AVX2
+    planThenChangeThreads("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, 20, 1, 6);
+#endif
+}
+
+TEST_CASE("TestFourStepRefusesOtherLengths")
+{
+#ifdef OTFFT_WITH_AVX2
+    auto f = OTFFT_AVX2::OTFFT_FourStep::instance();
+    CHECK_THROWS_AS(f->setup2(15), std::domain_error);
+    CHECK_THROWS_AS(f->setup2(25), std::domain_error);
+#endif
 }

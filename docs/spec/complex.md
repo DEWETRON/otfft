@@ -90,7 +90,8 @@ Rules
     (`TestTwoPhasePlanSurvivesThreadCountChange`, `TestTwoPhaseOtherLengthsAreRefused`)
 *   **CFFT-19** `[done]` The built-in table gives TwoPhase to the AVX2 and AVX-512 backends when more than one
     OpenMP thread is configured: for 2^18 to 2^24 (2^23 and 2^24 since D46), and for 2^16 and 2^17 with 8 or more
-    threads. With one thread it gives TwoPhase for 2^20 to 2^22 (D43) and DIF16 for 2^23 and 2^24 (D52). Never outside 2^16 to 2^24, never for the
+    threads. With one thread it gives TwoPhase for 2^20 to 2^22 (D43) and FourStep for 2^23 and 2^24 (D63, CFFT-28;
+    DIF16 from D52 until then). Never outside 2^16 to 2^24, never for the
     SSE2 and AVX backends. A tuning file wins over this rule. The rule comes from two CPUs (a Ryzen 9 9950X, AVX2
     backend, 2 to 16 threads; the one-thread part and 2^23 and 2^24 from a Ryzen 9 3900X). The complex FFT inside the
     real FFT has its own rule (RFFT-8, D38). (`TestTwoPhaseDefaultTable, TestOneThreadTwoToTheTwentyThreeThroughTheFactory, TestTwoPhaseTuningFileWinsOverDefaultTable,
@@ -125,7 +126,7 @@ Rules
     (`otfft_transform_test: TestSmallestLengths`)
 *   **CFFT-25** `[done]` A TwoPhase plan of 2^21 or 2^22 made with one OpenMP thread uses strips of C = 16 columns
     (D56); every other plan keeps the strips of D35, D39 and D46 (C = 8 at 2^20, else 4): several threads, and one
-    thread at 2^16 to 2^20, 2^23 and 2^24 (one thread gets DIF16 at 2^23 and 2^24 from the table, D52, and TwoPhase
+    thread at 2^16 to 2^20, 2^23 and 2^24 (one thread gets FourStep at 2^23 and 2^24 from the table, D63, and TwoPhase
     there only through a tuning file). The result is the same as with strips of 4 (CFFT-17).
     (`otfft_twophase_test: TestTwoPhaseStripWidth, TestTwoPhaseBinsOneThread, TestTwoPhaseWholeArrayOneThread`; the
     speed is in `docs/benchmarks.md`, not in a test)
@@ -144,6 +145,17 @@ Rules
     and `fwd0From` equals `fwd0` bit for bit. (`otfft_twophasemixed_test: TestTwoPhaseMixedStreamedWorkRule,
     TestTwoPhaseMixedMatchesMixedRadixOneThread, ...ThreeThreads, ...TwelveThreads,
     TestTwoPhaseMixedFwd0FromSeparateInput`; the speed is in `docs/benchmarks.md`, not in a test)
+*   **CFFT-28** `[done]` The FourStep class (D63) is a complex FFT of 2^16 to 2^24 values that uses no threads:
+    N = M x R with M = 2^10 from 2^20 and M = 2^(n/2) below, R FFTs of size M on strips of 16 columns gathered into a
+    tile, a twiddle, then M FFTs of size R on contiguous rows of the work array, both with OTFFT's own serial plans of
+    the factors. It writes the rows of the work array and the lines of x with non-temporal stores when that array is
+    64-byte aligned, otherwise with plain stores. Every forward and inverse function, with every scale, gives the DFT:
+    three bins against the direct sum at 2^16 to 2^20 on every backend, and every value against DIF8 at 2^16 to 2^23
+    with aligned and with unaligned arrays. `fwd0From` reads a separate input, leaves it unchanged and equals `fwd0`
+    bit for bit. A plan made with one thread gives the same values when run with more threads. Other lengths are
+    refused: `setup` throws `std::domain_error`. (`otfft_twophase_test: TestFourStepBins, TestFourStepWholeArray,
+    TestFourStepFwd0FromSeparateInput, TestFourStepRunWithMoreThreads, TestFourStepRefusesOtherLengths`; the table
+    rule in `TestTwoPhaseDefaultTable`; the speed is in `docs/benchmarks.md`, not in a test)
 *   **CFFT-14** `[done]` In the AVX and AVX2 backends the radix-3, 5 and 7 core passes of the
     mixed radix code (a factor 3, 5 or 7 that is not the last one) work on two values of q at
     once when s is even, forward and inverse, serial and OpenMP (N >= 2^19, D30), and give the same

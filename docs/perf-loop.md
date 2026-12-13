@@ -845,3 +845,20 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: refuted**, not kept. The split is not limited by reading the lines it writes. Closing the gap needs the
     split folded into the inner FFT's last pass, as FFTW's `rdft/ct-hc2c.c` does (an idea only): a larger redesign,
     with RealDIT (D50) as the existing attempt at 2^20 and 2^21.
+
+### 39. 2026-12-13, FourStep for one thread at 2^23 and 2^24 (D63)
+
+*   **Why:** complex 2^23 and 2^24 with one thread were 1.42 / 1.38 times FFTW's time (DIF16, D52), and the real FFT
+    of 2^24 1.55 through its inner 2^23. TwoPhase failed there on contiguous pages (D53, iteration 30).
+*   **Hypothesis:** a four-step FFT whose strided pass only does short FFTs (2^10 values, a tile of 256 KB) and whose
+    long FFTs run on contiguous rows of the work array that fit in the L2 avoids both DIF16's six passes over the
+    array and TwoPhase's L2 set conflicts.
+*   **Prototype** on the public API (`prototype.cpp` in the data folder): 0.63 / 0.52 of DIF16's time with contiguous
+    pages, 0.70 / 0.68 with pages in random order, at 2^23 / 2^24.
+*   **A/B:** 20 processes per variant and state, one thread pinned. FourStep / master, resident, scatter and
+    contiguous: complex 2^23 0.641 and 0.735, 2^24 0.627 and 0.551; real 2^24 0.728 and 0.585; DCT 2^24 0.837 and
+    0.586; unchanged lengths "same". Table: `docs/benchmarks.md`, "FourStep with one thread at 2^23 and 2^24 (D63)".
+*   **Result: kept** as D63 (branch `perf/fourstep-one-thread`). Estimated against FFTW: complex 2^23 / 2^24 about
+    0.91 / 0.87, real 2^24 about 1.13.
+*   **Open, one thread:** real 2^19 to 2^21 and 2^24 (the split pass, iteration 38), real 1,000,000, small and smooth
+    lengths.
