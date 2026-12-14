@@ -1,6 +1,34 @@
 Performance loop: closing the gap to FFTW
 =========================================
 
+Summary (loop stopped 2026-12-14)
+---------------------------------
+
+**Why stopped:** on request, after iteration 49. The gaps that remain are either a redesign or a trade the loop has
+refused four times.
+
+**Decided since the first stop** (all merged): D50 to D72, with D69 and D70 from other pull requests; the largest
+steps were
+FourStep with one thread at 2^23 and 2^24 (D63), the mixed radix passes (D64, D65, D68), the real FFT's split and
+input (D66, D67, D71) and DIF8 at 2^15 with several threads (D72).
+
+**Where it stands** (last snapshot, iteration 47, plus D72; OTFFT / FFTW, worst of fresh and resident):
+
+*   One thread: lengths at 1.10 or more went from 29 to 12. Complex is within 1.12 everywhere from 64; the DCT-II is
+    0.26 to 0.63. Open: the real FFT at 2^19 to 2^21 and 1,000,000 (1.12 to 1.33), real 480 and 8,192 (1.14 to
+    1.18), complex 1,024 and 262,144 (1.12), and below 64 real 4 and 8 and DCT 8.
+*   12 threads: every length from 2^20 is faster than FFTW. Open, with a resident input only: complex 100,000 to
+    524,288 (1.15 to 1.83) and real 65,536 to 524,288 (about 1.2 to 1.80).
+
+**What it would take:**
+
+*   The real FFT with one thread: fold the split into the last pass of the inner FFT, or decimate the real input
+    directly as FFTW does (`rdft2-ct-dit`). Several days of work; RealDIT (D50) is the start of it.
+*   The 12-thread resident gaps: every change that helped them (iterations 18, 19, 21, 49) made the fresh input or
+    the DCT slower, because the plan cannot know where the data will be. Not worth more iterations on this CPU.
+
+The README's benchmark section summarizes the state for users.
+
 Summary (loop stopped 2026-12-04)
 ---------------------------------
 
