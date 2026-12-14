@@ -4670,3 +4670,45 @@ to about 1.03.
 
 Raw results: `docs/benchmark-data/2026-12-13-ryzen3900x-linux/mixed-twiddle-order/` (`t1/`, `t12/`, the summaries,
 `probe.cpp`).
+
+The inverse real FFT's pre-split, two values at once (D71)
+----------------------------------------------------------
+
+`otfft_bench` times only the forward functions, so this is a probe A/B. Ryzen 9 3900X, Linux, GCC 15.2.0,
+2026-12-14: master `2533b64` against the branch, `probe2.cpp` (one process times `invn` of the real FFT or the DCT
+for 0.2 s and prints its best time per transform), 10 alternating processes per variant and length; one thread
+pinned to a core, 12 threads not pinned. Input with 64-byte alignment.
+
+Ratio of the medians new / master (2nd to 9th of the 10 pairwise ratios in brackets); below 1 is faster:
+
+| kind | N | 1 thread | 12 threads |
+| --- | ---: | --- | --- |
+| real | 8 | 1.008 (1.000 to 1.008) | 1.015 (0.970 to 1.039) |
+| real | 64 | 0.865 (0.862 to 0.868) | 0.863 (0.828 to 0.885) |
+| real | 256 | 0.820 (0.818 to 0.821) | 0.807 (0.793 to 0.843) |
+| real | 1,000 | 0.875 (0.873 to 0.877) | 0.879 (0.838 to 0.899) |
+| real | 1,024 | 0.848 (0.844 to 0.850) | 0.842 (0.814 to 0.876) |
+| real | 4,096 | 0.872 (0.870 to 0.880) | 0.884 (0.850 to 0.909) |
+| real | 10,080 | 0.906 (0.900 to 0.915) | 0.908 (0.883 to 0.924) |
+| real | 16,384 | 0.910 (0.893 to 0.922) | 0.928 (0.870 to 0.976) |
+| real | 65,536 | 0.936 (0.918 to 0.944) | 0.971 (0.919 to 0.990) |
+| real | 262,144 | 0.933 (0.926 to 0.960) | 0.973 (0.933 to 1.010) |
+| real | 2^20 | 1.001 (0.985 to 1.027) | 1.000 (0.968 to 1.078) |
+| DCT | 8 | 0.976 (0.969 to 0.983) | 0.985 (0.951 to 1.014) |
+| DCT | 64 | 0.908 (0.906 to 0.912) | 0.919 (0.882 to 0.938) |
+| DCT | 256 | 0.890 (0.890 to 0.891) | 0.879 (0.860 to 0.910) |
+| DCT | 1,000 | 0.916 (0.914 to 0.919) | 0.928 (0.908 to 0.951) |
+| DCT | 1,024 | 0.913 (0.910 to 0.916) | 0.897 (0.879 to 0.932) |
+| DCT | 4,096 | 0.923 (0.918 to 0.925) | 0.929 (0.894 to 0.942) |
+| DCT | 10,080 | 0.932 (0.910 to 0.936) | 0.940 (0.892 to 0.979) |
+| DCT | 16,384 | 0.940 (0.911 to 0.949) | 0.934 (0.899 to 0.989) |
+| DCT | 65,536 | 0.961 (0.922 to 0.965) | 0.970 (0.919 to 0.992) |
+| DCT | 262,144 | 0.980 (0.958 to 1.023) | 0.974 (0.936 to 1.029) |
+| DCT | 2^20 | 0.991 (0.981 to 0.999) | 1.010 (0.991 to 1.076) |
+
+Real 1,000 with one thread: 1.48 to 1.29 us. A first version with the copy of the result inline below 64 was 1.2 to
+1.45 times slower at N = 2 to 32 (GCC's `rep movsq`); the copy is now a separate function, and N = 2 to 32 match
+master (`probe.cpp`, best of 3: N = 4 12 against 11 ns, the others equal).
+
+Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/rfft-inv-split/` (`ab-inv.csv`, `probe2.cpp`,
+`ab2.py`).

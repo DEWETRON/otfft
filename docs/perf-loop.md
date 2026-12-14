@@ -957,3 +957,17 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: reverted.** A steady 3 to 4% is below the keep rule's 5%; no A/B was run.
 *   **Open, one thread:** the DIT classes' copy (real 64, 8,192), the inverse split, real 2^19 to 2^21 and 2^24.
     The butterfly change could be revisited together with another change to the same passes.
+
+### 46. 2026-12-14, the inverse real FFT's pre-split, two values at once (D71)
+
+*   **Why:** after D66 the inverse functions still took one k at a time in the pre-split before the complex FFT
+    of N/2, and in the copy of its result into `y`.
+*   **Change:** the D66 pattern for the inverse: pairs k, k+1 in 256-bit registers from N = 64, out of line, and
+    the copy two values at once. The first version made N = 2 to 32 1.2 to 1.45 times slower: with N < 64 known,
+    GCC made the small copy an inline `rep movsq` (as in iteration 43); a `noipa` function fixed it.
+*   **A/B:** `otfft_bench` has no inverse, so a probe A/B, 10 alternating processes per variant: real 64 to 4,096
+    0.81 to 0.88, DCT 0.88 to 0.93, 10,080 to 262,144 0.91 to 0.98, N = 8 and 2^20 0.98 to 1.02, 1 and 12
+    threads alike.
+*   **Result: kept** as D71 (branch `perf/rfft-inv-split`).
+*   **Open, one thread:** the DIT classes' copy (real 64, 8,192), real 2^19 to 2^21 and 2^24; `otfft_bench` could
+    time the inverse functions.

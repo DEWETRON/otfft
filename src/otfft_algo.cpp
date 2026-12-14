@@ -547,6 +547,71 @@ namespace OTFFT_NAMESPACE
             }
             splitScalar<SCALE>(1 + 2*pairs, N, y, U, scale);
         }
+
+        // The pre-split of the inverse real FFT: z[k] = x[N/2 + k] for k = 0 to N/2 - 1 from x[k] and x[N/2 - k].
+        // Pairs k, k+1 in 256-bit registers (D71), the odd one at the end alone. Pair k reads x[N/2-k-1] and
+        // x[N/2-k] and writes x[N/2+k] and x[N/2+k+1], so the only value read that is also written is
+        // x[N/2] = z[0], by the pair k = 0, which reads it first; the pairs are independent. With SCALE the
+        // values are multiplied by scale, as in the scalar code.
+        template <bool SCALE>
+        static inline void invSplitScalar(const int k0, const int N, complex_vector x, const_complex_vector U, const xmm sc) noexcept
+        {
+            const int Nh = N/2;
+            complex_vector z = x + Nh;
+            for (int k = k0; k < Nh; k++) {
+                const xmm a = cnjpz(getpz(x[k]));
+                const xmm b = subpz(a, getpz(x[Nh-k]));
+                const xmm c = mulpz(getpz(U[k]), b);
+                xmm r = cnjpz(subpz(a, c));
+                if (SCALE) r = mulpd(sc, r);
+                setpz(z[k], r);
+            }
+        }
+
+        template <bool SCALE>
+        static inline void invSplitPair(const int k, const int N, complex_vector x, const_complex_vector U, const ymm sc) noexcept
+        {
+            const int Nh = N/2;
+            complex_vector z = x + Nh;
+            const ymm a = cnjpz2(loadu2(x + k));
+            const ymm b = subpz2(a, swap2(loadu2(x + (Nh - k - 1))));
+            const ymm c = mulpz2(loadu2(U + k), b);
+            ymm r = cnjpz2(subpz2(a, c));
+            if (SCALE) r = mulpd2(sc, r);
+            storeu2(z + k, r);
+        }
+
+        template <bool SCALE, bool PARALLEL>
+        OTFFT_NOINLINE void splitInverse(const int N, complex_vector x, const_complex_vector U, const double scale) noexcept
+        {
+            const int pairs = N/4;
+            const ymm sc = cmplx2(scale, scale, scale, scale);
+            if (PARALLEL) {
+                // the vector is made inside the loop, as in splitForward: cl.exe of MSVC dies with a stack overflow
+                // when a 256-bit variable of the function is used in the OpenMP region (D70)
+                #pragma omp parallel for schedule(static)
+                for (int i = 0; i < pairs; i++) invSplitPair<SCALE>(2*i, N, x, U, cmplx2(scale, scale, scale, scale));
+            }
+            else {
+                for (int i = 0; i < pairs; i++) invSplitPair<SCALE>(2*i, N, x, U, sc);
+            }
+            invSplitScalar<SCALE>(2*pairs, N, x, U, cmplx(scale, scale));
+        }
+
+        // The result of the inner FFT, z[p] for p = 0 to N/2 - 1, into y as 2p, 2p+1; two values at once (D71)
+        template <bool PARALLEL>
+        OTFFT_NOINLINE void copyOutput(const int Nh, const_complex_vector z, double_vector y) noexcept
+        {
+            const int pairs = Nh/2;
+            if (PARALLEL) {
+                #pragma omp parallel for schedule(static)
+                for (int i = 0; i < pairs; i++) storeu2(reinterpret_cast<complex_t*>(y + 4*i), loadu2(z + 2*i));
+            }
+            else {
+                for (int i = 0; i < pairs; i++) storeu2(reinterpret_cast<complex_t*>(y + 4*i), loadu2(z + 2*i));
+            }
+            if (Nh & 1) setpz(y + 2*(Nh-1), getpz(z[Nh-1]));
+        }
     }
 
     void RFFT::setup(int n)
@@ -647,6 +712,13 @@ namespace OTFFT_NAMESPACE
         for (int p = 0; p < Nh; p++) setpz(z[p], getpz(x + 2*p));
     }
 
+    // The same for the result of the inverse below 64 (D71): with N < 64 known at the call, GCC made the copy
+    // an inline rep movsq, 3 to 6 ns slower at N = 2 to 32 than the memcpy call it makes here.
+    OTFFT_NOIPA static void copyOutputSmall(const_complex_vector z, double_vector y, int Nh) noexcept
+    {
+        for (int p = 0; p < Nh; p++) setpz(y + 2*p, getpz(z[p]));
+    }
+
     void RFFT::inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept
     {
         // below 32 no class reads x itself except DIF4 at 16, and the call into fwd0From costs more than the
@@ -740,30 +812,25 @@ namespace OTFFT_NAMESPACE
     {
         if (N < 1) return;
         else if (N == 1) { y[0] = x[0].Re; return; }
-        static const xmm x2 = { 2.0, 2.0 };
         const int Nh = N/2;
         complex_vector z = x + Nh;
         if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], mulpd(x2, cnjpz(subpz(a, c))));
+            // below 64 the scalar code, as in the forward split (D66, D71)
+            if (N < SPLIT_PAIRS_MIN) {
+                invSplitScalar<true>(0, N, x, U, cmplx(2.0, 2.0));
+                fft.inv0(z, x);
+                copyOutputSmall(z, y, Nh);
             }
-            fft.inv0(z, x);
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            else {
+                splitInverse<true, false>(N, x, U, 2.0);
+                fft.inv0(z, x);
+                copyOutput<false>(Nh, z, y);
+            }
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], mulpd(x2, cnjpz(subpz(a, c))));
-            }
+            splitInverse<true, true>(N, x, U, 2.0);
             fft.inv0(z, x);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            copyOutput<true>(Nh, z, y);
         }
     }
 
@@ -777,30 +844,25 @@ namespace OTFFT_NAMESPACE
         if (N < 1) return;
         else if (N == 1) { y[0] = x[0].Re; return; }
         const double s2dsN = 2.0/sqrt(N);
-        const xmm x2dsN = cmplx(s2dsN, s2dsN);
         const int Nh = N/2;
         complex_vector z = x + Nh;
         if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], mulpd(x2dsN, cnjpz(subpz(a, c))));
+            // below 64 the scalar code, as in the forward split (D66, D71)
+            if (N < SPLIT_PAIRS_MIN) {
+                invSplitScalar<true>(0, N, x, U, cmplx(s2dsN, s2dsN));
+                fft.inv0(z, x);
+                copyOutputSmall(z, y, Nh);
             }
-            fft.inv0(z, x);
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            else {
+                splitInverse<true, false>(N, x, U, s2dsN);
+                fft.inv0(z, x);
+                copyOutput<false>(Nh, z, y);
+            }
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], mulpd(x2dsN, cnjpz(subpz(a, c))));
-            }
+            splitInverse<true, true>(N, x, U, s2dsN);
             fft.inv0(z, x);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            copyOutput<true>(Nh, z, y);
         }
     }
 
@@ -811,26 +873,22 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         complex_vector z = x + Nh;
         if (N < OMP_THRESHOLD) {
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], cnjpz(subpz(a, c)));
+            // below 64 the scalar code, as in the forward split (D66, D71)
+            if (N < SPLIT_PAIRS_MIN) {
+                invSplitScalar<false>(0, N, x, U, cmplx(1.0, 1.0));
+                fft.invn(z, x);
+                copyOutputSmall(z, y, Nh);
             }
-            fft.invn(z, x);
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            else {
+                splitInverse<false, false>(N, x, U, 1.0);
+                fft.invn(z, x);
+                copyOutput<false>(Nh, z, y);
+            }
         }
         else {
-            #pragma omp parallel for schedule(static)
-            for (int k = 0; k < Nh; k++) {
-                const xmm a = cnjpz(getpz(x[k]));
-                const xmm b = subpz(a, getpz(x[Nh-k]));
-                const xmm c = mulpz(getpz(U[k]), b);
-                setpz(z[k], cnjpz(subpz(a, c)));
-            }
+            splitInverse<false, true>(N, x, U, 1.0);
             fft.invn(z, x);
-            #pragma omp parallel for schedule(static)
-            for (int p = 0; p < Nh; p++) setpz(y+2*p, getpz(z[p]));
+            copyOutput<true>(Nh, z, y);
         }
     }
 

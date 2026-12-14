@@ -79,6 +79,15 @@ Rules
     (DIT4, DIT8) and for an `x` that is not aligned (a `std::vector`, say), the copy stays. The result is the same
     either way, bit for bit. (`otfft_fwd0from_test: TestRealFftShiftedInputMatchesAligned`;
     `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions, TestRealFftSplitPairs`)
+*   **RFFT-15** `[done]` From N = 64 the inverse functions `inv`, `inv0`, `invu` and `invn` compute the values
+    z[k] that go into the complex FFT of N/2 two at a time, k and k+1 in one 256-bit register (AVX, AVX2, AVX-512;
+    the SSE2 backend emulates it with two halves); with N/2 odd the last k alone. They also copy the result of the
+    complex FFT into `y` two values at a time. Below 64 the code is the scalar code as before, and the copy is a
+    separate function. The DCT's `inv` and `invn` use these functions. Every value of the four inverse functions
+    matches the real part of the complex FFT's function of the same name on the whole spectrum for N = 2 to 8,
+    30 to 34, 62 to 70, 98 and 128 (with and without a k left over), 480, 1,002, 1,024, 10,080 and 2^16, and
+    for 2^20 (the threaded loops) with 1 and 4 threads (D71). (`otfft_omp_threshold_test:
+    TestRealFftInverseSplitPairs`)
 
 Seen in upstream
 ----------------

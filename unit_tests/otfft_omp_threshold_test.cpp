@@ -145,6 +145,57 @@ TEST_CASE("TestRealFftSplitPairs")
         checkRealWholeSpectrum(n);
 }
 
+namespace
+{
+    // inv, inv0, invu and invn of the real FFT of length n against the same function of the complex FFT on the
+    // whole spectrum, whose real part is the result, with the given thread count
+    void checkRealInverse(int n, int threads)
+    {
+        ThreadCount count(threads);
+        const auto input = makeRealSignal(n);
+        std::vector<OTFFT::complex_t> spectrum(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) spectrum[static_cast<std::size_t>(i)] = OTFFT::complex_t(input[static_cast<std::size_t>(i)], 0.0);
+        auto cfft = OTFFT::Factory::createComplexFFT(n);
+        cfft->fwd0(OTFFT::complex_vector{spectrum.data()});
+        auto rfft = OTFFT::Factory::createRealFFT(n);
+        for (int function = 0; function < 4; ++function)
+        {
+            CAPTURE(n);
+            CAPTURE(threads);
+            CAPTURE(function);
+            auto reference = spectrum;
+            auto work = spectrum;   // the real inverse uses its input as work space
+            std::vector<double> output(static_cast<std::size_t>(n));
+            switch (function)
+            {
+            case 0: cfft->inv(OTFFT::complex_vector{reference.data()});  rfft->inv(OTFFT::complex_vector{work.data()}, output.data());  break;
+            case 1: cfft->inv0(OTFFT::complex_vector{reference.data()}); rfft->inv0(OTFFT::complex_vector{work.data()}, output.data()); break;
+            case 2: cfft->invu(OTFFT::complex_vector{reference.data()}); rfft->invu(OTFFT::complex_vector{work.data()}, output.data()); break;
+            default: cfft->invn(OTFFT::complex_vector{reference.data()}); rfft->invn(OTFFT::complex_vector{work.data()}, output.data()); break;
+            }
+            double largest = 0, d = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                largest = std::max(largest, std::fabs(reference[static_cast<std::size_t>(i)].Re));
+                d = std::max(d, std::fabs(output[static_cast<std::size_t>(i)] - reference[static_cast<std::size_t>(i)].Re));
+            }
+            CHECK(largest > 0);
+            CHECK(d < 1e-12 * largest * std::log2(static_cast<double>(n) + 1.0));
+        }
+    }
+}
+
+TEST_CASE("TestRealFftInverseSplitPairs")
+{
+    // the pre-split of the inverse takes k and k+1 in one 256-bit register from N = 64, the last k alone when
+    // N/2 is odd, and the copy of the result two values at once (D71): below 64 (scalar), 64 and up, N = 2 mod 4
+    // from 66, and the threaded loops from 2^20 with one thread and four
+    for (int n : {2, 4, 6, 8, 30, 32, 34, 62, 64, 66, 70, 98, 128, 480, 1002, 1024, 10080, 1 << 16})
+        checkRealInverse(n, 1);
+    for (int threads : {1, 4})
+        checkRealInverse(1 << 20, threads);
+}
+
 TEST_CASE("TestDctAroundThreshold")
 {
     // forward followed by inverse gives back the input, and four threads give the result of one
