@@ -1452,6 +1452,7 @@ D66: The real FFT's forward split takes two values of k at once
     split is limited by memory there, iteration 38).
 *   **Revisit when:** the inverse split is looked at (it is still one k at a time), or the input copy of the
     real FFT below 2^20 (6 to 9% of real 1,000 and 4,096) is removed.
+*   **Extended by D71:** the inverse functions take two values of k at once in their pre-split.
 
 D67: The real FFT's inner FFT reads the input itself below 2^15
 ---------------------------------------------------------------
@@ -1543,3 +1544,35 @@ D70: No 256-bit variable of the function inside the OpenMP loop of the real FFT 
     crashes; with the vector made inside the loop it compiles with the AVX2, AVX and SSE2 backends.
 *   **Limit:** found with VS 2022 BuildTools here; the VS 2026 runner was not run with the change before the PR.
 *   **Revisit when:** a newer MSVC no longer needs it.
+
+D71: The inverse real FFT's pre-split and copy take two values at once
+-----------------------------------------------------------------------
+*   **What:** `RFFT::inv`, `inv0`, `invu` and `invn` (`src/otfft_algo.cpp`) compute the values z[k] = x[N/2 + k]
+    for the complex FFT of N/2 from x[k] and x[N/2 - k] two at a time from N = 64, k and k+1 in one 256-bit
+    register (`invSplitPair`, the mirrored pair from one load swapped, as in D66); with N/2 odd the last k alone.
+    Pair k reads x[N/2-k-1], x[N/2-k] and writes x[N/2+k], x[N/2+k+1], so the only value read that is also
+    written is x[N/2] = z[0], by the pair k = 0, which reads it first; the pairs are independent, also with
+    threads. The copy of the result into `y` takes two values at once too (`copyOutput`). Both loops are out of
+    line (`splitInverse`, `copyOutput`), serial below OMP_THRESHOLD and threaded from it as before; the threaded
+    pair loop makes its scale vector inside the loop, for MSVC (D70). Below N = 64
+    the scalar code stays, and its copy is a separate function with `noipa` (`copyOutputSmall`): inline, with
+    N < 64 known, GCC made it a `rep movsq`, 3 to 6 ns slower at N = 2 to 32 (the same as D67's input copy). The
+    arithmetic is that of the scalar code, operation by operation. The DCT's `inv` and `invn` run these
+    functions. Spec RFFT-15. Extends D66.
+*   **Why:** after D66 the inverse still took one k at a time. `otfft_bench` times only the forward functions,
+    so the decision rests on a probe A/B: `probe2.cpp` (best time of a process, 0.2 s, of `invn` of the real FFT
+    and of the DCT), master `2533b64` against the branch, 10 alternating processes per variant, one thread pinned
+    to a core and 12 threads not pinned, Ryzen 9 3900X; ratio of the medians new / master:
+    *   real 64 to 4,096: 0.82 to 0.88 with one thread, 0.81 to 0.88 with 12; 10,080 and 16,384 0.91 to 0.93;
+        65,536 and 262,144 0.93 (one thread), 0.97 (12)
+    *   DCT 64 to 4,096: 0.89 to 0.92 (one thread), 0.88 to 0.93 (12); 10,080 and 16,384 0.93 to 0.94; 65,536
+        and 262,144 0.96 to 0.98
+    *   N = 8 and 2^20: 0.98 to 1.02; no median above 1.015
+    *   the forward real FFT of 1,000 (unchanged code) 1.01 in the first probe
+    The new test with the swap of the pair left out failed 48 of its 160 checks (every N from 64), with the last
+    k skipped 16 (N = 66, 70, 98, 1,002).
+    Data: `docs/benchmarks.md`, "The inverse real FFT's pre-split, two values at once (D71)".
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend), probe processes instead of `benchmarks/ab.py` and
+    `otfft_bench`, which have no inverse; no page-layout states. The AVX and AVX-512 backends get it unmeasured.
+*   **Revisit when:** `otfft_bench` times the inverse functions; or the copy of the result into `y` is folded
+    into the last pass of the complex FFT, as D67 did for the forward input.
