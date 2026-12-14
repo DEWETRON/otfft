@@ -537,8 +537,10 @@ namespace OTFFT_NAMESPACE
             const int pairs = Nq >= 2 ? (Nq - 1)/2 : 0;
             const ymm sc = cmplx2(scale, scale, scale, scale);
             if (PARALLEL) {
+                // the vector is made inside the loop: cl.exe of MSVC (VS 2022 17.x) dies with a stack overflow
+                // when a 256-bit variable of the function is used in the OpenMP region (D70)
                 #pragma omp parallel for schedule(static)
-                for (int i = 0; i < pairs; i++) splitPair<SCALE>(1 + 2*i, N, y, U, sc);
+                for (int i = 0; i < pairs; i++) splitPair<SCALE>(1 + 2*i, N, y, U, cmplx2(scale, scale, scale, scale));
             }
             else {
                 for (int i = 0; i < pairs; i++) splitPair<SCALE>(1 + 2*i, N, y, U, sc);

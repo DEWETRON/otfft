@@ -1529,3 +1529,17 @@ D69: The AVX-512 backend is compiled with `-mprefer-vector-width=256`
     code with `-mavx512vl` can still use `vmovdqu64` and registers above ymm15 in principle. Not seen; the proper
     fix is internal linkage for the shared template instantiations, or a separate library per backend.
 *   **Revisit when:** a SIGILL on a CPU without AVX-512 shows up again in a non-AVX-512 backend.
+
+D70: No 256-bit variable of the function inside the OpenMP loop of the real FFT split
+-------------------------------------------------------------------------------------
+*   **What:** in `splitForward` (`src/otfft_algo.cpp`, D66) the parallel loop makes the broadcast scale vector
+    itself (`cmplx2(scale, scale, scale, scale)`) instead of using the variable `sc` of the function. The
+    values are the same; the serial loop is unchanged.
+*   **Why:** with D66 `cl.exe` of MSVC crashed with a stack overflow (0xC00000FD, 5 s) compiling
+    `otfft_algo.cpp`, in the AVX2 backend of VS 2022 and the same file on the VS 2026 runners, where it showed up as
+    `D8040` after 20 to 40 minutes. The MSVC CI job on master failed from PR #93 (D66) on. Found by compiling that
+    file alone with the sources of #92 (fine) and of master (crash), then by cutting down the code: without
+    the `#pragma omp parallel for` it compiles; with the pragma in a function that is not a template it still
+    crashes; with the vector made inside the loop it compiles with the AVX2, AVX and SSE2 backends.
+*   **Limit:** found with VS 2022 BuildTools here; the VS 2026 runner was not run with the change before the PR.
+*   **Revisit when:** a newer MSVC no longer needs it.
