@@ -4712,3 +4712,113 @@ master (`probe.cpp`, best of 3: N = 4 12 against 11 ns, the others equal).
 
 Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/rfft-inv-split/` (`ab-inv.csv`, `probe2.cpp`,
 `ab2.py`).
+
+Gap snapshot against FFTW after D63 to D71
+------------------------------------------
+
+The same run as "Gap snapshot against FFTW after D60 to D62", on master `3c21a7f` (D63 to D71 merged), 2026-12-14.
+Ryzen 9 3900X, Linux, GCC 15.2.0, FFTW 3.3.10 (`FFTW_MEASURE`). One process per library and thread count,
+`--scatter 8 --kinds complex,real,dct --sizes pow2all,smooth,prime --input fresh,resident`; one thread pinned to one
+core, 12 threads not pinned. FFTW's processes took 36 minutes (1 thread) and 50 minutes (12 threads); OTFFT's
+2 minutes and under 1 minute.
+
+**A snapshot, not a basis for decisions:** one process per library, so single cases can be off by 10 to 20% (D53,
+D55).
+
+OTFFT-avx2 / FFTW-measure, fresh / resident; bold: 1.10 or more. Lengths from 1,000:
+
+| kind | N | 1 thread | 12 threads |
+| --- | ---: | --- | --- |
+| complex | 1,000 | 0.95 / 0.98 | 0.15 / 0.19 |
+| complex | 1,009 | 0.57 / 0.56 | 0.22 / 0.21 |
+| complex | 1,024 | **1.03 / 1.12** | 0.22 / 0.21 |
+| complex | 2,048 | 0.99 / 1.00 | 0.22 / 0.31 |
+| complex | 3,000 | 1.03 / 1.03 | 0.34 / 0.53 |
+| complex | 4,096 | 0.91 / 0.90 | 0.34 / 0.55 |
+| complex | 8,192 | 0.93 / 0.92 | 0.42 / 0.77 |
+| complex | 10,007 | 0.40 / 0.39 | 0.36 / 0.36 |
+| complex | 10,080 | 0.91 / 0.92 | 0.51 / 0.95 |
+| complex | 16,384 | 0.68 / 0.66 | 0.51 / 1.09 |
+| complex | 32,768 | 0.93 / 1.00 | **1.02 / 2.66** |
+| complex | 65,536 | 0.77 / 0.74 | 0.69 / 1.05 |
+| complex | 100,000 | 0.85 / 0.84 | **0.97 / 1.75** |
+| complex | 100,003 | 0.46 / 0.45 | 0.54 / 0.52 |
+| complex | 131,072 | 0.88 / 0.91 | **0.91 / 1.83** |
+| complex | 262,144 | **1.07 / 1.12** | **0.93 / 1.15** |
+| complex | 524,288 | 0.74 / 0.85 | **0.80 / 1.52** |
+| complex | 1,000,000 | 0.95 / 1.03 | 0.93 / 0.69 |
+| complex | 1,048,576 | 0.80 / 0.81 | 0.83 / 0.77 |
+| complex | 2,097,152 | 0.79 / 0.77 | 0.86 / 0.83 |
+| complex | 4,194,304 | 0.82 / 0.80 | 0.75 / 0.67 |
+| complex | 8,388,608 | 0.94 / 0.93 | 0.69 / 0.65 |
+| complex | 16,777,216 | 0.87 / 0.86 | 0.53 / 0.43 |
+| dct | 1,000 | 0.46 / 0.46 | 0.11 / 0.11 |
+| dct | 1,024 | 0.45 / 0.45 | 0.19 / 0.18 |
+| dct | 2,048 | 0.47 / 0.46 | 0.28 / 0.25 |
+| dct | 3,000 | 0.48 / 0.46 | 0.21 / 0.20 |
+| dct | 4,096 | 0.46 / 0.44 | 0.32 / 0.31 |
+| dct | 8,192 | 0.52 / 0.51 | 0.36 / 0.34 |
+| dct | 10,080 | 0.30 / 0.29 | 0.34 / 0.30 |
+| dct | 16,384 | 0.18 / 0.17 | 0.22 / 0.21 |
+| dct | 32,768 | 0.22 / 0.21 | 0.29 / 0.28 |
+| dct | 65,536 | 0.30 / 0.29 | 0.31 / 0.30 |
+| dct | 100,000 | 0.27 / 0.26 | 0.32 / 0.31 |
+| dct | 131,072 | 0.26 / 0.25 | 0.33 / 0.32 |
+| dct | 262,144 | 0.36 / 0.33 | 0.50 / 0.44 |
+| dct | 524,288 | 0.53 / 0.50 | 0.51 / 0.49 |
+| dct | 1,000,000 | 0.61 / 0.61 | 0.62 / 0.60 |
+| dct | 1,048,576 | 0.59 / 0.58 | 0.41 / 0.34 |
+| dct | 2,097,152 | 0.57 / 0.56 | 0.50 / 0.47 |
+| dct | 4,194,304 | 0.56 / 0.55 | 0.58 / 0.55 |
+| dct | 8,388,608 | 0.57 / 0.56 | 0.58 / 0.59 |
+| dct | 16,777,216 | 0.63 / 0.62 | 0.66 / 0.64 |
+| real | 1,000 | 0.93 / 0.93 | 0.15 / 0.17 |
+| real | 1,024 | 0.95 / 0.95 | 0.14 / 0.20 |
+| real | 2,048 | 0.99 / 1.00 | 0.24 / 0.32 |
+| real | 3,000 | 1.00 / 0.98 | 0.25 / 0.46 |
+| real | 4,096 | 0.92 / 0.93 | 0.30 / 0.45 |
+| real | 8,192 | **1.13 / 1.14** | 0.42 / 0.74 |
+| real | 10,080 | 0.96 / 0.95 | 0.39 / 0.77 |
+| real | 16,384 | 0.95 / 0.94 | 0.46 / 0.89 |
+| real | 32,768 | 0.95 / 0.94 | **0.62 / 1.21** |
+| real | 65,536 | 0.90 / 0.87 | **0.88 / 1.95** |
+| real | 100,000 | 0.96 / 0.96 | **0.69 / 1.80** |
+| real | 131,072 | 0.88 / 0.87 | **0.63 / 1.37** |
+| real | 262,144 | 1.02 / 1.02 | **0.92 / 1.68** |
+| real | 524,288 | **1.29 / 1.27** | **0.99 / 1.25** |
+| real | 1,000,000 | **1.33 / 1.30** | 0.88 / 0.90 |
+| real | 1,048,576 | **1.23 / 1.12** | 0.65 / 0.69 |
+| real | 2,097,152 | **1.18 / 1.22** | 0.67 / 0.58 |
+| real | 4,194,304 | 1.09 / 1.10 | 0.79 / 0.72 |
+| real | 8,388,608 | 1.01 / 1.02 | 0.76 / 0.72 |
+| real | 16,777,216 | **1.09 / 1.13** | 0.68 / 0.63 |
+
+**What D63 to D71 changed** (against the snapshot of 2026-12-13; FFTW's own times moved within 6% in these rows):
+
+*   One thread, complex 2^23 and 2^24 (D63): 1.39 / 1.42 to 0.94 / 0.93 and 1.35 / 1.38 to 0.87 / 0.86; real 2^24
+    1.51 / 1.55 to 1.09 / 1.13; DCT 2^24 0.74 to 0.63.
+*   One thread, mixed lengths (D64, D65, D68): complex 480 1.20 / 1.33 to 0.93 / 1.02, 1,000 1.24 / 1.30 to 0.95 /
+    0.98, 3,000 1.27 / 1.29 to 1.03 / 1.03, 10,080 1.10 / 1.11 to 0.91 / 0.92, 100,000 1.02 / 1.04 to 0.85 / 0.84,
+    1,000,000 1.05 / 1.16 to 0.95 / 1.03. OTFFT's times 0.76 to 0.91 of the last snapshot's.
+*   One thread, real FFT (D64 to D68): 1,000 1.22 / 1.24 to 0.93 / 0.93, 2,048 1.11 / 1.13 to 0.99 / 1.00, 3,000
+    1.29 / 1.28 to 1.00 / 0.98, 4,096 1.11 / 1.13 to 0.92 / 0.93, 10,080 1.27 / 1.29 to 0.96 / 0.95, 16,384 1.14 /
+    1.10 to 0.95 / 0.94, 100,000 1.19 / 1.21 to 0.96 / 0.96; 128 and 256 from 0.92 to 1.00 to 0.76 to 0.82. The DCT
+    from 32 to 16,384 is 5 to 20% faster than in the last snapshot.
+*   12 threads: complex 10,080 resident 1.16 to 0.95, real 10,080 1.20 to 0.77 and 16,384 1.11 to 0.89 (serial
+    code, as with one thread). Real 524,288 resident 1.76 to 1.25 with OTFFT's time 24% lower; that is more than
+    D66 explains and rests on one process.
+*   D71 (the inverse real FFT) is not in this table: `otfft_bench` times forward functions only.
+*   Lengths with a ratio of 1.10 or more, all lengths and both inputs: 29 to 12 with one thread, 17 to 14 with 12
+    threads.
+
+**One thread, open:** real 2^19 to 2^21 (1.12 to 1.29) and 1,000,000 (1.33), the split after the inner FFT;
+real 480 (1.18) and 8,192 (1.13 / 1.14, the DIT class that keeps its copy, D67); real 2^24 (1.13 resident),
+complex 1,024 (1.12 resident) and 262,144 (1.07 / 1.12). Below 1,000: real 4 and 8 (1.27 to 1.39) and DCT 8 (1.74 /
+2.13), unchanged.
+
+**12 threads, open:** the middle lengths with a resident input only: complex 32,768 (2.66), 131,072 (1.83),
+100,000 (1.75), 524,288 (1.52) and 262,144 (1.15); real 65,536 (1.95), 100,000 (1.80), 262,144 (1.68), 131,072
+(1.37), 524,288 (1.25) and 32,768 (1.21). With a fresh input all are below 1.10. Every length from 2^20 stays
+closed (complex 0.43 to 0.93, real 0.58 to 0.90, DCT 0.34 to 0.66).
+
+Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/fftw-snapshot/` (`LIBRARY-tT.csv`; the one-thread logs).
