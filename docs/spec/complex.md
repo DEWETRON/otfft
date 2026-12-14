@@ -39,12 +39,14 @@ Rules
     configured OpenMP thread count of 1 (tuned with `tools/ffttune` on an
     Intel and an AMD CPU) and one for more than 1 thread (the upstream table
     except 2^16 and 2^17, which are DIF4, D25), used from length 2^15 up; below 2^15 the serial table is
-    used also with several threads. With the AVX2 and AVX-512 backends TwoPhase replaces both tables for some
+    used also with several threads. With the AVX2 and AVX-512 backends 2^15 gets DIF8 instead of the
+    table's DIT8 with several threads, also as the inner FFT of the real FFT of 2^16 (D72). With the AVX2 and AVX-512 backends TwoPhase replaces both tables for some
     lengths (CFFT-19). The thread count is read when the plan is made, so a plan
     keeps its algorithm if `omp_set_num_threads` is called later. The result
     does not depend on the table. (`otfft_algorithm_table_test:
     TestPowerOfTwoOneThread, TestPowerOfTwoSeveralThreads,
-    TestPlanSurvivesThreadCountChange, TestThreadedLengthsWithDif4`)
+    TestPlanSurvivesThreadCountChange, TestThreadedLengthsWithDif4`; `otfft_twophase_test:
+    TestThreadedTwoToTheFifteenIsDif8`)
 *   **CFFT-9** `[done]` Lengths with a prime factor 7 (together with other small
     factors, or alone) are correct and as fast per point as lengths with 3 and 5.
     (`otfft_radix7_test: TestRadix7Only, TestRadix7WithOtherFactors,

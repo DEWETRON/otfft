@@ -723,6 +723,34 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 #endif
 }
 
+TEST_CASE("TestThreadedTwoToTheFifteenIsDif8")
+{
+    // With several threads the AVX2 and AVX-512 backends give 2^15 DIF8 (number 3; D72), also for the complex FFT
+    // inside the real FFT of 2^16. With one thread the serial table (DIF8 too). A tuning file still wins.
+    TuningGuard guard;
+#ifdef _OPENMP
+    for (int t : {1, 2, 4, 8, 12, 16})
+    {
+        ClassTestThreads threads(t);
+        CAPTURE(t);
+#ifdef OTFFT_WITH_AVX2
+        CHECK(OTFFT_AVX2::selectedAlgorithm(15) == 3);
+        CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(15) == 3);
+        CHECK(OTFFT_AVX2::selectedAlgorithm(14) != 8);
+#endif
+#ifdef OTFFT_WITH_AVX512
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::selectedAlgorithm(15) == 3);
+#endif
+    }
+#ifdef OTFFT_WITH_AVX2
+    ClassTestThreads threads(12);
+    std::string error;
+    REQUIRE_MESSAGE(loadTuning("otfft-tuning 1\navx2 threaded 15 DIT8\n", error), error);
+    CHECK(OTFFT_AVX2::selectedAlgorithm(15) == 4);
+#endif
+#endif
+}
+
 TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
 {
     // The complex FFT of length N/2 inside the real FFT gets TwoPhase from 2^18 only (D38): 2^16 and

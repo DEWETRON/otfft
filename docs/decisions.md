@@ -1576,3 +1576,30 @@ D71: The inverse real FFT's pre-split and copy take two values at once
     `otfft_bench`, which have no inverse; no page-layout states. The AVX and AVX-512 backends get it unmeasured.
 *   **Revisit when:** `otfft_bench` times the inverse functions; or the copy of the result into `y` is folded
     into the last pass of the complex FFT, as D67 did for the forward input.
+D72: DIF8 at 2^15 with several threads (AVX2, AVX-512)
+------------------------------------------------------
+*   **What:** with more than one OpenMP thread the AVX2 and AVX-512 backends give the complex FFT of 2^15 DIF8
+    (`selectAlgorithm` in `src/otfft_algo.cpp`), also as the inner FFT of the real FFT of 2^16; the threaded table
+    (upstream) has DIT8 there. DIF8 runs on one thread at 2^15 (its OMP_THRESHOLD is 2^16), so with any thread
+    count the plan is the one of the serial table. A tuning file still wins. The SSE2 and AVX backends keep the
+    table. Spec CFFT-8.
+*   **Why:** the gap snapshot after D63 to D71 put complex 32,768 with 12 threads at 2.66 times FFTW (resident),
+    with OTFFT slower than its own one-thread plan (169 against 113 us). A probe (`probe.cpp`, tuning files, Ryzen
+    9 3900X, AVX2) at 2^15: DIT8 160 to 168 us with 2 to 24 threads and 165 us with one, DIF8 80 to 89 us, DIF4 91
+    to 101, SixStep 128 to 169. From 2^16 to 2^19 TwoPhase is already the fastest (130 to 1,257 us against 203 to
+    2,843 for the next). DIT8's time depends on where the array lies: over 64 input offsets of 64 bytes within a
+    page, one thread, DIT8 took 86 to 101 us at 63 of them and 164 us at one (64 bytes past a page start, which
+    is where `otfft_bench` and a 64-byte aligned `_mm_malloc` put it); DIF8 73 to 94 us at all 64, mean 78
+    against 91. A/B with `benchmarks/ab.py`, master `2350449` against the branch, 20 processes per variant and
+    state, `--states scatter,contiguous`, `--kinds complex,real,dct --sizes pow2all --min-n 16384 --max-n 131072
+    --input fresh,resident`; ratio of the medians new / master:
+    *   12 threads: complex 32,768 0.518 to 0.547, real 65,536 0.605 to 0.639
+    *   4 threads: complex 32,768 0.525 to 0.546, real 65,536 0.611 to 0.636
+    *   every other length and kind "same" or "unclear", medians 0.987 to 1.028, no "slower"
+    The DCT of 65,536 (its real FFT of 65,536 gets DIF8 too) is unchanged: in the DCT the arrays lie where DIT8
+    was fast already. The new test with the rule switched off failed its 10 threaded checks.
+    Data: `docs/benchmarks.md`, "DIF8 at 2^15 with several threads (D72)".
+*   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend). The AVX-512 backend gets it unmeasured; SSE2 and AVX not
+    measured, so unchanged. DIT8's slow placement was not explained (its work buffer against the input is the
+    likely cause, not checked); the serial table has DIT8 at 2^12, not looked at.
+*   **Revisit when:** the threaded table is tuned again (`tools/ffttune`), or DIT8's slow placement is understood.

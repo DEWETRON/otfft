@@ -988,3 +988,15 @@ Started on request after the summary above, as the "larger design change" named 
     *   below 1,000: real 4 and 8 1.27 to 1.39, DCT 8 2.13
 *   **Next:** the 12-thread resident middle lengths are now the largest gaps; with one thread, the real FFT's split
     at 2^19 to 2^21 and 1,000,000.
+
+### 48. 2026-12-14, DIF8 at 2^15 with several threads (D72)
+
+*   **Why:** iteration 47's largest gap, complex 32,768 with 12 threads resident (2.66): OTFFT took 169 us with 12
+    threads and 113 with one.
+*   **Probe:** every algorithm by tuning file at 2^15 to 2^19 with 12 threads. At 2^15 the threaded table's DIT8
+    took 162 us, DIF8 82 (it runs on one thread there); DIT8 is as slow with one thread. From 2^16 TwoPhase is
+    already the fastest. DIT8's slowness depends on the placement of the array (one of 64 offsets).
+*   **A/B:** 12 and 4 threads: complex 32,768 0.52 to 0.55, real 65,536 0.61 to 0.64; the rest same.
+*   **Result: kept** as D72 (branch `perf/threaded-2p15`).
+*   **Open, 12 threads resident:** complex 131,072 (1.83), 100,000 (1.75), 524,288 (1.52); real 100,000 (1.80),
+    262,144 (1.68), 131,072 (1.37): the real FFT's inner FFT of 2^16 and 2^17 gets DIF4 (D38), not TwoPhase.
