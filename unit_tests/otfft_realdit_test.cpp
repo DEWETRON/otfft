@@ -117,7 +117,7 @@ TEST_CASE("TestRealDitDefaultRule")
         CHECK(OTFFT_AVX2::selectedRealDIT(c.n) == c.dit);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK(OTFFT_AVX512::selectedRealDIT(c.n) == c.dit);
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::selectedRealDIT(c.n) == c.dit);
 #endif
 #endif
     }

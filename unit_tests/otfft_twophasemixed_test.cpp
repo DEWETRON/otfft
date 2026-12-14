@@ -154,7 +154,10 @@ namespace
         OTFFT_COMPARE_BACKEND(OTFFT_AVX2);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        OTFFT_COMPARE_BACKEND(OTFFT_AVX512);
+        if (OTFFT::test::runsAvx512())
+        {
+            OTFFT_COMPARE_BACKEND(OTFFT_AVX512);
+        }
 #endif
     }
 
@@ -201,7 +204,10 @@ namespace
         checkFwd0From("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhaseMixed::instance);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhaseMixed::instance);
+        if (OTFFT::test::runsAvx512())
+        {
+            checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhaseMixed::instance);
+        }
 #endif
     }
 }
@@ -306,7 +312,7 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
         CHECK(OTFFT_AVX2::selectedTwoPhaseMixed(c.n) == c.chosen);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK(OTFFT_AVX512::selectedTwoPhaseMixed(c.n) == c.chosen);
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::selectedTwoPhaseMixed(c.n) == c.chosen);
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK_FALSE(OTFFT_AVX::selectedTwoPhaseMixed(c.n));
@@ -342,7 +348,7 @@ TEST_CASE("TestTwoPhaseMixedStreamedWorkRule")
         CHECK(OTFFT_AVX2::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK(OTFFT_AVX512::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
 #endif
     }
 #endif
@@ -409,8 +415,11 @@ TEST_CASE("TestMixedRadixAvxLastPass")
         compareMixedWithScalar("OTFFT_AVX2", OTFFT_AVX2::OTFFT_MixedRadix::instance, threaded);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, serial);
-        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, threaded);
+        if (OTFFT::test::runsAvx512())
+        {
+            compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, serial);
+            compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, threaded);
+        }
 #endif
     }
 #endif
@@ -435,7 +444,10 @@ TEST_CASE("TestMixedRadixAvxFirstPass")
         compareMixedWithScalar("OTFFT_AVX2", OTFFT_AVX2::OTFFT_MixedRadix::instance, lengths);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, lengths);
+        if (OTFFT::test::runsAvx512())
+        {
+            compareMixedWithScalar("OTFFT_AVX512", OTFFT_AVX512::OTFFT_MixedRadix::instance, lengths);
+        }
 #endif
     }
 #endif

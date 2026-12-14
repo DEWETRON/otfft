@@ -12,6 +12,19 @@ namespace OTFFT
 {
 namespace test
 {
+    // False if the CPU cannot run the AVX-512 backend: tests that call its classes directly (not through
+    // the dispatcher, which checks the CPU) must skip them there. True with a compiler without the builtin.
+    inline bool runsAvx512()
+    {
+#if defined(__GNUC__) || defined(__clang__)
+        __builtin_cpu_init();
+        return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") &&
+               __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#else
+        return true;
+#endif
+    }
+
     // True when a and b differ by at most pct percent of *each* of them
     // (the same "strong" comparison Boost.Test's BOOST_CHECK_CLOSE used).
     inline bool close_pct(double a, double b, double pct)

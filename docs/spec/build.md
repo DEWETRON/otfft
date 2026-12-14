@@ -49,7 +49,8 @@ Rules
 
 *   **BLD-10** `[done]` `-DOTFFT_WITH_AVX512=ON` (default OFF, 64 bit only) builds a fourth backend,
     `otfft_avx512`, from the same sources: GCC and Clang get `-mavx2 -mfma -mavx512f -mavx512dq
-    -mavx512vl`, MSVC `/arch:AVX512`; the Intel compiler stops with an error. The other backends
+    -mavx512vl -mprefer-vector-width=256` (without the last, GCC 15 emitted 512-bit stores in shared
+    `std::vector<complex_t>` instantiations that the linker then used for the other backends, D69), MSVC `/arch:AVX512`; the Intel compiler stops with an error. The other backends
     are not compiled with AVX-512. (D32.) (`otfft_backend_test: TestAvx512BackendUsesAvx512WithAvx2AndFma`
     and the `compiledWithAvx512` checks of the other backends; the GCC branch was built and tested, the
     Clang and MSVC branches were **not built**.)

@@ -72,7 +72,10 @@ namespace
         checkClassLengths("OTFFT_AVX2 TwoPhase", OTFFT_AVX2::OTFFT_TwoPhase::instance, min_log, max_log);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        checkClassLengths("OTFFT_AVX512 TwoPhase", OTFFT_AVX512::OTFFT_TwoPhase::instance, min_log, max_log);
+        if (OTFFT::test::runsAvx512())
+        {
+            checkClassLengths("OTFFT_AVX512 TwoPhase", OTFFT_AVX512::OTFFT_TwoPhase::instance, min_log, max_log);
+        }
 #endif
     }
 
@@ -286,7 +289,10 @@ namespace
         compareWholeArrays("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        compareWholeArrays("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        if (OTFFT::test::runsAvx512())
+        {
+            compareWholeArrays("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        }
 #endif
     }
 
@@ -302,7 +308,10 @@ namespace
         compareWholeArraysAligned("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        compareWholeArraysAligned("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        if (OTFFT::test::runsAvx512())
+        {
+            compareWholeArraysAligned("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        }
 #endif
     }
 
@@ -323,8 +332,11 @@ namespace
         else compareWholeArrays("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        if (aligned) compareWholeArraysAligned("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
-        else compareWholeArrays("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        if (OTFFT::test::runsAvx512())
+        {
+            if (aligned) compareWholeArraysAligned("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+            else compareWholeArrays("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        }
 #endif
     }
 
@@ -464,7 +476,7 @@ TEST_CASE("TestTwoPhaseStripWidth")
         CHECK(OTFFT_AVX2::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK(OTFFT_AVX512::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
 #endif
     }
 #endif
@@ -495,7 +507,7 @@ TEST_CASE("TestTwoPhaseStreamedStores")
         CHECK(OTFFT_AVX2::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK(OTFFT_AVX512::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+        if (OTFFT::test::runsAvx512()) CHECK(OTFFT_AVX512::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
 #endif
     }
 #endif
@@ -587,7 +599,8 @@ TEST_CASE("TestOneThreadTwoToTheTwentyThreeThroughTheFactory")
     types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2);
 #endif
 #ifdef OTFFT_WITH_AVX512
-    types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512);
+    // the factory throws for a backend the CPU cannot run
+    if (OTFFT::test::runsAvx512()) types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512);
 #endif
     for (OTFFT::OptimizationType type : types)
     {
@@ -639,7 +652,10 @@ TEST_CASE("TestTwoPhaseFwd0FromSeparateInput")
             checkFwd0From("OTFFT_AVX2", OTFFT_AVX2::OTFFT_TwoPhase::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX512
-            checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+            if (OTFFT::test::runsAvx512())
+            {
+                checkFwd0From("OTFFT_AVX512", OTFFT_AVX512::OTFFT_TwoPhase::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+            }
 #endif
         }
     }
@@ -692,8 +708,8 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         CHECK((OTFFT_AVX2::selectedAlgorithm(c.log_n) == 9) == (c.threads == 1 && c.log_n >= 23));   // FourStep (D63)
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
-        CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 9) == (c.threads == 1 && c.log_n >= 23));
+        if (OTFFT::test::runsAvx512()) CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (OTFFT::test::runsAvx512()) CHECK((OTFFT_AVX512::selectedAlgorithm(c.log_n) == 9) == (c.threads == 1 && c.log_n >= 23));
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::selectedAlgorithm(c.log_n) != 8);
@@ -731,7 +747,7 @@ TEST_CASE("TestTwoPhaseRealInnerFromTwoToTheEighteen")
         if (c.log_n == 23 && c.threads == 1) CHECK(OTFFT_AVX2::selectedRealInnerAlgorithm(c.log_n) == 9);   // FourStep
 #endif
 #ifdef OTFFT_WITH_AVX512
-        CHECK((OTFFT_AVX512::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
+        if (OTFFT::test::runsAvx512()) CHECK((OTFFT_AVX512::selectedRealInnerAlgorithm(c.log_n) == 8) == c.twoPhase);
 #endif
     }
     // a tuning file still wins
@@ -812,7 +828,10 @@ TEST_CASE("TestFourStepBins")
     checkClassLengths("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, 16, 20);
 #endif
 #ifdef OTFFT_WITH_AVX512
-    checkClassLengths("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, 16, 20);
+    if (OTFFT::test::runsAvx512())
+    {
+        checkClassLengths("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, 16, 20);
+    }
 #endif
 }
 
@@ -843,7 +862,10 @@ TEST_CASE("TestFourStepFwd0FromSeparateInput")
         checkFwd0From("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX512
-        checkFwd0From("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        if (OTFFT::test::runsAvx512())
+        {
+            checkFwd0From("OTFFT_AVX512 FourStep", OTFFT_AVX512::OTFFT_FourStep::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance, log_n);
+        }
 #endif
     }
 }
