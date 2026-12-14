@@ -1000,3 +1000,24 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept** as D72 (branch `perf/threaded-2p15`).
 *   **Open, 12 threads resident:** complex 131,072 (1.83), 100,000 (1.75), 524,288 (1.52); real 100,000 (1.80),
     262,144 (1.68), 131,072 (1.37): the real FFT's inner FFT of 2^16 and 2^17 gets DIF4 (D38), not TwoPhase.
+
+### 49. 2026-12-14, the real FFT's inner FFT of 2^16 and 2^17 with TwoPhase, 12 threads: refuted again
+
+*   **Why:** after D72 the largest 12-thread gaps of the real FFT are 131,072 and 262,144 with a resident input
+    (1.37 and 1.68 times FFTW). Their inner FFT of 2^16 and 2^17 gets DIF4 on one thread (D38); D44 to D71 have
+    changed the passes around it since iteration 18.
+*   **Probe** (`rprobe.cpp`, every inner algorithm by tuning file, 12 threads, resident, us): real 131,072 DIF4 263,
+    TwoPhase 232, SixStep 450, DIF16 / DIT16 554 to 567, DIF8 / DIT8 734 to 738; real 262,144 DIF4 555, TwoPhase
+    429, SixStep 1,045, the others 1,185 to 1,458.
+*   **Bench** (`otfft_bench --tuning`, TwoPhase at 2^16 and 2^17 against the built-in table, 12 threads, mean of 2
+    processes each), TwoPhase / table: real 131,072 1.371 fresh, 0.938 resident; real 262,144 1.130 fresh, 0.780
+    resident; DCT 131,072 1.735 / 1.742; DCT 262,144 1.060 / 1.197.
+*   **Result: refuted**, nothing changed. As in iteration 18: TwoPhase gains only when the data is already spread
+    over the cores. With an input written by one thread (fresh), and always in the DCT, whose own passes run on one
+    thread below 2^20, it loses up to 1.74x. The plan cannot know where the data will be.
+    Data: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/refuted-real-inner-twophase/`.
+*   **What it shows:** the 12-thread resident gaps that remain (complex 100,000 to 524,288, real 65,536 to
+    524,288) are the cases where FFTW's threads find the data in their own caches. Every change tried for them so far
+    (iterations 18, 19, 21, 49) traded the fresh input or the DCT for it.
+*   **Next:** with one thread, the real FFT's split at 2^19 to 2^21 and 1,000,000 (1.12 to 1.33), a redesign;
+    or complex 32,768 with threads (about 1.3 after D72): DIF8 on one thread against FFTW's threaded plan.
