@@ -121,6 +121,7 @@ namespace
         }
         for (int n : {5, 7, 8, 11, 13, 16384, 20160}) checkClass("mixed", mixed, n, false, wide);
     }
+
 }
 
 TEST_CASE("TestSerialClassesFwd0FromSeparateInput")
@@ -138,7 +139,9 @@ TEST_CASE("TestSerialClassesFwd0FromSeparateInput")
                  OTFFT_AVX2::OTFFT_AVXDIF16::instance, OTFFT_AVX2::OTFFT_MixedRadix::instance, true);
 #endif
 #ifdef OTFFT_WITH_AVX512
-    checkBackend("OTFFT_AVX512", OTFFT_AVX512::OTFFT_AVXDIF4::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance,
+    // the AVX-512 classes are called directly here, so the test itself must know whether the CPU runs them
+    if (OTFFT::test::runsAvx512())
+        checkBackend("OTFFT_AVX512", OTFFT_AVX512::OTFFT_AVXDIF4::instance, OTFFT_AVX512::OTFFT_AVXDIF8::instance,
                  OTFFT_AVX512::OTFFT_AVXDIF16::instance, OTFFT_AVX512::OTFFT_MixedRadix::instance, true);
 #endif
 }

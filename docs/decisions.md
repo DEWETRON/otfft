@@ -1511,3 +1511,21 @@ D68: The twiddle factor first in the multiply of the AVX radix-3, 5 and 7 core p
 *   **Limit:** one CPU (Ryzen 9 3900X, AVX2 backend); the AVX and AVX-512 backends get it unmeasured. The scalar
     passes (odd s, SSE2) are unchanged.
 *   **Revisit when:** the radix-5 butterfly itself is looked at (its `jxpz2` could fold into the sine constants).
+
+D69: The AVX-512 backend is compiled with `-mprefer-vector-width=256`
+---------------------------------------------------------------------
+*   **What:** `AVX512_FLAGS` in `CMakeLists.txt` (GCC and Clang) gets `-mprefer-vector-width=256`. The
+    tests that call the AVX-512 classes directly (`otfft_fwd0from_test.cpp`, `otfft_twophase_test.cpp`,
+    `otfft_twophasemixed_test.cpp`) run them only if the CPU has AVX512F, AVX512DQ, AVX512VL, AVX2 and FMA
+    (`OTFFT::test::runsAvx512`); they ran them unconditionally before, and the CI job passed or failed with the
+    CPU of the runner it got. Spec BLD-10.
+*   **Why:** on a CPU without AVX-512 (the GitHub Ubuntu runners, a Core Ultra 7 268V) `otfft.test` died with SIGILL
+    in `TestPowerOfTwoOneThread` at 2^20, in `std::vector<OTFFT::complex_t>::_M_default_append` called from
+    `OTFFT_AVX2::OTFFT_TwoPhase::FFT0::setup2`. That instantiation has the same mangled name in every backend
+    (`OTFFT::complex_t` is shared); the AVX-512 object file's copy used `vmovupd %zmm0` (GCC 15 prefers 512-bit
+    vectors with `-mavx512f`), and the linker kept that copy for all backends. With 256-bit vectors the copy is
+    harmless on AVX2 hardware. The CI job AVX-512 backend failed from PR #93 on.
+*   **Limit:** it relies on the compiler not using EVEX-only instructions in shared instantiations: 256-bit EVEX
+    code with `-mavx512vl` can still use `vmovdqu64` and registers above ymm15 in principle. Not seen; the proper
+    fix is internal linkage for the shared template instantiations, or a separate library per backend.
+*   **Revisit when:** a SIGILL on a CPU without AVX-512 shows up again in a non-AVX-512 backend.
