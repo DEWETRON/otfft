@@ -147,18 +147,51 @@ returns wrong results for some ([#16](https://github.com/DEWETRON/otfft/issues/1
 [#17](https://github.com/DEWETRON/otfft/issues/17)).
 
 # Benchmarks
-Complex FFT, one thread, equivalent MFLOPS (higher is better), AMD Ryzen 9
-3900X, GCC 15.2:
+Measured on 2026-12-14 against FFTW 3.3.10 (planned with `FFTW_MEASURE`) and PocketFFT, on an AMD Ryzen 9 3900X
+(Linux, GCC 15.2, OTFFT's AVX2 backend), with `otfft_bench`.
 
-| N | OTFFT | FFTW 3.3.10 | PocketFFT | KissFFT |
-| ---: | ---: | ---: | ---: | ---: |
-| 256 | 28,760 | 37,775 | 5,135 | 5,180 |
-| 4,096 | 23,500 | 27,356 | 7,409 | 5,914 |
-| 65,536 | 6,907 | 21,515 | 4,726 | 5,110 |
-| 1,048,576 | 5,346 | 8,176 | 3,095 | 2,256 |
+Time of one transform, one thread, complex FFT, data in the cache (µs, lower is better):
 
-Same test on a Windows notebook, Intel Core Ultra 7 268V, MSVC (FFTW not
-available there):
+| N | OTFFT | FFTW | PocketFFT |
+| ---: | ---: | ---: | ---: |
+| 1,024 | 1.6 | 1.4 | 7.2 |
+| 65,536 | 194 | 262 | 1,719 |
+| 1,048,576 | 9,822 | 12,116 | 44,026 |
+| 16,777,216 | 201,719 | 233,835 | 751,369 |
+
+OTFFT time / FFTW time, data in the cache (below 1: OTFFT is faster):
+
+| N | complex, 1 thread | real, 1 thread | DCT-II, 1 thread | complex, 12 threads | real, 12 threads | DCT-II, 12 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 0.98 | 0.93 | 0.46 | 0.19 | 0.17 | 0.11 |
+| 1,024 | 1.12 | 0.95 | 0.45 | 0.21 | 0.20 | 0.18 |
+| 4,096 | 0.90 | 0.93 | 0.44 | 0.55 | 0.45 | 0.31 |
+| 65,536 | 0.74 | 0.87 | 0.29 | 1.05 | 1.95¹ | 0.30 |
+| 100,000 | 0.84 | 0.96 | 0.26 | 1.75 | 1.80 | 0.31 |
+| 262,144 | 1.12 | 1.02 | 0.33 | 1.15 | 1.68 | 0.44 |
+| 1,048,576 | 0.81 | 1.12 | 0.58 | 0.77 | 0.69 | 0.34 |
+| 16,777,216 | 0.86 | 1.13 | 0.62 | 0.43 | 0.63 | 0.64 |
+
+¹ About 1.2 since D72, which was merged after this run.
+
+* **One thread:** the complex FFT is within 1.12x of FFTW at every length from 64 to 2^24, and faster at most
+  lengths from 4,096. The real FFT is within 1.10x at most lengths; it is slowest at 2^19 to 2^21 and 1,000,000
+  (up to 1.33x). The DCT-II is 1.6x to 3.8x faster than FFTW's. Prime lengths, which use Bluestein's algorithm,
+  are 1.8x to 2.6x faster.
+* **Against PocketFFT,** with one thread, OTFFT is 2.7x to 13x faster at every length from 64.
+* **12 threads:** from 2^20, OTFFT is faster than FFTW (complex 0.43 to 0.93, real 0.58 to 0.90, DCT-II 0.34 to
+  0.66). Below about 32,768, OTFFT runs on one thread, while FFTW's threaded plans pay for their threads, which is
+  why the ratios there are small. At 65,536 to 524,288 with the data already in every core's cache, FFTW is up to
+  1.8x faster; with data just written by one thread, OTFFT is within 1.10x there too.
+* Each number comes from one process per library, so single values can be off by 10 to 20%. Other CPUs and the
+  SSE2, AVX and AVX-512 backends were not measured in this run.
+
+The full table, with data just written by one thread as well, is in
+[docs/benchmarks.md](docs/benchmarks.md#gap-snapshot-against-fftw-after-d63-to-d71). How OTFFT got there, change by
+change, is in [docs/perf-loop.md](docs/perf-loop.md).
+
+An older run on a Windows notebook (Intel Core Ultra 7 268V, MSVC, 2026-11-24, before the performance work of
+2026-12; FFTW not available there), complex FFT, one thread, equivalent MFLOPS (higher is better):
 
 | N | OTFFT | PocketFFT | KissFFT |
 | ---: | ---: | ---: | ---: |
@@ -167,18 +200,8 @@ available there):
 | 65,536 | 13,639 | 4,717 | 6,346 |
 | 1,048,576 | 6,280 | 5,012 | 2,801 |
 
-OTFFT is the fastest of the three at every power of two on this machine; see
-[docs/benchmarks.md](docs/benchmarks.md#intel-core-ultra-7-268v-windows-msvc).
-
-* OTFFT is within 1.3x of FFTW up to N=16,384 and 1.3x to 26x faster than PocketFFT and KissFFT on powers of two. From N=65,536, FFTW is 1.6x to 3x faster.
-* The DCT-II is 1.1x to 1.9x faster than FFTW's up to N=262,144.
-* Lengths with factors 3, 5 and 7 are 2x to 11x slower than FFTW. (Measured before roadmap R1.4: lengths with a prime factor above 100 now use Bluestein's algorithm and are correct and far faster.)
-* The upstream claim that OTFFT is faster than FFTW at every length is **not reproduced** on this machine; the section [Comparison with the upstream benchmark](docs/benchmarks.md#comparison-with-the-upstream-benchmark) shows the two side by side.
-
-Method, caveats and all tables are in [docs/benchmarks.md](docs/benchmarks.md).
-The numbers come from two machines, each shared with other work, and vary by up to 30% for large sizes.
-To run them yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, then
-`build/Release/otfft_bench` (see the benchmarks page).
+To run the benchmarks yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, then `build/Release/otfft_bench` (see
+[docs/benchmarks.md](docs/benchmarks.md)).
 
 # Documentation
 * [docs/spec/](docs/spec/README.md): what the library does, rule by rule
