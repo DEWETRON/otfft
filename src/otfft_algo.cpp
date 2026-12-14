@@ -165,6 +165,11 @@ namespace OTFFT_NAMESPACE
             if (threaded && log_N >= Tuning::TWOPHASE_MIN_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG &&
                 (log_N >= 18 || (!realInner && omp_get_max_threads() >= 8)))
                 return 8;
+            // At 2^15 with several threads DIF8 (D72), which runs on one thread there (its OMP_THRESHOLD is 2^16):
+            // on a Ryzen 9 3900X (AVX2 backend) the table's DIT8 took 160 to 168 us with 2 to 24 threads and
+            // 165 us with one, DIF8 80 to 89 us (DIF4 91 to 101, SixStep 128 to 169).
+            if (threaded && log_N == 15)
+                return 3;
             // and with one thread from 2^20 to 2^22 (D43): on a Ryzen 9 3900X (AVX2 backend) it needs
             // 0.79-0.83 of the time of DIF8 at 2^20 and 2^21 and 0.61-0.63 of DIF16 at 2^22: each phase
             // works on child FFTs that fit in the cache, where the table's radix 8 and 16 make one pass

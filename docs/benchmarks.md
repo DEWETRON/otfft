@@ -4822,3 +4822,34 @@ complex 1,024 (1.12 resident) and 262,144 (1.07 / 1.12). Below 1,000: real 4 and
 closed (complex 0.43 to 0.93, real 0.58 to 0.90, DCT 0.34 to 0.66).
 
 Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/fftw-snapshot/` (`LIBRARY-tT.csv`; the one-thread logs).
+
+DIF8 at 2^15 with several threads (D72)
+---------------------------------------
+
+With more than one thread the threaded table gave 2^15 DIT8, which on the Ryzen took about twice the time of DIF8,
+the serial table's choice. Ryzen 9 3900X, Linux, GCC 15.2.0, 2026-12-14: master `2350449` against the branch,
+`benchmarks/ab.py`, 20 processes per variant and state, `--states scatter,contiguous --max-load 2.5`, `--kinds
+complex,real,dct --sizes pow2all --min-n 16384 --max-n 131072 --lib OTFFT-avx2 --input fresh,resident`, with
+`--threads 12` and `--threads 4`. 160 processes, all exit 0, 18 minutes.
+
+Ratio of the medians D72 / master, fresh / resident; below 1 is faster; every "faster" row had all 20 processes
+of D72 faster than all 20 of master:
+
+| kind | N | threads | scatter | contiguous |
+| --- | ---: | ---: | --- | --- |
+| complex | 32,768 | 12 | 0.537 / 0.518 | 0.547 / 0.534 |
+| complex | 32,768 | 4 | 0.546 / 0.532 | 0.538 / 0.525 |
+| real | 65,536 | 12 | 0.620 / 0.605 | 0.639 / 0.628 |
+| real | 65,536 | 4 | 0.636 / 0.620 | 0.628 / 0.611 |
+| others (complex, real, DCT 16,384 to 131,072) | | 12, 4 | 0.987 to 1.028, same or unclear | |
+
+Complex 32,768 with 12 threads, resident: 166 to 84 us (FFTW in the last snapshot: 64 us, so about 1.3 instead of
+2.66). Real 65,536: 196 to 119 us (FFTW about 100 us).
+
+Probe at 2^15 (`probe.cpp`, tuning files, median of blocks of 20 calls, us), 12 threads: DIF4 94, DIT4 95, DIF8 82,
+DIT8 162, DIF16 196, DIT16 196, SixStep 136. With 2 to 24 threads DIT8 160 to 168, DIF8 80 to 89. Over 64 input
+offsets (`offset-map.txt`, one thread, steps of 64 bytes): DIT8 86 to 101 us and 164 us at one offset, DIF8 73 to
+94 us.
+
+Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/threaded-2p15/` (`summary-t12.md`, `summary-t4.md`,
+the process CSVs, `probe.cpp`, `offset-map.txt`).
