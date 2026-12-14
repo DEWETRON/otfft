@@ -971,3 +971,20 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept** as D71 (branch `perf/rfft-inv-split`).
 *   **Open, one thread:** the DIT classes' copy (real 64, 8,192), real 2^19 to 2^21 and 2^24; `otfft_bench` could
     time the inverse functions.
+
+### 47. 2026-12-14, gap snapshot against FFTW after D63 to D71
+
+*   **Run:** as iteration 37, on master `3c21a7f`. Table: `docs/benchmarks.md`, "Gap snapshot against FFTW after
+    D63 to D71".
+*   **Confirmed:** with one thread complex 2^23 / 2^24 1.42 / 1.38 to 0.94 / 0.87 (D63), real 2^24 1.55 to 1.13;
+    complex 1,000 1.30 to 0.98, 3,000 1.29 to 1.03, 10,080 1.11 to 0.92 (D64, D65, D68); real 1,000 to 16,384 1.10
+    to 1.29 down to 0.92 to 1.00, 100,000 1.21 to 0.96 (D66, D67). Lengths at 1.10 or more: 29 to 12 with one
+    thread, 17 to 14 with 12 threads.
+*   **Open, ranked** (OTFFT / FFTW, worst of fresh / resident):
+    *   12 threads, resident, middle lengths: complex 32,768 2.66, real 65,536 1.95, complex 131,072 1.83, real
+        100,000 1.80, complex 100,000 1.75, real 262,144 1.68, complex 524,288 1.52, real 131,072 1.37
+    *   1 thread: real 1,000,000 1.33, real 2^19 1.29, 2^20 / 2^21 1.23 / 1.22 (the split); real 480 1.18; real
+        8,192 1.14 (DIT copy); real 2^24 1.13; complex 1,024 1.12, 262,144 1.12
+    *   below 1,000: real 4 and 8 1.27 to 1.39, DCT 8 2.13
+*   **Next:** the 12-thread resident middle lengths are now the largest gaps; with one thread, the real FFT's split
+    at 2^19 to 2^21 and 1,000,000.
