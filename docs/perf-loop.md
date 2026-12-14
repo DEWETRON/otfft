@@ -943,3 +943,17 @@ Started on request after the summary above, as the "larger design change" named 
 *   **Result: kept** as D68 (branch `perf/mixed-twiddle-order`). Complex 3,000 against FFTW about 1.03 (estimate).
 *   **Open, one thread:** the radix-5 butterfly (`jxpz2`), the DIT classes' copy (real 64, 8,192), the inverse
     split, real 2^19 to 2^21 and 2^24.
+
+### 45. 2026-12-14, the j of the radix-3, 5 and 7 butterflies folded into the sine constants
+
+*   **Why:** after D68 the radix-5 butterfly still multiplied b1 and b2 by j with `jxpz2`, a sign flip (XOR) and
+    a shuffle each.
+*   **Change (prototype):** swap the differences d1, d2 instead of b1, b2 and use the sine constants as (-s, s)
+    pairs, so the products are already j*b. The shuffles stay, the XORs go (2 per radix-5 butterfly, 1 for radix
+    3, 3 for radix 7); a sign flip is exact, so the results would not change.
+*   **Probe:** one thread, pinned, best of 3 alternating runs per binary: complex 1,000 0.965, 3,000 0.968, 10,080
+    0.965, 100,000 0.961; real 1,000 0.970, 3,000 0.966, 10,080 0.961; complex 480 0.999 and 1,024 1.001
+    (unchanged code).
+*   **Result: reverted.** A steady 3 to 4% is below the keep rule's 5%; no A/B was run.
+*   **Open, one thread:** the DIT classes' copy (real 64, 8,192), the inverse split, real 2^19 to 2^21 and 2^24.
+    The butterfly change could be revisited together with another change to the same passes.
