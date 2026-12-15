@@ -13,6 +13,12 @@
 #ifndef otfft_avxdit16exp_h
 #define otfft_avxdit16exp_h
 
+// The stages with s >= 16 take n and s at run time on the SSE2, AVX and AVX2 backends (D75, D77): one kernel
+// per direction instead of one per (n,s). AVX-512 keeps the compile-time kernels.
+#if defined(USE_SSE2) || defined(USE_AVX) || defined(USE_AVX2)
+#define OTFFT_DIT16_RT_EXP
+#endif
+
 namespace OTFFT_NAMESPACE {
 
 namespace OTFFT_AVXDIT16exp { /////////////////////////////////////////////////
@@ -201,8 +207,8 @@ template <int n, int s> struct fwdcore
     }
 };
 
-#ifdef USE_SSE2
-// SSE2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+#ifdef OTFFT_DIT16_RT_EXP
+// SSE2, AVX, AVX2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
 // (n,s) (D75). Same expressions as fwdcore<n,s>, hence the same results.
 struct fwdcore_rt
 {
@@ -382,7 +388,7 @@ struct fwdcore_rt
         }
     }
 };
-#endif // USE_SSE2
+#endif // OTFFT_DIT16_RT_EXP
 
 template <int N> struct fwdcore<N,1>
 {
@@ -831,7 +837,7 @@ template <int n, int s> struct fwdcore_sel
 {
     void operator()(complex_vector x, complex_vector y) const noexcept
     {
-#ifdef USE_SSE2
+#ifdef OTFFT_DIT16_RT_EXP
         fwdcore_rt{n,s}(x, y);
 #else
         fwdcore<n,s>()(x, y);
@@ -1065,8 +1071,8 @@ template <int n, int s> struct invcore
     }
 };
 
-#ifdef USE_SSE2
-// SSE2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+#ifdef OTFFT_DIT16_RT_EXP
+// SSE2, AVX, AVX2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
 // (n,s) (D75). Same expressions as invcore<n,s>, hence the same results.
 struct invcore_rt
 {
@@ -1246,7 +1252,7 @@ struct invcore_rt
         }
     }
 };
-#endif // USE_SSE2
+#endif // OTFFT_DIT16_RT_EXP
 
 template <int N> struct invcore<N,1>
 {
@@ -1695,7 +1701,7 @@ template <int n, int s> struct invcore_sel
 {
     void operator()(complex_vector x, complex_vector y) const noexcept
     {
-#ifdef USE_SSE2
+#ifdef OTFFT_DIT16_RT_EXP
         invcore_rt{n,s}(x, y);
 #else
         invcore<n,s>()(x, y);
