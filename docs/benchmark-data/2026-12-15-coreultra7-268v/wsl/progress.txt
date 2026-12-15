@@ -1,0 +1,20 @@
+13:57:40 start OTFFT-avx2 t1
+13:59:27 end OTFFT-avx2 t1 exit 0
+13:59:27 start OTFFT-avx t1
+14:01:45 end OTFFT-avx t1 exit 0
+14:01:45 start OTFFT-sse2 t1
+14:03:33 end OTFFT-sse2 t1 exit 0
+14:03:33 start PocketFFT t1
+14:04:46 end PocketFFT t1 exit 0
+14:04:46 start FFTW-measure t1
+14:33:49 end FFTW-measure t1 exit 0
+14:33:49 start OTFFT-avx2 t8
+14:34:21 end OTFFT-avx2 t8 exit 0
+14:34:21 start OTFFT-avx t8
+14:35:12 end OTFFT-avx t8 exit 0
+14:35:12 start OTFFT-sse2 t8
+14:35:48 end OTFFT-sse2 t8 exit 0
+14:35:48 start PocketFFT t8
+14:36:01 end PocketFFT t8 exit 0
+14:36:01 start FFTW-measure t8
+14:57:26 end FFTW-measure t8 exit 0
