@@ -1685,3 +1685,18 @@ D76: AVX and AVX2 DIF16 take n and s at run time too
     (`otfft_exp_test.cpp`, AVX and AVX2 at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests).
 *   **Revisit when:** the AVX loss matters (keep AVX2 only by dropping `USE_AVX` from the macro), or DIT16 is wanted
     the same way (about 385 s and 437 s for AVX and AVX2).
+
+D77: AVX and AVX2 DIT16 take n and s at run time too
+-----------------------------------------------------------------------------
+*   **What:** as D76 for DIT16: `otfft_avxdit16exp.h` uses `fwdcore_rt`, `invcore_rt` and the `*core_sel` selectors when
+    `OTFFT_DIT16_RT_EXP` is set, for `USE_SSE2`, `USE_AVX` and `USE_AVX2`. AVX-512 keeps the compile-time kernels.
+    No result changes.
+*   **Why:** after D76 AVX and AVX2 `dit16` were the largest files left of those two backends, 385 s and 437 s of CPU
+    time.
+*   **Result:** VS 2026, each file alone, one run on an idle machine: AVX `dit16` 24 s of CPU time (12 s wall) against
+    385 s; AVX2 28 s (14 s) against 437 s. Run time, GCC 15 in WSL, `otfft_bench` complex, one thread, DIT16 forced by a
+    tuning file at 2^18, 2^20 and 2^22 (3 runs each): no difference beyond the noise on AVX or AVX2.
+*   **Limit:** the run-time cost was measured with GCC on one CPU, not with MSVC. The CI job time was not measured
+    before merging. Tests: `TestAvxRuntimeDit16LargeOneThread` and `...FourThreads` (`otfft_exp_test.cpp`, AVX and
+    AVX2 at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests). No mutation check was done for the AVX path.
+*   **Revisit when:** a run-time loss shows on MSVC.
