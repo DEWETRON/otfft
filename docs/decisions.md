@@ -1669,3 +1669,19 @@ D75: SSE2 radix-16 exp stages take n and s at run time
     theta by 0.5% fails them (a change of 1 in N does not: below the tolerance).
 *   **Revisit when:** a run-time loss shows on MSVC, or the same is wanted for AVX (there the compile time is
     about 330 s per file and not the limit).
+
+D76: AVX and AVX2 DIF16 take n and s at run time too
+-----------------------------------------------------------------------------
+*   **What:** the run-time kernels of D75 (`fwdcore_rt`, `invcore_rt`, `fwdcore_sel`, `invcore_sel`) are used by DIF16 on
+    the AVX and AVX2 backends as well as SSE2; `otfft_avxdif16exp.h` selects them with `OTFFT_DIF16_RT_EXP`, set for
+    `USE_SSE2`, `USE_AVX` and `USE_AVX2`. DIT16 stays as in D75 (SSE2 only) and AVX-512 keeps the compile-time kernels.
+    No result changes.
+*   **Why:** D75 left AVX and AVX2 `dif16` at 328 s and 350 s of CPU time, the largest files after the SSE2 ones.
+*   **Result:** VS 2026, each file alone, one run on an idle machine: AVX `dif16` 24 s of CPU time (12 s wall) against
+    328 s; AVX2 24 s (12 s) against 350 s. Run time, GCC 15 in WSL, `otfft_bench` complex, one thread, DIF16 forced by a
+    tuning file at 2^18, 2^20 and 2^22 (3 runs each): AVX about 3 to 5% slower, AVX2 within the noise.
+*   **Limit:** the run-time cost was measured with GCC on one CPU, not with MSVC, and the AVX loss is real but small.
+    The CI job time was not measured before merging. Tests: `TestAvxRuntimeDif16LargeOneThread` and `...FourThreads`
+    (`otfft_exp_test.cpp`, AVX and AVX2 at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests).
+*   **Revisit when:** the AVX loss matters (keep AVX2 only by dropping `USE_AVX` from the macro), or DIT16 is wanted
+    the same way (about 385 s and 437 s for AVX and AVX2).
