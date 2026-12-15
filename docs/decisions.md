@@ -1603,3 +1603,27 @@ D72: DIF8 at 2^15 with several threads (AVX2, AVX-512)
     measured, so unchanged. DIT8's slow placement was not explained (its work buffer against the input is the
     likely cause, not checked); the serial table has DIT8 at 2^12, not looked at.
 *   **Revisit when:** the threaded table is tuned again (`tools/ffttune`), or DIT8's slow placement is understood.
+D73: DIF16 and DIT16 instantiate only the lengths that reach each dispatcher
+------------------------------------------------------------------------------
+*   **What:** the `omp` dispatchers (`otfft_avxdif16omp.h`, `otfft_avxdit16omp.h`) have cases for 2^15 to 2^17
+    (DIT16: 2^14 to 2^17) and the `exp` dispatchers (`otfft_avxdif16exp.h`, `otfft_avxdit16exp.h`) for 2^18 to 2^24.
+    Before, each of them had a case for every length from 2^1 to 2^24. `static_assert`s in
+    `otfft_algo_dif16.cpp` and `otfft_algo_dit16.cpp` fail the build if `EXP_THRESHOLD` is not 2^18 or `OMP_THRESHOLD`
+    is below the first omp case. No result changes: the removed cases could not be reached.
+*   **Why:** the MSVC job on master took 95 minutes (run 49330862908). Compiled one at a time (VS 2026, SSE2 backend),
+    `otfft_algo_dif16.cpp` and `otfft_algo_dit16.cpp` needed 563 s and 486 s of wall time and 2,201 s and 1,897 s of
+    CPU time, 86% of the CPU time of all the algorithm files of that backend. `cl /Bt+ /d2cgsummary`: 1.5 s in the
+    front end, 543 s in the code generator, 1,678 functions, the slowest `OTFFT_AVXDIF16exp::fwdcore<N,16>` and
+    `invcore<N,16>` at about 25 s each (36,000 instructions) for lengths that never reach them.
+*   **Result:** `dif16` 1,282 s and `dit16` 1,056 s of CPU time (336 s and 277 s of wall time), 42% and 44% less.
+    Tried and not kept: splitting the member functions of each file over three translation units (each part took
+    545 s, the shared kernels were generated again in every part), and cutting the cases of the serial switches from
+    2^15 (DIT16: 2^14) up, which are reachable only with `DO_SINGLE_THREAD` (A/B, idle machine, `dif16`, two rounds:
+    1,258 s against 1,310 to 1,320 s of CPU time, 4 to 5%, not worth the `#ifdef`s). The 95-minute CI job is the
+    check: the runner was not run with the change before merging.
+*   **Limit:** only SSE2 was timed, on one machine with VS 2026; AVX and AVX2 were not. Tests:
+    `TestRadix16LowLengthsOneThread` and `TestRadix16LowLengthsFourThreads` (`otfft_exp_test.cpp`, 2^1 to 2^17 for DIF16
+    and DIT16 on SSE2, AVX and AVX2); with the case for 2^16 removed from the DIF16 omp dispatcher, two test cases
+    failed (36 checks).
+*   **Revisit when:** a threshold changes (the `static_assert`s say so), or the MSVC job is slow again: DIF8 and DIT8
+    (about 80 s each) have the same all-lengths dispatchers.

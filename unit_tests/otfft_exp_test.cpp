@@ -17,6 +17,25 @@ namespace
     checkClassLengths(#NS " DIF16", NS::OTFFT_AVXDIF16::instance, 18, 21);                   \
     checkClassLengths(#NS " DIT16", NS::OTFFT_AVXDIT16::instance, 18, 21);
 
+    // DIF16 and DIT16 below the exp kernels (D73): the serial switch, then the omp kernels (2^15 to 2^17, from
+    // 2^14 for DIT16), whose dispatchers have cases only for the lengths that reach them
+#define OTFFT_RADIX16_LOW_BACKEND(NS)                                                        \
+    checkClassLengths(#NS " DIF16", NS::OTFFT_AVXDIF16::instance, 1, 17);                    \
+    checkClassLengths(#NS " DIT16", NS::OTFFT_AVXDIT16::instance, 1, 17);
+
+    void checkLowLengths()
+    {
+#ifdef OTFFT_WITH_SSE2
+        OTFFT_RADIX16_LOW_BACKEND(OTFFT_SSE2)
+#endif
+#ifdef OTFFT_WITH_AVX
+        OTFFT_RADIX16_LOW_BACKEND(OTFFT_AVX)
+#endif
+#ifdef OTFFT_WITH_AVX2
+        OTFFT_RADIX16_LOW_BACKEND(OTFFT_AVX2)
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -44,6 +63,18 @@ TEST_CASE("TestExpKernelsFourThreads")
 {
     ClassTestThreads threads(4);
     checkAllBackends();
+}
+
+TEST_CASE("TestRadix16LowLengthsOneThread")
+{
+    ClassTestThreads threads(1);
+    checkLowLengths();
+}
+
+TEST_CASE("TestRadix16LowLengthsFourThreads")
+{
+    ClassTestThreads threads(4);
+    checkLowLengths();
 }
 
 }

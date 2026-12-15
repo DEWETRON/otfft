@@ -29,6 +29,11 @@ namespace OTFFT_NAMESPACE
 {
     namespace OTFFT_AVXDIF16
     {
+        // The dispatchers of otfft_avxdif16omp.h and otfft_avxdif16exp.h have cases only for the lengths that reach them
+        // (D73): 2^15 to 2^17 for omp, 2^18 and up for exp. Another threshold needs more cases there.
+        static_assert(EXP_THRESHOLD == (1 << 18), "the omp and exp dispatchers have cases for 2^15..2^17 and 2^18..2^24 only");
+        static_assert(OMP_THRESHOLD >= (1 << 15), "the omp dispatchers have cases from 2^15 only");
+
         struct FFT0 : FFT_IF
         {
             int N, log_N;
