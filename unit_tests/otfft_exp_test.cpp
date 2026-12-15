@@ -86,6 +86,25 @@ namespace
 #endif
     }
 
+    // DIF8 and DIT8 run the exp stages through the run-time kernel on SSE2, AVX and AVX2 (D78); 2^22 and 2^23
+    // add the largest stage counts to the 2^18 to 2^21 of checkAllBackends
+#define OTFFT_RADIX8_LARGE_BACKEND(NS)                                                       \
+    checkClassLengths(#NS " DIF8", NS::OTFFT_AVXDIF8::instance, 22, 23);                     \
+    checkClassLengths(#NS " DIT8", NS::OTFFT_AVXDIT8::instance, 22, 23);
+
+    void checkRadix8Large()
+    {
+#ifdef OTFFT_WITH_SSE2
+        OTFFT_RADIX8_LARGE_BACKEND(OTFFT_SSE2)
+#endif
+#ifdef OTFFT_WITH_AVX
+        OTFFT_RADIX8_LARGE_BACKEND(OTFFT_AVX)
+#endif
+#ifdef OTFFT_WITH_AVX2
+        OTFFT_RADIX8_LARGE_BACKEND(OTFFT_AVX2)
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -173,6 +192,18 @@ TEST_CASE("TestAvxRuntimeDit16LargeFourThreads")
 {
     ClassTestThreads threads(4);
     checkAvxDit16Large();
+}
+
+TEST_CASE("TestRadix8LargeOneThread")
+{
+    ClassTestThreads threads(1);
+    checkRadix8Large();
+}
+
+TEST_CASE("TestRadix8LargeFourThreads")
+{
+    ClassTestThreads threads(4);
+    checkRadix8Large();
 }
 
 }

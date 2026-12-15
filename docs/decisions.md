@@ -1700,3 +1700,22 @@ D77: AVX and AVX2 DIT16 take n and s at run time too
     before merging. Tests: `TestAvxRuntimeDit16LargeOneThread` and `...FourThreads` (`otfft_exp_test.cpp`, AVX and
     AVX2 at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests). No mutation check was done for the AVX path.
 *   **Revisit when:** a run-time loss shows on MSVC.
+
+D78: DIF8 and DIT8 take n and s at run time on SSE2, AVX and AVX2
+-----------------------------------------------------------------------------
+*   **What:** as D75 to D77 for the radix-8 classes: the generic exp stages (`s` of 8 and more) of DIF8 and DIT8, forward
+    and inverse, run through `fwdcore_rt` and `invcore_rt` (`otfft_avxdif8exp.h`, `otfft_avxdit8exp.h`), selected by
+    `fwdcore_sel` and `invcore_sel` when `OTFFT_DIF8_RT_EXP` or `OTFFT_DIT8_RT_EXP` is set, for `USE_SSE2`, `USE_AVX`
+    and `USE_AVX2`. `s == 1` keeps the compile-time kernel; AVX-512 keeps the compile-time kernels. No result changes.
+*   **Why:** after D77 these were the largest files left (SSE2 171 s and 155 s of CPU time). A profile with
+    `/d2cgsummary` showed 2,000 functions per file, the 20 slowest all exp cores (about 2 s and 7,200 instructions
+    each), 44 `fwdcore` and 44 `invcore` per file.
+*   **Result:** VS 2026, each file alone, one run on an idle machine, CPU time (wall) before and after: SSE2 `dif8`
+    171 s (46 s) to 41 s (14 s), `dit8` 155 s (44 s) to 35 s (12 s); AVX and AVX2, `dif8` and `dit8`, about 35 s to 11 s
+    (6 s wall) each. Run time, GCC 15 in WSL, `otfft_bench` complex, one thread, DIF8 and DIT8 forced by a tuning file
+    at 2^18, 2^20 and 2^22 on each of the three backends (3 runs each, best of each): between -10% and +3%, mixed in
+    sign; DIT8 mostly faster.
+*   **Limit:** the run-time cost was measured with GCC on one CPU, not with MSVC. The CI job time was not measured
+    before merging. Tests: `TestRadix8LargeOneThread` and `...FourThreads` (`otfft_exp_test.cpp`, DIF8 and DIT8 on the
+    three backends at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests). No mutation check was done.
+*   **Revisit when:** a run-time loss shows on MSVC.
