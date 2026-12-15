@@ -170,6 +170,158 @@ template <int n, int s> struct fwdcore
     }
 };
 
+#ifdef USE_SSE2
+// SSE2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+// (n,s) (D75). Same expressions as fwdcore<n,s>, hence the same results.
+struct fwdcore_rt
+{
+    const int n;
+    const int s;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N  = n*s;
+        const int N0 = 0;
+        const int N1 = N/16;
+        const int N2 = N1*2;
+        const int N3 = N1*3;
+        const int N4 = N1*4;
+        const int N5 = N1*5;
+        const int N6 = N1*6;
+        const int N7 = N1*7;
+        const int N8 = N1*8;
+        const int N9 = N1*9;
+        const int Na = N1*10;
+        const int Nb = N1*11;
+        const int Nc = N1*12;
+        const int Nd = N1*13;
+        const int Ne = N1*14;
+        const int Nf = N1*15;
+        const int Ni = N1/16;
+        const int h  = s/16;
+        const double theta = -2*M_PI/N;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < Ni; i++) {
+            const int p = i / h;
+            const int q = i % h * 16;
+            const int sp   = s*p;
+            const int s16p = 16*sp;
+            complex_vector xq_sp   = x + q + sp;
+            complex_vector yq_s16p = y + q + s16p;
+
+            const bmm w1p = duppz17(expj(theta*sp));
+
+            const bmm x0  = getpz16(xq_sp+N0);
+            const bmm x1  = getpz16(xq_sp+N1);
+            const bmm x2  = getpz16(xq_sp+N2);
+            const bmm x3  = getpz16(xq_sp+N3);
+            const bmm x4  = getpz16(xq_sp+N4);
+            const bmm x5  = getpz16(xq_sp+N5);
+            const bmm x6  = getpz16(xq_sp+N6);
+            const bmm x7  = getpz16(xq_sp+N7);
+            const bmm x8  = getpz16(xq_sp+N8);
+            const bmm x9  = getpz16(xq_sp+N9);
+            const bmm xa  = getpz16(xq_sp+Na);
+            const bmm xb  = getpz16(xq_sp+Nb);
+            const bmm xc  = getpz16(xq_sp+Nc);
+            const bmm xd  = getpz16(xq_sp+Nd);
+            const bmm xe  = getpz16(xq_sp+Ne);
+            const bmm xf  = getpz16(xq_sp+Nf);
+
+            const bmm a08 = addpz16(x0, x8); const bmm s08 = subpz16(x0, x8);
+            const bmm a4c = addpz16(x4, xc); const bmm s4c = subpz16(x4, xc);
+            const bmm a2a = addpz16(x2, xa); const bmm s2a = subpz16(x2, xa);
+            const bmm a6e = addpz16(x6, xe); const bmm s6e = subpz16(x6, xe);
+            const bmm a19 = addpz16(x1, x9); const bmm s19 = subpz16(x1, x9);
+            const bmm a5d = addpz16(x5, xd); const bmm s5d = subpz16(x5, xd);
+            const bmm a3b = addpz16(x3, xb); const bmm s3b = subpz16(x3, xb);
+            const bmm a7f = addpz16(x7, xf); const bmm s7f = subpz16(x7, xf);
+
+            const bmm js4c = jxpz16(s4c);
+            const bmm js6e = jxpz16(s6e);
+            const bmm js5d = jxpz16(s5d);
+            const bmm js7f = jxpz16(s7f);
+
+            const bmm a08p1a4c = addpz16(a08, a4c); const bmm s08mjs4c = subpz16(s08, js4c);
+            const bmm a08m1a4c = subpz16(a08, a4c); const bmm s08pjs4c = addpz16(s08, js4c);
+            const bmm a2ap1a6e = addpz16(a2a, a6e); const bmm s2amjs6e = subpz16(s2a, js6e);
+            const bmm a2am1a6e = subpz16(a2a, a6e); const bmm s2apjs6e = addpz16(s2a, js6e);
+            const bmm a19p1a5d = addpz16(a19, a5d); const bmm s19mjs5d = subpz16(s19, js5d);
+            const bmm a19m1a5d = subpz16(a19, a5d); const bmm s19pjs5d = addpz16(s19, js5d);
+            const bmm a3bp1a7f = addpz16(a3b, a7f); const bmm s3bmjs7f = subpz16(s3b, js7f);
+            const bmm a3bm1a7f = subpz16(a3b, a7f); const bmm s3bpjs7f = addpz16(s3b, js7f);
+
+            const bmm w8_s2amjs6e = w8xpz16(s2amjs6e);
+            const bmm  j_a2am1a6e =  jxpz16(a2am1a6e);
+            const bmm v8_s2apjs6e = v8xpz16(s2apjs6e);
+
+            const bmm a08p1a4c_p1_a2ap1a6e = addpz16(a08p1a4c,    a2ap1a6e);
+            const bmm s08mjs4c_pw_s2amjs6e = addpz16(s08mjs4c, w8_s2amjs6e);
+            const bmm a08m1a4c_mj_a2am1a6e = subpz16(a08m1a4c,  j_a2am1a6e);
+            const bmm s08pjs4c_mv_s2apjs6e = subpz16(s08pjs4c, v8_s2apjs6e);
+            const bmm a08p1a4c_m1_a2ap1a6e = subpz16(a08p1a4c,    a2ap1a6e);
+            const bmm s08mjs4c_mw_s2amjs6e = subpz16(s08mjs4c, w8_s2amjs6e);
+            const bmm a08m1a4c_pj_a2am1a6e = addpz16(a08m1a4c,  j_a2am1a6e);
+            const bmm s08pjs4c_pv_s2apjs6e = addpz16(s08pjs4c, v8_s2apjs6e);
+
+            const bmm w8_s3bmjs7f = w8xpz16(s3bmjs7f);
+            const bmm  j_a3bm1a7f =  jxpz16(a3bm1a7f);
+            const bmm v8_s3bpjs7f = v8xpz16(s3bpjs7f);
+
+            const bmm a19p1a5d_p1_a3bp1a7f = addpz16(a19p1a5d,    a3bp1a7f);
+            const bmm s19mjs5d_pw_s3bmjs7f = addpz16(s19mjs5d, w8_s3bmjs7f);
+            const bmm a19m1a5d_mj_a3bm1a7f = subpz16(a19m1a5d,  j_a3bm1a7f);
+            const bmm s19pjs5d_mv_s3bpjs7f = subpz16(s19pjs5d, v8_s3bpjs7f);
+            const bmm a19p1a5d_m1_a3bp1a7f = subpz16(a19p1a5d,    a3bp1a7f);
+            const bmm s19mjs5d_mw_s3bmjs7f = subpz16(s19mjs5d, w8_s3bmjs7f);
+            const bmm a19m1a5d_pj_a3bm1a7f = addpz16(a19m1a5d,  j_a3bm1a7f);
+            const bmm s19pjs5d_pv_s3bpjs7f = addpz16(s19pjs5d, v8_s3bpjs7f);
+
+            const bmm h1_s19mjs5d_pw_s3bmjs7f = h1xpz16(s19mjs5d_pw_s3bmjs7f);
+            const bmm w8_a19m1a5d_mj_a3bm1a7f = w8xpz16(a19m1a5d_mj_a3bm1a7f);
+            const bmm h3_s19pjs5d_mv_s3bpjs7f = h3xpz16(s19pjs5d_mv_s3bpjs7f);
+            const bmm  j_a19p1a5d_m1_a3bp1a7f =  jxpz16(a19p1a5d_m1_a3bp1a7f);
+            const bmm hd_s19mjs5d_mw_s3bmjs7f = hdxpz16(s19mjs5d_mw_s3bmjs7f);
+            const bmm v8_a19m1a5d_pj_a3bm1a7f = v8xpz16(a19m1a5d_pj_a3bm1a7f);
+            const bmm hf_s19pjs5d_pv_s3bpjs7f = hfxpz16(s19pjs5d_pv_s3bpjs7f);
+
+            const bmm w2p = mulpz16(w1p,w1p);
+            const bmm w3p = mulpz16(w1p,w2p);
+            const bmm w4p = mulpz16(w2p,w2p);
+            const bmm w5p = mulpz16(w2p,w3p);
+            const bmm w6p = mulpz16(w3p,w3p);
+            const bmm w7p = mulpz16(w3p,w4p);
+            const bmm w8p = mulpz16(w4p,w4p);
+            const bmm w9p = mulpz16(w4p,w5p);
+            const bmm wap = mulpz16(w5p,w5p);
+            const bmm wbp = mulpz16(w5p,w6p);
+            const bmm wcp = mulpz16(w6p,w6p);
+            const bmm wdp = mulpz16(w6p,w7p);
+            const bmm wep = mulpz16(w7p,w7p);
+            const bmm wfp = mulpz16(w7p,w8p);
+
+            setpz16(yq_s16p+s*0x0,              addpz16(a08p1a4c_p1_a2ap1a6e,    a19p1a5d_p1_a3bp1a7f));
+            setpz16(yq_s16p+s*0x1, mulpz16(w1p, addpz16(s08mjs4c_pw_s2amjs6e, h1_s19mjs5d_pw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0x2, mulpz16(w2p, addpz16(a08m1a4c_mj_a2am1a6e, w8_a19m1a5d_mj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0x3, mulpz16(w3p, addpz16(s08pjs4c_mv_s2apjs6e, h3_s19pjs5d_mv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0x4, mulpz16(w4p, subpz16(a08p1a4c_m1_a2ap1a6e,  j_a19p1a5d_m1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0x5, mulpz16(w5p, subpz16(s08mjs4c_mw_s2amjs6e, hd_s19mjs5d_mw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0x6, mulpz16(w6p, subpz16(a08m1a4c_pj_a2am1a6e, v8_a19m1a5d_pj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0x7, mulpz16(w7p, subpz16(s08pjs4c_pv_s2apjs6e, hf_s19pjs5d_pv_s3bpjs7f)));
+
+            setpz16(yq_s16p+s*0x8, mulpz16(w8p, subpz16(a08p1a4c_p1_a2ap1a6e,    a19p1a5d_p1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0x9, mulpz16(w9p, subpz16(s08mjs4c_pw_s2amjs6e, h1_s19mjs5d_pw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0xa, mulpz16(wap, subpz16(a08m1a4c_mj_a2am1a6e, w8_a19m1a5d_mj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0xb, mulpz16(wbp, subpz16(s08pjs4c_mv_s2apjs6e, h3_s19pjs5d_mv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0xc, mulpz16(wcp, addpz16(a08p1a4c_m1_a2ap1a6e,  j_a19p1a5d_m1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0xd, mulpz16(wdp, addpz16(s08mjs4c_mw_s2amjs6e, hd_s19mjs5d_mw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0xe, mulpz16(wep, addpz16(a08m1a4c_pj_a2am1a6e, v8_a19m1a5d_pj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0xf, mulpz16(wfp, addpz16(s08pjs4c_pv_s2apjs6e, hf_s19pjs5d_pv_s3bpjs7f)));
+        }
+    }
+};
+#endif // USE_SSE2
+
 template <int N> struct fwdcore<N,1>
 {
     static constexpr int N0 = 0;
@@ -583,11 +735,28 @@ template <bool eo, int mode> struct fwdend<16,1,eo,mode>
 // Forward FFT
 ///////////////////////////////////////////////////////////////////////////////
 
+// s == 1 keeps the compile-time fwdcore<N,1> (the first stage); the other stages share fwdcore_rt on SSE2.
+template <int n, int s> struct fwdcore_sel
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+#ifdef USE_SSE2
+        fwdcore_rt{n,s}(x, y);
+#else
+        fwdcore<n,s>()(x, y);
+#endif
+    }
+};
+template <int n> struct fwdcore_sel<n,1>
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { fwdcore<n,1>()(x, y); }
+};
+
 template <int n, int s, bool eo, int mode> struct fwdfft
 {
     inline void operator()(complex_vector x, complex_vector y) const noexcept
     {
-        fwdcore<n,s>()(x, y);
+        fwdcore_sel<n,s>()(x, y);
         fwdfft<n/16,16*s,!eo,mode>()(y, x);
     }
 };
@@ -773,6 +942,158 @@ template <int n, int s> struct invcore
         }
     }
 };
+
+#ifdef USE_SSE2
+// SSE2: n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+// (n,s) (D75). Same expressions as invcore<n,s>, hence the same results.
+struct invcore_rt
+{
+    const int n;
+    const int s;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N  = n*s;
+        const int N0 = 0;
+        const int N1 = N/16;
+        const int N2 = N1*2;
+        const int N3 = N1*3;
+        const int N4 = N1*4;
+        const int N5 = N1*5;
+        const int N6 = N1*6;
+        const int N7 = N1*7;
+        const int N8 = N1*8;
+        const int N9 = N1*9;
+        const int Na = N1*10;
+        const int Nb = N1*11;
+        const int Nc = N1*12;
+        const int Nd = N1*13;
+        const int Ne = N1*14;
+        const int Nf = N1*15;
+        const int Ni = N1/16;
+        const int h  = s/16;
+        const double theta = 2*M_PI/N;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < Ni; i++) {
+            const int p = i / h;
+            const int q = i % h * 16;
+            const int sp   = s*p;
+            const int s16p = 16*sp;
+            complex_vector xq_sp   = x + q + sp;
+            complex_vector yq_s16p = y + q + s16p;
+
+            const bmm w1p = duppz17(expj(theta*sp));
+
+            const bmm x0  = getpz16(xq_sp+N0);
+            const bmm x1  = getpz16(xq_sp+N1);
+            const bmm x2  = getpz16(xq_sp+N2);
+            const bmm x3  = getpz16(xq_sp+N3);
+            const bmm x4  = getpz16(xq_sp+N4);
+            const bmm x5  = getpz16(xq_sp+N5);
+            const bmm x6  = getpz16(xq_sp+N6);
+            const bmm x7  = getpz16(xq_sp+N7);
+            const bmm x8  = getpz16(xq_sp+N8);
+            const bmm x9  = getpz16(xq_sp+N9);
+            const bmm xa  = getpz16(xq_sp+Na);
+            const bmm xb  = getpz16(xq_sp+Nb);
+            const bmm xc  = getpz16(xq_sp+Nc);
+            const bmm xd  = getpz16(xq_sp+Nd);
+            const bmm xe  = getpz16(xq_sp+Ne);
+            const bmm xf  = getpz16(xq_sp+Nf);
+
+            const bmm a08 = addpz16(x0, x8); const bmm s08 = subpz16(x0, x8);
+            const bmm a4c = addpz16(x4, xc); const bmm s4c = subpz16(x4, xc);
+            const bmm a2a = addpz16(x2, xa); const bmm s2a = subpz16(x2, xa);
+            const bmm a6e = addpz16(x6, xe); const bmm s6e = subpz16(x6, xe);
+            const bmm a19 = addpz16(x1, x9); const bmm s19 = subpz16(x1, x9);
+            const bmm a5d = addpz16(x5, xd); const bmm s5d = subpz16(x5, xd);
+            const bmm a3b = addpz16(x3, xb); const bmm s3b = subpz16(x3, xb);
+            const bmm a7f = addpz16(x7, xf); const bmm s7f = subpz16(x7, xf);
+
+            const bmm js4c = jxpz16(s4c);
+            const bmm js6e = jxpz16(s6e);
+            const bmm js5d = jxpz16(s5d);
+            const bmm js7f = jxpz16(s7f);
+
+            const bmm a08p1a4c = addpz16(a08, a4c); const bmm s08mjs4c = subpz16(s08, js4c);
+            const bmm a08m1a4c = subpz16(a08, a4c); const bmm s08pjs4c = addpz16(s08, js4c);
+            const bmm a2ap1a6e = addpz16(a2a, a6e); const bmm s2amjs6e = subpz16(s2a, js6e);
+            const bmm a2am1a6e = subpz16(a2a, a6e); const bmm s2apjs6e = addpz16(s2a, js6e);
+            const bmm a19p1a5d = addpz16(a19, a5d); const bmm s19mjs5d = subpz16(s19, js5d);
+            const bmm a19m1a5d = subpz16(a19, a5d); const bmm s19pjs5d = addpz16(s19, js5d);
+            const bmm a3bp1a7f = addpz16(a3b, a7f); const bmm s3bmjs7f = subpz16(s3b, js7f);
+            const bmm a3bm1a7f = subpz16(a3b, a7f); const bmm s3bpjs7f = addpz16(s3b, js7f);
+
+            const bmm w8_s2amjs6e = w8xpz16(s2amjs6e);
+            const bmm  j_a2am1a6e =  jxpz16(a2am1a6e);
+            const bmm v8_s2apjs6e = v8xpz16(s2apjs6e);
+
+            const bmm a08p1a4c_p1_a2ap1a6e = addpz16(a08p1a4c,    a2ap1a6e);
+            const bmm s08mjs4c_pw_s2amjs6e = addpz16(s08mjs4c, w8_s2amjs6e);
+            const bmm a08m1a4c_mj_a2am1a6e = subpz16(a08m1a4c,  j_a2am1a6e);
+            const bmm s08pjs4c_mv_s2apjs6e = subpz16(s08pjs4c, v8_s2apjs6e);
+            const bmm a08p1a4c_m1_a2ap1a6e = subpz16(a08p1a4c,    a2ap1a6e);
+            const bmm s08mjs4c_mw_s2amjs6e = subpz16(s08mjs4c, w8_s2amjs6e);
+            const bmm a08m1a4c_pj_a2am1a6e = addpz16(a08m1a4c,  j_a2am1a6e);
+            const bmm s08pjs4c_pv_s2apjs6e = addpz16(s08pjs4c, v8_s2apjs6e);
+
+            const bmm w8_s3bmjs7f = w8xpz16(s3bmjs7f);
+            const bmm  j_a3bm1a7f =  jxpz16(a3bm1a7f);
+            const bmm v8_s3bpjs7f = v8xpz16(s3bpjs7f);
+
+            const bmm a19p1a5d_p1_a3bp1a7f = addpz16(a19p1a5d,    a3bp1a7f);
+            const bmm s19mjs5d_pw_s3bmjs7f = addpz16(s19mjs5d, w8_s3bmjs7f);
+            const bmm a19m1a5d_mj_a3bm1a7f = subpz16(a19m1a5d,  j_a3bm1a7f);
+            const bmm s19pjs5d_mv_s3bpjs7f = subpz16(s19pjs5d, v8_s3bpjs7f);
+            const bmm a19p1a5d_m1_a3bp1a7f = subpz16(a19p1a5d,    a3bp1a7f);
+            const bmm s19mjs5d_mw_s3bmjs7f = subpz16(s19mjs5d, w8_s3bmjs7f);
+            const bmm a19m1a5d_pj_a3bm1a7f = addpz16(a19m1a5d,  j_a3bm1a7f);
+            const bmm s19pjs5d_pv_s3bpjs7f = addpz16(s19pjs5d, v8_s3bpjs7f);
+
+            const bmm h1_s19mjs5d_pw_s3bmjs7f = h1xpz16(s19mjs5d_pw_s3bmjs7f);
+            const bmm w8_a19m1a5d_mj_a3bm1a7f = w8xpz16(a19m1a5d_mj_a3bm1a7f);
+            const bmm h3_s19pjs5d_mv_s3bpjs7f = h3xpz16(s19pjs5d_mv_s3bpjs7f);
+            const bmm  j_a19p1a5d_m1_a3bp1a7f =  jxpz16(a19p1a5d_m1_a3bp1a7f);
+            const bmm hd_s19mjs5d_mw_s3bmjs7f = hdxpz16(s19mjs5d_mw_s3bmjs7f);
+            const bmm v8_a19m1a5d_pj_a3bm1a7f = v8xpz16(a19m1a5d_pj_a3bm1a7f);
+            const bmm hf_s19pjs5d_pv_s3bpjs7f = hfxpz16(s19pjs5d_pv_s3bpjs7f);
+
+            const bmm w2p = mulpz16(w1p,w1p);
+            const bmm w3p = mulpz16(w1p,w2p);
+            const bmm w4p = mulpz16(w2p,w2p);
+            const bmm w5p = mulpz16(w2p,w3p);
+            const bmm w6p = mulpz16(w3p,w3p);
+            const bmm w7p = mulpz16(w3p,w4p);
+            const bmm w8p = mulpz16(w4p,w4p);
+            const bmm w9p = mulpz16(w4p,w5p);
+            const bmm wap = mulpz16(w5p,w5p);
+            const bmm wbp = mulpz16(w5p,w6p);
+            const bmm wcp = mulpz16(w6p,w6p);
+            const bmm wdp = mulpz16(w6p,w7p);
+            const bmm wep = mulpz16(w7p,w7p);
+            const bmm wfp = mulpz16(w7p,w8p);
+
+            setpz16(yq_s16p+s*0x0,              addpz16(a08p1a4c_p1_a2ap1a6e,    a19p1a5d_p1_a3bp1a7f));
+            setpz16(yq_s16p+s*0x1, mulpz16(w1p, addpz16(s08pjs4c_pv_s2apjs6e, hf_s19pjs5d_pv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0x2, mulpz16(w2p, addpz16(a08m1a4c_pj_a2am1a6e, v8_a19m1a5d_pj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0x3, mulpz16(w3p, addpz16(s08mjs4c_mw_s2amjs6e, hd_s19mjs5d_mw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0x4, mulpz16(w4p, addpz16(a08p1a4c_m1_a2ap1a6e,  j_a19p1a5d_m1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0x5, mulpz16(w5p, subpz16(s08pjs4c_mv_s2apjs6e, h3_s19pjs5d_mv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0x6, mulpz16(w6p, subpz16(a08m1a4c_mj_a2am1a6e, w8_a19m1a5d_mj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0x7, mulpz16(w7p, subpz16(s08mjs4c_pw_s2amjs6e, h1_s19mjs5d_pw_s3bmjs7f)));
+
+            setpz16(yq_s16p+s*0x8, mulpz16(w8p, subpz16(a08p1a4c_p1_a2ap1a6e,    a19p1a5d_p1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0x9, mulpz16(w9p, subpz16(s08pjs4c_pv_s2apjs6e, hf_s19pjs5d_pv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0xa, mulpz16(wap, subpz16(a08m1a4c_pj_a2am1a6e, v8_a19m1a5d_pj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0xb, mulpz16(wbp, subpz16(s08mjs4c_mw_s2amjs6e, hd_s19mjs5d_mw_s3bmjs7f)));
+            setpz16(yq_s16p+s*0xc, mulpz16(wcp, subpz16(a08p1a4c_m1_a2ap1a6e,  j_a19p1a5d_m1_a3bp1a7f)));
+            setpz16(yq_s16p+s*0xd, mulpz16(wdp, addpz16(s08pjs4c_mv_s2apjs6e, h3_s19pjs5d_mv_s3bpjs7f)));
+            setpz16(yq_s16p+s*0xe, mulpz16(wep, addpz16(a08m1a4c_mj_a2am1a6e, w8_a19m1a5d_mj_a3bm1a7f)));
+            setpz16(yq_s16p+s*0xf, mulpz16(wfp, addpz16(s08mjs4c_pw_s2amjs6e, h1_s19mjs5d_pw_s3bmjs7f)));
+        }
+    }
+};
+#endif // USE_SSE2
 
 template <int N> struct invcore<N,1>
 {
@@ -1187,11 +1508,28 @@ template <bool eo, int mode> struct invend<16,1,eo,mode>
 // Inverse FFT
 ///////////////////////////////////////////////////////////////////////////////
 
+// s == 1 keeps the compile-time invcore<N,1> (the first stage); the other stages share invcore_rt on SSE2.
+template <int n, int s> struct invcore_sel
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+#ifdef USE_SSE2
+        invcore_rt{n,s}(x, y);
+#else
+        invcore<n,s>()(x, y);
+#endif
+    }
+};
+template <int n> struct invcore_sel<n,1>
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { invcore<n,1>()(x, y); }
+};
+
 template <int n, int s, bool eo, int mode> struct invfft
 {
     inline void operator()(complex_vector x, complex_vector y) const noexcept
     {
-        invcore<n,s>()(x, y);
+        invcore_sel<n,s>()(x, y);
         invfft<n/16,16*s,!eo,mode>()(y, x);
     }
 };
