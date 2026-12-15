@@ -1647,3 +1647,25 @@ D74: DIF8 and DIT8 instantiate only the lengths that reach each dispatcher
     and DIT8 on SSE2, AVX and AVX2; 2^18 to 2^21 by the existing exp tests); with the case for 2^17 removed from the
     DIT8 omp dispatcher two test cases failed (36 checks). The effect on the CI job was not measured before merging.
 *   **Revisit when:** a threshold changes (the `static_assert`s say so), or the MSVC job is slow again.
+
+D75: SSE2 radix-16 exp stages take n and s at run time
+-----------------------------------------------------------------------------
+*   **What:** on the SSE2 backend (`USE_SSE2`) the generic stages of the radix-16 exp kernels (`s` of 16 and more) of
+    DIF16 and DIT16, forward and inverse, run through `fwdcore_rt` and `invcore_rt` (`otfft_avxdif16exp.h`,
+    `otfft_avxdit16exp.h`): the body of `fwdcore<n,s>` and `invcore<n,s>` with `n` and `s` as members and the offsets
+    computed at run time from the same expressions. `fwdcore_sel` and `invcore_sel` pick the kernel; `s == 1` keeps the
+    compile-time `fwdcore<N,1>` and `invcore<N,1>`. AVX, AVX2 and AVX-512 are unchanged. No result changes
+    (the expressions are the same, in the same order).
+*   **Why:** after D73 and D74 the SSE2 `otfft_algo_dif16.cpp` and `otfft_algo_dit16.cpp` were still 1,303 s and
+    1,062 s of CPU time, 85% of the SSE2 backend. The 64 exp stage instantiations (32 per direction, per class) are
+    about 36,000 instructions each and made up most of that; a profile of the 20 slowest functions showed them.
+*   **Result:** VS 2026, SSE2 backend, each file alone, one run on an idle machine: `dif16` 117 s of CPU time (42 s wall)
+    against 1,303 s (341 s); `dit16` 115 s (40 s) against 1,062 s (277 s). Run time, GCC 15 in WSL, `otfft_bench`
+    complex, one thread, DIF16 and DIT16 forced by a tuning file at 2^18, 2^20 and 2^22 (4 runs each): within about
+    +-3%, in both directions.
+*   **Limit:** the run-time cost was measured with GCC on one CPU, not with MSVC. Only SSE2 was changed. The CI job
+    time was not measured before merging. Tests: `TestSse2RuntimeKernelsLargeOneThread` and `...FourThreads`
+    (`otfft_exp_test.cpp`, 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests); a change of the inverse DIT16
+    theta by 0.5% fails them (a change of 1 in N does not: below the tolerance).
+*   **Revisit when:** a run-time loss shows on MSVC, or the same is wanted for AVX (there the compile time is
+    about 330 s per file and not the limit).

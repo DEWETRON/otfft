@@ -54,6 +54,16 @@ namespace
 #endif
     }
 
+    // SSE2 runs the radix-16 exp stages through one kernel with run-time n and s (D75); 2^22 and 2^23 add the
+    // largest stage counts (s up to 2^19) to the 2^18 to 2^21 of checkAllBackends
+    void checkSse2Large()
+    {
+#ifdef OTFFT_WITH_SSE2
+        checkClassLengths("OTFFT_SSE2 DIF16", OTFFT_SSE2::OTFFT_AVXDIF16::instance, 22, 23);
+        checkClassLengths("OTFFT_SSE2 DIT16", OTFFT_SSE2::OTFFT_AVXDIT16::instance, 22, 23);
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -105,6 +115,18 @@ TEST_CASE("TestRadix8LowLengthsFourThreads")
 {
     ClassTestThreads threads(4);
     checkRadix8LowLengths();
+}
+
+TEST_CASE("TestSse2RuntimeKernelsLargeOneThread")
+{
+    ClassTestThreads threads(1);
+    checkSse2Large();
+}
+
+TEST_CASE("TestSse2RuntimeKernelsLargeFourThreads")
+{
+    ClassTestThreads threads(4);
+    checkSse2Large();
 }
 
 }
