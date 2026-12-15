@@ -635,6 +635,8 @@ template <int s, bool eo, int mode> struct invfft<2,s,eo,mode>
 ///////////////////////////////////////////////////////////////////////////////
 // Power of 2 FFT Routine
 ///////////////////////////////////////////////////////////////////////////////
+// Only the lengths 2^18 to 2^24 are routed here (see the thresholds in otfft_algo_dif8.cpp, D74); a case for
+// every length would make MSVC generate code for kernels that never run.
 
 inline void fwd(const int log_N, complex_vector x, complex_vector y) noexcept
 {
@@ -642,23 +644,6 @@ inline void fwd(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: fwdfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: fwdfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: fwdfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: fwdfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: fwdfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: fwdfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: fwdfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: fwdfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: fwdfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: fwdfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: fwdfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: fwdfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: fwdfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: fwdfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: fwdfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: fwdfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: fwdfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
@@ -675,23 +660,6 @@ inline void fwd0(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: fwdfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: fwdfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: fwdfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: fwdfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: fwdfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: fwdfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: fwdfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: fwdfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: fwdfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: fwdfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: fwdfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: fwdfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: fwdfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: fwdfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: fwdfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: fwdfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: fwdfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
@@ -708,23 +676,6 @@ inline void fwdu(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: fwdfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: fwdfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: fwdfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: fwdfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: fwdfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: fwdfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: fwdfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: fwdfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: fwdfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: fwdfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: fwdfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: fwdfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: fwdfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: fwdfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: fwdfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: fwdfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: fwdfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
@@ -748,23 +699,6 @@ inline void inv(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: invfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: invfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: invfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: invfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: invfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: invfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: invfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: invfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: invfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: invfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: invfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: invfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: invfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: invfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: invfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: invfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: invfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
@@ -786,23 +720,6 @@ inline void invu(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: invfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: invfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: invfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: invfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: invfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: invfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: invfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: invfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: invfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: invfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: invfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: invfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: invfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: invfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: invfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: invfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: invfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
@@ -819,23 +736,6 @@ inline void invn(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case  1: invfft<(1<< 1),1,0,mode>()(x, y); break;
-        case  2: invfft<(1<< 2),1,0,mode>()(x, y); break;
-        case  3: invfft<(1<< 3),1,0,mode>()(x, y); break;
-        case  4: invfft<(1<< 4),1,0,mode>()(x, y); break;
-        case  5: invfft<(1<< 5),1,0,mode>()(x, y); break;
-        case  6: invfft<(1<< 6),1,0,mode>()(x, y); break;
-        case  7: invfft<(1<< 7),1,0,mode>()(x, y); break;
-        case  8: invfft<(1<< 8),1,0,mode>()(x, y); break;
-        case  9: invfft<(1<< 9),1,0,mode>()(x, y); break;
-        case 10: invfft<(1<<10),1,0,mode>()(x, y); break;
-        case 11: invfft<(1<<11),1,0,mode>()(x, y); break;
-        case 12: invfft<(1<<12),1,0,mode>()(x, y); break;
-        case 13: invfft<(1<<13),1,0,mode>()(x, y); break;
-        case 14: invfft<(1<<14),1,0,mode>()(x, y); break;
-        case 15: invfft<(1<<15),1,0,mode>()(x, y); break;
-        case 16: invfft<(1<<16),1,0,mode>()(x, y); break;
-        case 17: invfft<(1<<17),1,0,mode>()(x, y); break;
         case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
         case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
         case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
