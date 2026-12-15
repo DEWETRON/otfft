@@ -186,19 +186,46 @@ OTFFT time / FFTW time, data in the cache (below 1: OTFFT is faster):
 * Each number comes from one process per library, so single values can be off by 10 to 20%. Other CPUs and the
   SSE2, AVX and AVX-512 backends were not measured in this run.
 
+On a notebook CPU the picture is different. Measured on 2026-12-15 on an Intel Core Ultra 7 268V (4 performance and
+4 efficiency cores, 8 threads, on mains power) in WSL2 (GCC 15.2, FFTW 3.3.10 with `FFTW_MEASURE`, OTFFT's AVX2
+backend, one thread pinned), OTFFT / FFTW time, data in the cache:
+
+| N | complex | real | DCT-II |
+| ---: | ---: | ---: | ---: |
+| 1,000 | 0.94 | 1.10 | 0.53 |
+| 1,024 | 1.11 | 1.16 | 0.52 |
+| 4,096 | 1.40 | 1.36 | 0.57 |
+| 65,536 | 1.33 | 1.30 | 0.49 |
+| 262,144 | 1.46 | 1.51 | 0.68 |
+| 1,048,576 | 1.17 | 1.57 | 0.84 |
+| 16,777,216 | 1.15 | 1.28 | 0.72 |
+
+* **One thread:** here FFTW is faster than OTFFT for the complex and the real FFT at most lengths from 1,024 (complex
+  0.97x to 1.46x of FFTW's time, real up to 1.78x). The DCT-II is 1.2x to 2.9x faster than FFTW's, and complex prime
+  lengths (Bluestein) are 1.2x to 2x faster. OTFFT is 2.5x to 10x faster than PocketFFT.
+* **8 threads:** the DCT-II is faster than FFTW from 2^20. The complex and real FFT are mixed (0.44 to 1.4 from
+  2^20, 0.13 to 9.7 below it), and the numbers in a virtual machine vary a lot from run to run, so they are not a
+  ranking.
+* The SSE2 backend takes 1.4 to 1.6 times the AVX2 time at 4,096 and 2^20; AVX is within 14% of AVX2.
+* The same CPU under native Windows with MSVC takes 0.91 to 1.10 times the WSL AVX2 time, one thread, complex.
+
 The full table, with data just written by one thread as well, is in
-[docs/benchmarks.md](docs/benchmarks.md#gap-snapshot-against-fftw-after-d63-to-d71). How OTFFT got there, change by
+[docs/benchmarks.md](docs/benchmarks.md#gap-snapshot-against-fftw-after-d63-to-d71); the notebook's is in
+[docs/benchmarks.md](docs/benchmarks.md#snapshot-on-the-core-ultra-7-268v-wsl2-and-windows). How OTFFT got there, change by
 change, is in [docs/perf-loop.md](docs/perf-loop.md).
 
-An older run on a Windows notebook (Intel Core Ultra 7 268V, MSVC, 2026-11-24, before the performance work of
-2026-12; FFTW not available there), complex FFT, one thread, equivalent MFLOPS (higher is better):
+The same notebook under native Windows (MSVC 19.5, 2026-12-15; FFTW not available there), complex FFT, one thread,
+data in the cache, equivalent MFLOPS (higher is better):
 
 | N | OTFFT | PocketFFT | KissFFT |
 | ---: | ---: | ---: | ---: |
-| 256 | 42,646 | 5,950 | 8,536 |
-| 4,096 | 25,566 | 9,123 | 9,406 |
-| 65,536 | 13,639 | 4,717 | 6,346 |
-| 1,048,576 | 6,280 | 5,012 | 2,801 |
+| 256 | 43,450 | 5,089 | 9,274 |
+| 4,096 | 26,656 | 6,873 | 10,352 |
+| 65,536 | 20,180 | 5,772 | 9,311 |
+| 1,048,576 | 13,174 | 5,370 | 2,755 |
+
+On 2026-11-24, before the performance work of 2026-12, the same machine gave OTFFT 42,646, 25,566, 13,639 and 6,280
+MFLOPS at these lengths: up to twice as fast now (2.1x at 2^20).
 
 To run the benchmarks yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, then `build/Release/otfft_bench` (see
 [docs/benchmarks.md](docs/benchmarks.md)).

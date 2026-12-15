@@ -4823,6 +4823,139 @@ closed (complex 0.43 to 0.93, real 0.58 to 0.90, DCT 0.34 to 0.66).
 
 Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/fftw-snapshot/` (`LIBRARY-tT.csv`; the one-thread logs).
 
+Snapshot on the Core Ultra 7 268V, WSL2 and Windows
+----------------------------------------------------
+
+The method of "Gap snapshot against FFTW after D63 to D71" on the notebook of "Second CPU: Core Ultra 7 268V", 2026-12-15, master
+`a5c21c2` (D75 to D78 merged). Intel Core Ultra 7 268V (4 performance and 4 efficiency cores, no SMT, 12 MiB L3), on
+mains power, Windows 11, power plan "Ultimate Performance", the notebook otherwise idle. Two builds, details in
+`machine.txt` of the raw data:
+
+*   **WSL2:** Ubuntu 26.04, GCC 15.2.0, FFTW 3.3.10 (`FFTW_MEASURE`). One process per library and thread count,
+    `--scatter 8 --kinds complex,real,dct --sizes pow2all,smooth,prime --input fresh,resident`; one thread pinned with
+    `taskset -c 2` inside the virtual machine, 8 threads not pinned. FFTW's processes took 29 minutes (1 thread) and 21
+    minutes (8 threads); OTFFT-avx2's 1.8 minutes and 32 s.
+*   **Windows:** native, MSVC (toolset 14.52), no FFTW. One process for all libraries; one thread on CPU 2 at high
+    priority, 8 threads not pinned; `--scatter` is Linux only.
+
+**A snapshot, not a basis for decisions:** one process per library, so single cases can be off by 10 to 20% (D53,
+D55). WSL2 is a virtual machine and adds more: the 8-thread numbers in particular swing from run to run (the
+2026-12-02 runs of "Core Ultra 7 268V: OTFFT and FFTW on WSL2" showed the same).
+
+**Result on this CPU, which is different from the Ryzen's:** with one thread OTFFT's AVX2 backend is slower than FFTW
+here at most lengths, not faster.
+
+*   **Complex, one thread, data in the cache:** the OTFFT / FFTW ratio is 0.97 to 1.46 from 1,024 up (primes left out),
+    median 1.18 over all lengths from 64; 1.3 to 1.5 at 4,096, 65,536 and 262,144. At primes (Bluestein) it is 0.51
+    to 0.84. The Ryzen: 0.74 to 1.12.
+*   **Real, one thread:** 0.93 to 1.78, median 1.33 (the Ryzen: slowest 1.33).
+*   **DCT-II, one thread:** 0.34 to 0.84, median 0.57: faster than FFTW everywhere, as on the Ryzen.
+*   **Eight threads:** the DCT-II is faster than FFTW from 2^20 (0.38 to 0.74). Complex is mixed there (0.44 to 1.39:
+    faster at 2^20, 2^23, 2^24 and 1,000,000, slower at 2^21 and 2^22 with the data in the cache), real is 0.58 to
+    1.32. Below 2^20 the complex ratios swing between 0.13 and 9.7 (262,144: 5.93 resident, 3.67 fresh; 65,536: 1.12
+    resident, 9.67 fresh), so no length-by-length reading of the 8-thread columns is safe here.
+*   **Backends, one thread, complex, resident:** SSE2 takes 1.4 to 1.6 times the AVX2 time at 4,096 and 2^20; AVX takes
+    0.99 to 1.14 times the AVX2 time from 1,024 to 2^24.
+*   **Against PocketFFT,** one thread, complex pow2 from 64: OTFFT-avx2 is 2.5 to 10 times faster.
+*   **Windows, MSVC** (OTFFT with the default backend, one thread, resident): 1.01 times the WSL AVX2 time at 1,024,
+    1.10 at 65,536, 0.95 at 2^20 and 0.91 at 2^24, so GCC and MSVC are close.
+
+Time of one transform, one thread, complex FFT, data in the cache (WSL2, microseconds):
+
+| N | OTFFT-avx2 | FFTW | PocketFFT |
+| ---: | ---: | ---: | ---: |
+| 1,024 | 1.0 | 0.9 | 5.4 |
+| 65,536 | 237 | 178 | 954 |
+| 1,048,576 | 8,401 | 7,183 | 24,010 |
+| 16,777,216 | 168,589 | 146,081 | 428,128 |
+
+OTFFT-avx2 / FFTW-measure (WSL2), fresh / resident; bold: 1.10 or more. Lengths from 1,000:
+
+| kind | N | 1 thread | 8 threads |
+| --- | ---: | --- | --- |
+| complex | 1,000 | 0.91 / 0.94 | 0.13 / 0.16 |
+| complex | 1,009 | 0.63 / 0.62 | 0.23 / 0.32 |
+| complex | 1,024 | 0.95 / **1.11** | 0.17 / 0.21 |
+| complex | 2,048 | **1.11** / **1.12** | 0.27 / 0.45 |
+| complex | 3,000 | **1.22** / **1.19** | 0.37 / 0.59 |
+| complex | 4,096 | **1.32** / **1.40** | 0.60 / 0.99 |
+| complex | 8,192 | **1.36** / **1.36** | 0.67 / **1.44** |
+| complex | 10,007 | 0.51 / 0.54 | 0.34 / 0.34 |
+| complex | 10,080 | **1.28** / **1.30** | 0.85 / 0.01 |
+| complex | 16,384 | 1.09 / 1.07 | 0.85 / **1.56** |
+| complex | 32,768 | 1.02 / 0.97 | 1.02 / **1.82** |
+| complex | 65,536 | **1.32** / **1.33** | **9.67** / **1.12** |
+| complex | 100,000 | **1.15** / **1.25** | 0.85 / **1.12** |
+| complex | 100,003 | 0.84 / 0.77 | 0.51 / 0.50 |
+| complex | 131,072 | 1.07 / **1.18** | 0.81 / **1.12** |
+| complex | 262,144 | **1.41** / **1.46** | **3.67** / **5.93** |
+| complex | 524,288 | **1.24** / **1.23** | **2.93** / **3.26** |
+| complex | 1,000,000 | 0.96 / 1.00 | 0.83 / 0.83 |
+| complex | 1,048,576 | **1.14** / **1.17** | 0.44 / 0.50 |
+| complex | 2,097,152 | **1.24** / **1.26** | 0.83 / **1.29** |
+| complex | 4,194,304 | **1.22** / **1.21** | **1.12** / **1.39** |
+| complex | 8,388,608 | **1.21** / **1.22** | 0.97 / 0.96 |
+| complex | 16,777,216 | **1.15** / **1.15** | 0.82 / 0.85 |
+| real | 1,000 | 1.06 / 1.10 | 0.15 / 0.21 |
+| real | 1,009 | - / - | - / - |
+| real | 1,024 | **1.12** / **1.16** | 0.18 / 0.29 |
+| real | 2,048 | **1.17** / **1.29** | 0.23 / 0.29 |
+| real | 3,000 | **1.16** / **1.19** | 0.30 / 0.42 |
+| real | 4,096 | **1.36** / **1.36** | 0.30 / 0.47 |
+| real | 8,192 | **1.60** / **1.71** | 0.80 / 1.00 |
+| real | 10,007 | - / - | - / - |
+| real | 10,080 | **1.47** / **1.52** | 0.88 / **1.19** |
+| real | 16,384 | **1.49** / **1.49** | 1.05 / 1.10 |
+| real | 32,768 | **1.29** / **1.33** | **1.10** / 0.39 |
+| real | 65,536 | **1.30** / **1.30** | **1.81** / **2.24** |
+| real | 100,000 | **1.44** / **1.48** | **1.60** / **2.71** |
+| real | 100,003 | - / - | - / - |
+| real | 131,072 | **1.71** / **1.78** | **2.12** / **3.59** |
+| real | 262,144 | **1.32** / **1.51** | **2.69** / **4.11** |
+| real | 524,288 | **1.59** / **1.69** | **1.86** / **1.77** |
+| real | 1,000,000 | **1.62** / **1.67** | 0.58 / 0.58 |
+| real | 1,048,576 | **1.51** / **1.57** | **1.32** / **1.30** |
+| real | 2,097,152 | **1.33** / **1.35** | **1.25** / **1.27** |
+| real | 4,194,304 | **1.30** / **1.34** | 0.88 / 0.88 |
+| real | 8,388,608 | **1.28** / **1.30** | 1.08 / 0.79 |
+| real | 16,777,216 | **1.24** / **1.28** | 0.70 / 0.88 |
+| dct | 1,000 | 0.55 / 0.53 | 0.17 / 0.15 |
+| dct | 1,009 | - / - | - / - |
+| dct | 1,024 | 0.53 / 0.52 | 0.17 / 0.16 |
+| dct | 2,048 | 0.57 / 0.58 | 0.22 / 0.21 |
+| dct | 3,000 | 0.56 / 0.54 | 0.00 / 0.00 |
+| dct | 4,096 | 0.59 / 0.57 | 0.35 / 0.34 |
+| dct | 8,192 | 0.78 / 0.78 | 0.47 / 0.42 |
+| dct | 10,007 | - / - | - / - |
+| dct | 10,080 | 0.52 / 0.50 | 0.49 / 0.46 |
+| dct | 16,384 | 0.34 / 0.34 | 0.28 / 0.25 |
+| dct | 32,768 | 0.38 / 0.37 | 0.44 / 0.43 |
+| dct | 65,536 | 0.52 / 0.49 | 0.51 / 0.51 |
+| dct | 100,000 | 0.51 / 0.51 | 0.60 / 0.61 |
+| dct | 100,003 | - / - | - / - |
+| dct | 131,072 | 0.73 / 0.72 | 0.78 / 0.75 |
+| dct | 262,144 | 0.70 / 0.68 | 1.09 / **1.14** |
+| dct | 524,288 | 0.77 / 0.73 | **1.66** / 0.76 |
+| dct | 1,000,000 | 0.75 / 0.77 | 0.56 / 0.59 |
+| dct | 1,048,576 | 0.84 / 0.84 | 0.54 / 0.54 |
+| dct | 2,097,152 | 0.74 / 0.73 | 0.58 / 0.57 |
+| dct | 4,194,304 | 0.76 / 0.76 | 0.56 / 0.52 |
+| dct | 8,388,608 | 0.78 / 0.77 | 0.53 / 0.74 |
+| dct | 16,777,216 | 0.72 / 0.72 | 0.44 / 0.38 |
+
+Windows, MSVC, complex FFT, one thread, equivalent MFLOPS (higher is better), resident / fresh:
+
+| N | OTFFT | PocketFFT | KissFFT |
+| ---: | ---: | ---: | ---: |
+| 256 | 43,450 / 40,579 | 5,089 / 5,001 | 9,274 / 9,121 |
+| 4,096 | 26,656 / 23,712 | 6,873 / 5,794 | 10,352 / 9,911 |
+| 65,536 | 20,180 / 17,376 | 5,772 / 5,467 | 9,311 / 8,768 |
+| 1,048,576 | 13,174 / 12,173 | 5,370 / 5,214 | 2,755 / 2,688 |
+| 16,777,216 | 13,144 / 12,403 | 6,100 / 5,905 | 1,592 / 1,577 |
+
+Raw results: `docs/benchmark-data/2026-12-15-coreultra7-268v/` (`wsl/`, `windows/`: `LIBRARY-tT.csv`, the logs;
+`machine.txt` lists what each file contains).
+
 DIF8 at 2^15 with several threads (D72)
 ---------------------------------------
 
