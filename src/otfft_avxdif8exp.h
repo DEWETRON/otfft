@@ -13,6 +13,12 @@
 #ifndef otfft_avxdif8exp_h
 #define otfft_avxdif8exp_h
 
+// The stages with s >= 8 take n and s at run time on the SSE2, AVX and AVX2 backends (D78): one kernel per
+// direction instead of one per (n,s). AVX-512 keeps the compile-time kernels.
+#if defined(USE_SSE2) || defined(USE_AVX) || defined(USE_AVX2)
+#define OTFFT_DIF8_RT_EXP
+#endif
+
 namespace OTFFT_NAMESPACE {
 
 namespace OTFFT_AVXDIF8exp { //////////////////////////////////////////////////
@@ -96,6 +102,85 @@ template <int n, int s> struct fwdcore
         }
     }
 };
+
+#ifdef OTFFT_DIF8_RT_EXP
+// n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+// (n,s) (D78). Same expressions as fwdcore<n,s>, hence the same results.
+struct fwdcore_rt
+{
+    const int n;
+    const int s;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N  = n*s;
+        const int N0 = 0;
+        const int N1 = N/8;
+        const int N2 = N1*2;
+        const int N3 = N1*3;
+        const int N4 = N1*4;
+        const int N5 = N1*5;
+        const int N6 = N1*6;
+        const int N7 = N1*7;
+        const int Ni = N1/8;
+        const int h  = s/8;
+        const double theta = -2*M_PI/N;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < Ni; i++) {
+            const int p = i / h;
+            const int q = i % h * 8;
+            const int sp = s*p;
+            const int s8p = 8*sp;
+            complex_vector xq_sp  = x + q + sp;
+            complex_vector yq_s8p = y + q + s8p;
+
+            const amm w1p = duppz9(expj(theta*sp));
+
+            const amm x0 = getpz8(xq_sp+N0);
+            const amm x1 = getpz8(xq_sp+N1);
+            const amm x2 = getpz8(xq_sp+N2);
+            const amm x3 = getpz8(xq_sp+N3);
+            const amm x4 = getpz8(xq_sp+N4);
+            const amm x5 = getpz8(xq_sp+N5);
+            const amm x6 = getpz8(xq_sp+N6);
+            const amm x7 = getpz8(xq_sp+N7);
+
+            const amm  a04 =       addpz8(x0, x4);
+            const amm  s04 =       subpz8(x0, x4);
+            const amm  a26 =       addpz8(x2, x6);
+            const amm js26 = jxpz8(subpz8(x2, x6));
+            const amm  a15 =       addpz8(x1, x5);
+            const amm  s15 =       subpz8(x1, x5);
+            const amm  a37 =       addpz8(x3, x7);
+            const amm js37 = jxpz8(subpz8(x3, x7));
+            const amm    a04_p1_a26 =        addpz8(a04,  a26);
+            const amm    s04_mj_s26 =        subpz8(s04, js26);
+            const amm    a04_m1_a26 =        subpz8(a04,  a26);
+            const amm    s04_pj_s26 =        addpz8(s04, js26);
+            const amm    a15_p1_a37 =        addpz8(a15,  a37);
+            const amm w8_s15_mj_s37 = w8xpz8(subpz8(s15, js37));
+            const amm  j_a15_m1_a37 =  jxpz8(subpz8(a15,  a37));
+            const amm v8_s15_pj_s37 = v8xpz8(addpz8(s15, js37));
+
+            const amm w2p = mulpz8(w1p,w1p);
+            const amm w3p = mulpz8(w1p,w2p);
+            const amm w4p = mulpz8(w2p,w2p);
+            const amm w5p = mulpz8(w2p,w3p);
+            const amm w6p = mulpz8(w3p,w3p);
+            const amm w7p = mulpz8(w3p,w4p);
+
+            setpz8(yq_s8p+s*0,             addpz8(a04_p1_a26,    a15_p1_a37));
+            setpz8(yq_s8p+s*1, mulpz8(w1p, addpz8(s04_mj_s26, w8_s15_mj_s37)));
+            setpz8(yq_s8p+s*2, mulpz8(w2p, subpz8(a04_m1_a26,  j_a15_m1_a37)));
+            setpz8(yq_s8p+s*3, mulpz8(w3p, subpz8(s04_pj_s26, v8_s15_pj_s37)));
+            setpz8(yq_s8p+s*4, mulpz8(w4p, subpz8(a04_p1_a26,    a15_p1_a37)));
+            setpz8(yq_s8p+s*5, mulpz8(w5p, subpz8(s04_mj_s26, w8_s15_mj_s37)));
+            setpz8(yq_s8p+s*6, mulpz8(w6p, addpz8(a04_m1_a26,  j_a15_m1_a37)));
+            setpz8(yq_s8p+s*7, mulpz8(w7p, addpz8(s04_pj_s26, v8_s15_pj_s37)));
+        }
+    }
+};
+#endif // OTFFT_DIF8_RT_EXP
 
 template <int N> struct fwdcore<N,1>
 {
@@ -293,11 +378,28 @@ template <bool eo, int mode> struct fwdend<8,1,eo,mode>
 // Forward FFT
 ///////////////////////////////////////////////////////////////////////////////
 
+// s == 1 keeps the compile-time fwdcore<N,1> (the first stage); the other stages share fwdcore_rt.
+template <int n, int s> struct fwdcore_sel
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+#ifdef OTFFT_DIF8_RT_EXP
+        fwdcore_rt{n,s}(x, y);
+#else
+        fwdcore<n,s>()(x, y);
+#endif
+    }
+};
+template <int n> struct fwdcore_sel<n,1>
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { fwdcore<n,1>()(x, y); }
+};
+
 template <int n, int s, bool eo, int mode> struct fwdfft
 {
     inline void operator()(complex_vector x, complex_vector y) const noexcept
     {
-        fwdcore<n,s>()(x, y);
+        fwdcore_sel<n,s>()(x, y);
         fwdfft<n/8,8*s,!eo,mode>()(y, x);
     }
 };
@@ -402,6 +504,85 @@ template <int n, int s> struct invcore
         }
     }
 };
+
+#ifdef OTFFT_DIF8_RT_EXP
+// n and s are run-time values, so that one copy of the kernel is compiled instead of one per
+// (n,s) (D78). Same expressions as invcore<n,s>, hence the same results.
+struct invcore_rt
+{
+    const int n;
+    const int s;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N  = n*s;
+        const int N0 = 0;
+        const int N1 = N/8;
+        const int N2 = N1*2;
+        const int N3 = N1*3;
+        const int N4 = N1*4;
+        const int N5 = N1*5;
+        const int N6 = N1*6;
+        const int N7 = N1*7;
+        const int Ni = N1/8;
+        const int h  = s/8;
+        const double theta = 2*M_PI/N;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < Ni; i++) {
+            const int p = i / h;
+            const int q = i % h * 8;
+            const int sp = s*p;
+            const int s8p = 8*sp;
+            complex_vector xq_sp  = x + q + sp;
+            complex_vector yq_s8p = y + q + s8p;
+
+            const amm w1p = duppz9(expj(theta*sp));
+
+            const amm x0 = getpz8(xq_sp+N0);
+            const amm x1 = getpz8(xq_sp+N1);
+            const amm x2 = getpz8(xq_sp+N2);
+            const amm x3 = getpz8(xq_sp+N3);
+            const amm x4 = getpz8(xq_sp+N4);
+            const amm x5 = getpz8(xq_sp+N5);
+            const amm x6 = getpz8(xq_sp+N6);
+            const amm x7 = getpz8(xq_sp+N7);
+
+            const amm  a04 =       addpz8(x0, x4);
+            const amm  s04 =       subpz8(x0, x4);
+            const amm  a26 =       addpz8(x2, x6);
+            const amm js26 = jxpz8(subpz8(x2, x6));
+            const amm  a15 =       addpz8(x1, x5);
+            const amm  s15 =       subpz8(x1, x5);
+            const amm  a37 =       addpz8(x3, x7);
+            const amm js37 = jxpz8(subpz8(x3, x7));
+            const amm    a04_p1_a26 =        addpz8(a04,  a26);
+            const amm    s04_pj_s26 =        addpz8(s04, js26);
+            const amm    a04_m1_a26 =        subpz8(a04,  a26);
+            const amm    s04_mj_s26 =        subpz8(s04, js26);
+            const amm    a15_p1_a37 =        addpz8(a15,  a37);
+            const amm v8_s15_pj_s37 = v8xpz8(addpz8(s15, js37));
+            const amm  j_a15_m1_a37 =  jxpz8(subpz8(a15,  a37));
+            const amm w8_s15_mj_s37 = w8xpz8(subpz8(s15, js37));
+
+            const amm w2p = mulpz8(w1p,w1p);
+            const amm w3p = mulpz8(w1p,w2p);
+            const amm w4p = mulpz8(w2p,w2p);
+            const amm w5p = mulpz8(w2p,w3p);
+            const amm w6p = mulpz8(w3p,w3p);
+            const amm w7p = mulpz8(w3p,w4p);
+
+            setpz8(yq_s8p+s*0,             addpz8(a04_p1_a26,    a15_p1_a37));
+            setpz8(yq_s8p+s*1, mulpz8(w1p, addpz8(s04_pj_s26, v8_s15_pj_s37)));
+            setpz8(yq_s8p+s*2, mulpz8(w2p, addpz8(a04_m1_a26,  j_a15_m1_a37)));
+            setpz8(yq_s8p+s*3, mulpz8(w3p, subpz8(s04_mj_s26, w8_s15_mj_s37)));
+            setpz8(yq_s8p+s*4, mulpz8(w4p, subpz8(a04_p1_a26,    a15_p1_a37)));
+            setpz8(yq_s8p+s*5, mulpz8(w5p, subpz8(s04_pj_s26, v8_s15_pj_s37)));
+            setpz8(yq_s8p+s*6, mulpz8(w6p, subpz8(a04_m1_a26,  j_a15_m1_a37)));
+            setpz8(yq_s8p+s*7, mulpz8(w7p, addpz8(s04_mj_s26, w8_s15_mj_s37)));
+        }
+    }
+};
+#endif // OTFFT_DIF8_RT_EXP
 
 template <int N> struct invcore<N,1>
 {
@@ -599,11 +780,28 @@ template <bool eo, int mode> struct invend<8,1,eo,mode>
 // Inverse FFT
 ///////////////////////////////////////////////////////////////////////////////
 
+// s == 1 keeps the compile-time invcore<N,1> (the first stage); the other stages share invcore_rt.
+template <int n, int s> struct invcore_sel
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+#ifdef OTFFT_DIF8_RT_EXP
+        invcore_rt{n,s}(x, y);
+#else
+        invcore<n,s>()(x, y);
+#endif
+    }
+};
+template <int n> struct invcore_sel<n,1>
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { invcore<n,1>()(x, y); }
+};
+
 template <int n, int s, bool eo, int mode> struct invfft
 {
     inline void operator()(complex_vector x, complex_vector y) const noexcept
     {
-        invcore<n,s>()(x, y);
+        invcore_sel<n,s>()(x, y);
         invfft<n/8,8*s,!eo,mode>()(y, x);
     }
 };
