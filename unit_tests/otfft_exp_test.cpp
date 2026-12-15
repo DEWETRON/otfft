@@ -36,6 +36,24 @@ namespace
 #endif
     }
 
+    // DIF8 and DIT8 below the exp kernels (D74): the serial switch, then the omp kernels (2^16 and 2^17)
+#define OTFFT_RADIX8_LOW_BACKEND(NS)                                                         \
+    checkClassLengths(#NS " DIF8", NS::OTFFT_AVXDIF8::instance, 1, 17);                      \
+    checkClassLengths(#NS " DIT8", NS::OTFFT_AVXDIT8::instance, 1, 17);
+
+    void checkRadix8LowLengths()
+    {
+#ifdef OTFFT_WITH_SSE2
+        OTFFT_RADIX8_LOW_BACKEND(OTFFT_SSE2)
+#endif
+#ifdef OTFFT_WITH_AVX
+        OTFFT_RADIX8_LOW_BACKEND(OTFFT_AVX)
+#endif
+#ifdef OTFFT_WITH_AVX2
+        OTFFT_RADIX8_LOW_BACKEND(OTFFT_AVX2)
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -75,6 +93,18 @@ TEST_CASE("TestRadix16LowLengthsFourThreads")
 {
     ClassTestThreads threads(4);
     checkLowLengths();
+}
+
+TEST_CASE("TestRadix8LowLengthsOneThread")
+{
+    ClassTestThreads threads(1);
+    checkRadix8LowLengths();
+}
+
+TEST_CASE("TestRadix8LowLengthsFourThreads")
+{
+    ClassTestThreads threads(4);
+    checkRadix8LowLengths();
 }
 
 }

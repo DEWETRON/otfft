@@ -1627,3 +1627,23 @@ D73: DIF16 and DIT16 instantiate only the lengths that reach each dispatcher
     failed (36 checks).
 *   **Revisit when:** a threshold changes (the `static_assert`s say so), or the MSVC job is slow again: DIF8 and DIT8
     (about 80 s each) have the same all-lengths dispatchers.
+
+D74: DIF8 and DIT8 instantiate only the lengths that reach each dispatcher
+-----------------------------------------------------------------------------
+*   **What:** as D73 for the radix-8 classes: the `omp` dispatchers (`otfft_avxdif8omp.h`, `otfft_avxdit8omp.h`) have
+    cases for 2^16 and 2^17 (`OMP_THRESHOLD` 2^16, `EXP_THRESHOLD` 2^18), the `exp` dispatchers
+    (`otfft_avxdif8exp.h`, `otfft_avxdit8exp.h`) for 2^18 to 2^24, where each had a case for every length from 2^1.
+    `static_assert`s in `otfft_algo_dif8.cpp` and `otfft_algo_dit8.cpp` fail the build if `EXP_THRESHOLD` is not
+    2^18 or `OMP_THRESHOLD` is below 2^16. No result changes. The `fwdend` structs that the radix-16 headers take
+    from `OTFFT_AVXDIF8omp` and `OTFFT_AVXDIT8omp` are not dispatchers and stay.
+*   **Why:** D73 left them: after it the MSVC job took 43 minutes (run 49479483296, against 67 to 96 before), and
+    these two files were the next largest of the SSE2 backend, about 80 s of wall time each.
+*   **Result:** VS 2026, SSE2 backend, each file compiled alone, master against branch, two rounds on an idle machine:
+    `dif8` 322 and 329 s of CPU time (85 and 86 s of wall time) against 171 and 186 s (46 and 50 s); `dit8` 304 and
+    313 s (80 and 83 s) against 163 and 171 s (44 and 46 s): 46% less CPU time. The serial switches were not cut
+    (D73: 4 to 5% for DIF16, not worth the `#ifdef`s).
+*   **Limit:** only SSE2 was timed, on one machine with VS 2026; AVX and AVX2 were not. Tests:
+    `TestRadix8LowLengthsOneThread` and `TestRadix8LowLengthsFourThreads` (`otfft_exp_test.cpp`, 2^1 to 2^17 for DIF8
+    and DIT8 on SSE2, AVX and AVX2; 2^18 to 2^21 by the existing exp tests); with the case for 2^17 removed from the
+    DIT8 omp dispatcher two test cases failed (36 checks). The effect on the CI job was not measured before merging.
+*   **Revisit when:** a threshold changes (the `static_assert`s say so), or the MSVC job is slow again.
