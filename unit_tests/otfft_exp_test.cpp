@@ -64,6 +64,17 @@ namespace
 #endif
     }
 
+    // AVX and AVX2 run the DIF16 exp stages through the run-time kernel too (D76)
+    void checkAvxDif16Large()
+    {
+#ifdef OTFFT_WITH_AVX
+        checkClassLengths("OTFFT_AVX DIF16", OTFFT_AVX::OTFFT_AVXDIF16::instance, 22, 23);
+#endif
+#ifdef OTFFT_WITH_AVX2
+        checkClassLengths("OTFFT_AVX2 DIF16", OTFFT_AVX2::OTFFT_AVXDIF16::instance, 22, 23);
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -127,6 +138,18 @@ TEST_CASE("TestSse2RuntimeKernelsLargeFourThreads")
 {
     ClassTestThreads threads(4);
     checkSse2Large();
+}
+
+TEST_CASE("TestAvxRuntimeDif16LargeOneThread")
+{
+    ClassTestThreads threads(1);
+    checkAvxDif16Large();
+}
+
+TEST_CASE("TestAvxRuntimeDif16LargeFourThreads")
+{
+    ClassTestThreads threads(4);
+    checkAvxDif16Large();
 }
 
 }
