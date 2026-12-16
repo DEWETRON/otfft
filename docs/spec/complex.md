@@ -55,12 +55,31 @@ Rules
     together with 2, 4, 8 and 7, are correct, also above the OpenMP threshold.
     (`otfft_radix35_test: TestRadix3Only, TestRadix5Only,
     TestRadix3And5WithOtherFactors, TestRadix3And5AboveOpenMpThreshold`)
-*   **CFFT-11** `[built]` A power-of-two transform runs on one thread below a
-    length that depends on the algorithm (2^14 to 2^18, D17) and on several above
-    it; the lengths are where threads started to pay off in measurements on two
-    CPUs. Results do not depend on the thread count. (`otfft_algorithm_table_test`
-    checks the results with 1 and 4 threads; the speed is measured in
-    `docs/benchmarks.md`, not by a test.)
+*   **CFFT-11** `[done]` Where threads start. Each algorithm class runs on one thread below a length of its own
+    (2^13 to 2^19, D17; the constants `OMP_THRESHOLD` in `src/`), the lengths where threads started to pay off on
+    two CPUs, and CFFT-8 chooses the class. Seen from outside, with the process set to 2, 4 or 8 OpenMP threads
+    and the plan following it (measured 2026-12-16 with `otfft_c_threadprobe`, one process per length, the
+    thread count of the process read from the operating system; MSVC on Windows and GCC on Linux gave the same
+    table for SSE2, AVX and AVX2):
+
+    | transform                          | one thread (no worker thread starts)      | threads start from      |
+    |------------------------------------|-------------------------------------------|-------------------------|
+    | complex, N a power of two          | N <= 2^14 (16,384)                        | N = 2^15 (32,768)       |
+    | real, N a power of two             | N <= 2^15 (32,768)                        | N = 2^16 (65,536)       |
+    | complex, other lengths (sampled)   | 50,400, 10,080, 30,000                    | 100,000; 100,800        |
+    | real, other even lengths (sampled) | 100,800, 100,000                          | 200,000; 300,000        |
+    | complex, prime (Bluestein, sampled)| 1,009, 10,007                             | 100,003                 |
+
+    The real FFT of N uses a complex FFT of N/2, which is why its row is one power of two later; Bluestein uses a
+    power-of-two length of at least 2N - 1, so a prime N starts threads when that length does. The other lengths
+    follow CFFT-22 (TwoPhaseMixed from 100,000 with 8 threads, later with fewer). The table is the same for 2, 4 and
+    8 threads; the number of threads used is at most the number of OpenMP threads and the work buffers of the plan
+    (CFFT-21). A plan with a thread count of 1 (CAPI-9) starts no worker thread at any length. Results do not depend
+    on the thread count. (`otfft_algorithm_table_test` checks the results with 1 and 4 threads;
+    `otfft_c_threadprobe_*` in `ctest`: complex and real of 1,024 start no thread and of 4,194,304 start threads,
+    with `OMP_NUM_THREADS=8`; the other rows are the measurement above, not checked by a test; the speed is in
+    `docs/benchmarks.md`.) Not measured: the NEON and AVX-512 backends (AVX-512 uses the AVX2 tables, CFFT-8), other
+    CPUs, other lengths than the samples.
 *   **CFFT-12** `[done]` From length 2^18 the DIF8, DIT8, DIF16 and DIT16 classes of
     every backend (SSE2, AVX, AVX2, NEON) compute the twiddle factors in registers instead of
     reading a weight table (the exp kernels of upstream 11.6e, D19). The result is the

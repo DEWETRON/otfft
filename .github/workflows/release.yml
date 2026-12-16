@@ -139,7 +139,7 @@ jobs:
     - name: Manifest and checksums
       run: >
         python tools/release/release_tool.py manifest
-        --assets dist --license NOTICE --tag "$TAG" --out release
+        --assets dist --license NOTICE --tag "$TAG" --out release --notes notes/runtime.md
         ${{ steps.kind.outputs.flag }}
 
     - name: Publish
@@ -149,7 +149,7 @@ jobs:
         if gh release view "$TAG" > /dev/null 2>&1; then
           gh release upload "$TAG" "${files[@]}" --clobber
         else
-          gh release create "$TAG" "${files[@]}" --draft --verify-tag --generate-notes --title "$TAG" ${{ steps.kind.outputs.flag }}
+          gh release create "$TAG" "${files[@]}" --draft --verify-tag --generate-notes --notes-file notes/runtime.md --title "$TAG" ${{ steps.kind.outputs.flag }}
           gh release edit "$TAG" --draft=false
         fi
         gh release view "$TAG" --json assets --jq '.assets[].name'

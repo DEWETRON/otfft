@@ -1915,3 +1915,27 @@ D87: the library reports the version of the fork, 11.6
 *   **Limit:** 11.6 is the fork's number and not upstream's 11.6e; the README says what comes from there. Nothing checks
     that the tag and the file agree. Corrects D79, which names D26 as the reason for 11.4; D26 is about the file headers.
 *   **Revisit when:** the fork needs a numbering that cannot be confused with upstream's.
+
+D88: the OpenMP runtime is a stated requirement, and the thread thresholds are measured from outside
+-----------------------------------------------------------------------------------------------------
+*   **What:** the release libraries link OpenMP dynamically. The release page and the manifest name the runtime
+    each one needs (`release_tool.py manifest --notes`, BLD-13); macOS ships it (D85). CFFT-11 holds one table of
+    the lengths where threads start, measured with `unit_tests/otfft_c_threadprobe.c`: one process per length,
+    `OMP_NUM_THREADS` set, the thread count of the process read from the operating system. Two lengths of it run
+    in `ctest`.
+*   **Why:** issue #113, points 2 and 3. The thresholds are constants in many classes, per backend, and the
+    algorithm table (CFFT-8) chooses among them, so the code does not give "from which length" in one place; the
+    behaviour seen from outside does, and it is what a caller needs.
+*   **Rejected:** static linking. `vcomp` has no static form (Microsoft ships `VCOMP140.DLL` only); `libgomp` can
+    be linked statically with GCC but that gives a different rule per platform and a larger file; LLVM's `libomp`
+    is shipped on macOS only because Homebrew's cannot be assumed there. A load-time check with a friendly message
+    (a loader stub that tests for the runtime first): a second library and a second ABI for one error message.
+    A build without OpenMP as a second release asset: twice the files, and a client has to choose. Guarding every
+    `omp parallel` in the library with `if (threads > 1)` so that one thread never calls OpenMP (D84).
+*   **Limit:** a machine without the runtime cannot load the library, whatever the plan asks for; the "library
+    must not fail to load when threads are not used" of the issue is **not** met. The table is for the AVX2, AVX
+    and SSE2 backends on one Windows and one Linux build, with sampled lengths other than powers of two; the NEON
+    and AVX-512 backends, and other CPUs, were not measured. The table does not say how many threads are used, only
+    whether any start.
+*   **Revisit when:** a client needs a library that loads without OpenMP (then a build without OpenMP, which the
+    library has no option for today, as a second asset), or the thresholds are tuned for other CPUs.

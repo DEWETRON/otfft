@@ -63,7 +63,7 @@ Rules
 *   **BLD-12** `[done]` `-DOTFFT_BUILD_C_API=ON` (default OFF) builds `otfft_c`, the C interface of `capi.md`
     (`c_api/`), a shared library; `-DOTFFT_C_SHARED=OFF` builds a static one (a program then defines
     `OTFFT_C_STATIC`). The static OTFFT libraries are built position independent for the shared one. It also
-    builds the C test programs `otfft_c_api_test` and `otfft_c_threads_test` (run with `OMP_NUM_THREADS=8`), which
+    builds the C test programs `otfft_c_api_test`, `otfft_c_threads_test` and `otfft_c_threadprobe` (run with `OMP_NUM_THREADS=8`), which
     `ctest` runs. Built and run on Linux (GCC 15.2) and with MSVC on Windows (Visual Studio 2022, 2026-12-16), and on
     macOS ARM64 (Apple clang 21); of the CI jobs only the macOS one sets the option. (D79, D85.)
     (`otfft_c_api_test` in `ctest`)
@@ -82,6 +82,12 @@ Rules
     the C++ runtime). `tools/release/otfft_fetch.py --tag TAG --out DIR` reads only the manifest, takes the
     library for the current machine, and refuses a file whose SHA-256 or size differs. Not built: Linux
     AArch64 (R2.2) and macOS x86-64.
+    The runtime (D88): the libraries link OpenMP dynamically and need its runtime to load, also for a plan with one
+    thread. Windows: `VCOMP140.DLL` from the Visual C++ Redistributable 2015-2022 (x64); Linux: `libgomp.so.1` and
+    `libstdc++.so.6`; macOS: shipped with the library (BLD-17). The manifest names what each library loads
+    (`requires`), and the release page says what to install (`release_tool.py manifest --notes`, the text "Runtime
+    needed"; `selftest.py` checks that it names the target). There is no load-time check: a missing runtime is
+    the system's own "library not found" error from the loader.
     The x86-64 libraries are built with `-DOTFFT_WITH_AVX512=ON` (D86): the AVX-512 backend is in the file, is
     never chosen by `OTFFT_C_AUTO`, and is used only when a caller asks for `OTFFT_C_AVX512` (FAC-14, CAPI-5).
     A client checks the CPU first: the backend needs `avx512_cpu_flags` = AVX2, FMA, AVX512F, AVX512DQ and
@@ -137,6 +143,7 @@ Decided
 *   D79: the C interface is an opt-in target (BLD-12).
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
 *   D86: the x86-64 release libraries contain the AVX-512 backend, opt-in only (BLD-13).
+*   D88: the OpenMP runtime is a documented requirement, not linked in (BLD-13); the thresholds are measured from outside (CFFT-11).
 *   D82: the NEON backend, ARM64 macOS only so far (BLD-16).
 *   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
 *   D85: the macOS release brings its OpenMP runtime along (BLD-17).
