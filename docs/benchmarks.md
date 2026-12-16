@@ -26,7 +26,9 @@ Summary
     N=262,144.
 *   **Real FFT.** FFTW is 1.0x to 1.5x faster up to N=262,144.
 *   **Other lengths are weak.** For lengths with factors 3, 5 and 7, OTFFT is
-    1.9x to 11x slower than FFTW (10,080 = 2^5 * 3^2 * 5 * 7 is the worst).
+    1.2x to 1.4x slower than FFTW for N = 480 to 100,000 and 1.55x at
+    N = 1,000,000 (Ryzen 9 3900X, after D15, D16, D28, D29; this was 1.9x to 11x,
+    with 10,080 = 2^5 * 3^2 * 5 * 7 the worst, before the radix-7 butterfly).
     For prime lengths `createComplexFFT` is unusable: 12 MFLOPS at N=1,009 and
     a wrong result at N=100,003 (see "Problems found"). `createBluesteinFFT`
     is the way to do primes: it beats PocketFFT at N=1,009 and 10,007 (2.5x and

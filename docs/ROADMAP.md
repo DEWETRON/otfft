@@ -29,8 +29,10 @@ Milestone 1b: Fixes and speed found by the benchmarks
     Done: lengths with a prime factor above 100 use Bluestein (D13,
     `unit_tests/otfft_prime_test.cpp`). Still open: the real FFT and DCT with
     such a half length (spec RFFT-6).
-*   [ ] **R1.5** Lengths with factors 3, 5 and 7 are 2x to 11x slower than FFTW
-    (worst: N=10,080). Add a radix-7 butterfly and improve the mixed radix
+*   [x] **R1.5** Lengths with factors 3, 5 and 7 were 2x to 11x slower than FFTW
+    (worst: N=10,080); now 1.2x to 1.4x for N = 480 to 100,000 (issue closed).
+    Not done, no longer part of this item: N = 1,000,000 (1.55x, memory bound), lengths
+    with the factors 11 and 13 (not measured), a radix-9 pass. Add a radix-7 butterfly and improve the mixed radix
     steps ([#18](https://github.com/DEWETRON/otfft/issues/18)).
     Done: the radix-7 butterfly (D15; a factor 7 is 1.9x to 5.5x faster) and
     the symmetric radix 3 and 5 butterflies (D16; a factor 5 is 1.1x to 1.4x
