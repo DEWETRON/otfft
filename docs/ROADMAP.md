@@ -60,9 +60,13 @@ Milestone 1b: Fixes and speed found by the benchmarks
     work buffer by up to 3.4x; with a fixed distance the worst case of mixed radix lengths with a large
     power-of-two factor is 1.6x to 2.6x faster, N = 100,000 1.16x (1.30x to 1.13x behind FFTW). Not
     measured on another CPU.
-*   [ ] **R1.6** OpenMP: do not thread below the break-even size (N=16,384 is
+*   [x] **R1.6** OpenMP: do not thread below the break-even size (N=16,384 was
     2.5x slower with 12 threads) and scale better above it (1.8x at 4M points,
-    [#19](https://github.com/DEWETRON/otfft/issues/19)).
+    [#19](https://github.com/DEWETRON/otfft/issues/19), closed).
+    Both parts are done (below). Not part of this item any more, tracked under R1.8: 12 threads
+    at 2^16 to 2^19 (FFTW up to 1.75x faster on cached data in the README snapshot of 2026-12-14),
+    the built-in threaded table, guided against static schedule, the eight-step thresholds,
+    two threads at 2^18, the SSE2 and AVX backends and other CPUs.
     Done: the first part (D17): per-class thresholds at the measured break-even and
     the serial table below 2^15 with several threads (N=16,384 with 4 and 8
     threads on the Intel notebook: from a collapse to the 1-thread speed). Thresholds of the mixed radix code (2^19), the real FFT and the DCT (2^20) at the measured
