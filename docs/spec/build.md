@@ -63,7 +63,7 @@ Rules
 *   **BLD-12** `[done]` `-DOTFFT_BUILD_C_API=ON` (default OFF) builds `otfft_c`, the C interface of `capi.md`
     (`c_api/`), a shared library; `-DOTFFT_C_SHARED=OFF` builds a static one (a program then defines
     `OTFFT_C_STATIC`). The static OTFFT libraries are built position independent for the shared one. It also
-    builds the C test program `otfft_c_api_test`, which `ctest` runs. Built and run on Linux (GCC 15.2) and
+    builds the C test programs `otfft_c_api_test` and `otfft_c_threads_test` (run with `OMP_NUM_THREADS=8`), which `ctest` runs. Built and run on Linux (GCC 15.2) and
     with MSVC on Windows (Visual Studio 2022, 2026-12-16); the CI jobs do not set the option. (D79.)
     (`otfft_c_api_test` in `ctest`)
 *   **BLD-13** `[built]` The workflow `.github/workflows/release.yml` publishes the shared C library `otfft_c`
