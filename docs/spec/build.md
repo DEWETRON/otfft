@@ -10,7 +10,8 @@ Rules
     and GCC on Linux. CI (GitHub Actions) builds and tests both.
 *   **BLD-3** `[built]` Backends `OTFFT_WITH_SSE2`, `OTFFT_WITH_AVX` and
     `OTFFT_WITH_AVX2` are switched in `CMakeLists.txt`. At least one must be
-    on. Other targets get SSE2 only. `OTFFT_WITH_AVX512` is an option, see BLD-10.
+    on. 32 bit x86 targets get SSE2 only; targets that are not x86 are refused (BLD-14).
+    `OTFFT_WITH_AVX512` is an option, see BLD-10.
 *   **BLD-4** `[built]` OpenMP is the standard one. Thread count follows
     `OMP_NUM_THREADS`.
 *   **BLD-5** `[done]` `ctest` runs the doctest suites in `unit_tests/`. doctest
@@ -82,6 +83,16 @@ Rules
     Checked: `tools/release/selftest.py` (package, manifest, fetch, wrong target, wrong ABI, damaged file) on
     Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16. The workflow has not run on GitHub
     yet. (D80.)
+*   **BLD-14** `[built]` The architecture is the one the compiler builds for, also when it is not the one of the
+    build machine. `cmake` stops with a message for a target that is not x86 (ARM64 waits for R2.2) and, on
+    macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. Both messages were seen on an Apple M4 on
+    2026-12-16; `ctest` does not check them. (D81.)
+*   **BLD-15** `[built]` On macOS with Apple's compiler the OpenMP runtime is `libomp` from Homebrew
+    (`brew install libomp`), found without further options, or the one in `-DOpenMP_ROOT=DIR`; without one
+    `cmake` stops and says so. A program that links `otfft` gets the runtime with it. With it the library for
+    Intel Macs, the tests, the tools, the examples and the C interface compile and link (cross-built on an Apple
+    M4, 2026-12-16, against a stub of the x86-64 `libomp`). **They were not run**: no Intel Mac was used, and
+    CI has no macOS job. (D81.)
 
 Decided
 -------
@@ -93,6 +104,7 @@ Decided
 *   D21: the AVX2 backend is kept and built with FMA.
 *   D79: the C interface is an opt-in target (BLD-12).
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
+*   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
 
 Questions
 ---------

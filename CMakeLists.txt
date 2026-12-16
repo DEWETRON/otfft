@@ -12,6 +12,13 @@ cmake_minimum_required(VERSION 3.22)
 set(LIBNAME otfft)
 project(otfft)
 
+include(${CMAKE_CURRENT_LIST_DIR}/cmake/OtfftTargetArch.cmake)
+if (NOT OTFFT_TARGET_X86)
+  message(FATAL_ERROR
+    "OTFFT has no backend for this architecture yet: SSE2, AVX and AVX2 need an x86 target. "
+    "The ARM64 (NEON) backend is planned, see R2.2 in docs/ROADMAP.md.")
+endif()
+
 #
 # otfft Standalone target support
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -56,6 +63,7 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 3.7)
     message(STATUS "OpenMP disabled")
   else()
+    include(AppleOpenMP)
     find_package(OpenMP REQUIRED)
   endif()
 
@@ -246,6 +254,11 @@ set_property(TARGET ${LIBNAME} APPEND_STRING PROPERTY COMPILE_PDB_NAME ${LIBNAME
 target_include_directories(${LIBNAME} SYSTEM
   PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inc
 )
+
+# GCC and Clang link the OpenMP runtime because of -fopenmp; Apple's clang needs the library itself
+if (APPLE AND OpenMP_CXX_FOUND)
+  target_link_libraries(${LIBNAME} PUBLIC ${OpenMP_CXX_LIBRARIES})
+endif()
 
 set_library_export_flag(${LIBNAME})
 
