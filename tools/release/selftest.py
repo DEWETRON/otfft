@@ -48,7 +48,18 @@ try:
     lib = next(f for f in m["files"] if f["role"] == "library")
     assert open(os.path.join(got, lib["install_name"]), "rb").read() == open(os.path.join(rel, lib["name"]), "rb").read()
     assert os.path.exists(os.path.join(got, "LICENSE.txt"))
-    run(fetch, "--tag", "vTEST", "--base-url", base, "--os", os_name, "--arch", "aarch64", "--out", got + "2",
+    if os_name == "macos":                                          # its OpenMP runtime comes with it, and its licence
+        assert lib["requires"] == ["libomp.dylib"] and lib["min_os"], lib
+        for name in ("libomp.dylib", "LICENSE-libomp.txt"):
+            assert os.path.exists(os.path.join(got, name)), name
+        needs = subprocess.run(["otool", "-L", *(os.path.join(got, n) for n in (lib["install_name"], "libomp.dylib"))],
+                               capture_output=True, text=True, check=True).stdout
+        for line in needs.splitlines():
+            assert not line.startswith("\t") or line.strip().startswith(("/usr/lib/", "@loader_path/", "@rpath/")), needs
+    r = run(os.path.join(here, "loadtest.py"), os.path.abspath(os.path.join(got, lib["install_name"])),
+            *(lib["backends"] if os_name == "macos" else []))       # the downloaded library works
+    print(r.stdout.strip())
+    run(fetch, "--tag", "vTEST", "--base-url", base, "--os", os_name, "--arch", "riscv64", "--out", got + "2",
         expect_fail=True)                                           # no such target: fails and says so
     run(fetch, "--tag", "vTEST", "--base-url", base, "--os", os_name, "--arch", arch, "--out", got + "3",
         "--expect-abi", "999", expect_fail=True)                    # wrong ABI

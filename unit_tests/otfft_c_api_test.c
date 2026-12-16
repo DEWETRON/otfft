@@ -208,6 +208,13 @@ static void test_library(void)
     CHECK(otfft_c_backend_available(OTFFT_C_AUTO) == 1);
     CHECK(otfft_c_backend_available((otfft_c_backend)99) == 0);
     CHECK(strcmp(otfft_c_backend_name(OTFFT_C_AVX2), "AVX2") == 0);
+    CHECK(OTFFT_C_NEON == 5 && strcmp(otfft_c_backend_name(OTFFT_C_NEON), "NEON") == 0);
+    /* NEON is the backend of ARM64 and of no other target */
+#if defined(__aarch64__) || defined(_M_ARM64)
+    CHECK(otfft_c_backend_available(OTFFT_C_NEON) == 1 && otfft_c_backend_available(OTFFT_C_SSE2) == 0);
+#else
+    CHECK(otfft_c_backend_available(OTFFT_C_NEON) == 0 && otfft_c_backend_available(OTFFT_C_SSE2) == 1);
+#endif
     CHECK(strcmp(otfft_c_status_name(OTFFT_C_OK), "ok") == 0);
     CHECK(strcmp(otfft_c_status_name((otfft_c_status)99), "unknown") == 0);
 
@@ -267,7 +274,7 @@ int main(void)
                                           6, 12, 45, 100, 480, 1000, 2310, 10080,
                                           17, 101, 1009, 10007};
     static const int real_lengths[] = {2, 4, 8, 16, 64, 1024, 4096, 6, 12, 100, 480, 1000, 2310};
-    static const otfft_c_backend backends[] = {OTFFT_C_AUTO, OTFFT_C_SSE2, OTFFT_C_AVX, OTFFT_C_AVX2, OTFFT_C_AVX512};
+    static const otfft_c_backend backends[] = {OTFFT_C_AUTO, OTFFT_C_SSE2, OTFFT_C_AVX, OTFFT_C_AVX2, OTFFT_C_AVX512, OTFFT_C_NEON};
     size_t b, i;
 
     test_library();

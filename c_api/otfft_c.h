@@ -7,7 +7,7 @@
  *     otfft_c_status (0 is success), or a null handle and the status through an out parameter.
  *   - ABI: otfft_c_abi_version() changes only when this header changes in a way an existing
  *     binary cannot survive (a function removed or its meaning changed, a struct or enum
- *     value changed). Added functions do not change it. This header says the version it
+ *     value changed). Added functions and added enum values do not change it. This header says the version it
  *     was written for in OTFFT_C_ABI_VERSION; compare the two at start-up.
  *   - A plan is not thread safe: it owns a work buffer that every transform call uses. Use one
  *     plan per thread. (This is about threads calling the library; the threads a plan uses inside
@@ -57,14 +57,16 @@ typedef enum otfft_c_status
 } otfft_c_status;
 
 /* Instruction set of a plan. OTFFT_C_AUTO is only a request: it picks the best backend the
-   CPU supports, never AVX-512. A plan reports the backend it really uses. */
+   CPU supports, never AVX-512. A plan reports the backend it really uses. New values may be
+   added without an ABI change. */
 typedef enum otfft_c_backend
 {
     OTFFT_C_AUTO = 0,
     OTFFT_C_SSE2 = 1,
     OTFFT_C_AVX = 2,
     OTFFT_C_AVX2 = 3,
-    OTFFT_C_AVX512 = 4              /* only if the library was built with it, and only on request */
+    OTFFT_C_AVX512 = 4,             /* only if the library was built with it, and only on request */
+    OTFFT_C_NEON = 5                /* ARM64, the only backend there */
 } otfft_c_backend;
 
 typedef struct otfft_c_complex_plan otfft_c_complex_plan;

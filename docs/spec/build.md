@@ -63,13 +63,14 @@ Rules
 *   **BLD-12** `[done]` `-DOTFFT_BUILD_C_API=ON` (default OFF) builds `otfft_c`, the C interface of `capi.md`
     (`c_api/`), a shared library; `-DOTFFT_C_SHARED=OFF` builds a static one (a program then defines
     `OTFFT_C_STATIC`). The static OTFFT libraries are built position independent for the shared one. It also
-    builds the C test programs `otfft_c_api_test` and `otfft_c_threads_test` (run with `OMP_NUM_THREADS=8`), which `ctest` runs. Built and run on Linux (GCC 15.2) and
-    with MSVC on Windows (Visual Studio 2022, 2026-12-16); the CI jobs do not set the option. (D79.)
+    builds the C test programs `otfft_c_api_test` and `otfft_c_threads_test` (run with `OMP_NUM_THREADS=8`), which
+    `ctest` runs. Built and run on Linux (GCC 15.2) and with MSVC on Windows (Visual Studio 2022, 2026-12-16), and on
+    macOS ARM64 (Apple clang 21); of the CI jobs only the macOS one sets the option. (D79, D85.)
     (`otfft_c_api_test` in `ctest`)
 *   **BLD-13** `[built]` The workflow `.github/workflows/release.yml` publishes the shared C library `otfft_c`
     as release assets: on the push of a tag `v*` (a tag containing `-` is a pre-release), and by hand with
     "Run workflow" (`publish` and an existing `tag`; without `publish` it builds and tests only). Targets:
-    Windows x86-64 (MSVC) and Linux x86-64 (GCC). Each target builds with `-DOTFFT_BUILD_C_API=ON` and runs the
+    Windows x86-64 (MSVC), Linux x86-64 (GCC) and macOS ARM64 (Apple clang, BLD-17). Each target builds with `-DOTFFT_BUILD_C_API=ON` and runs the
     whole `ctest` suite; the publish job runs only if every target passed. Assets (names stable between
     releases): `otfft_c-windows-x86_64.dll`, `libotfft_c-linux-x86_64.so`, the debug symbols as a separate
     `otfft_c-windows-x86_64.pdb`, `LICENSE.txt` (the notices of `NOTICE`), `manifest.json` and `SHA256SUMS`.
@@ -79,10 +80,11 @@ Rules
     libraries it needs (`requires`: on Windows `VCOMP140.DLL` and the MSVC runtime, on Linux `libgomp.so.1` and
     the C++ runtime). `tools/release/otfft_fetch.py --tag TAG --out DIR` reads only the manifest, takes the
     library for the current machine, and refuses a file whose SHA-256 or size differs. Not built: Linux
-    AArch64 and macOS (universal), which wait for the ARM64 backend (R2.2) and a macOS build (D80).
-    Checked: `tools/release/selftest.py` (package, manifest, fetch, wrong target, wrong ABI, damaged file) on
-    Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16. The workflow has not run on GitHub
-    yet. (D80.)
+    AArch64 (R2.2) and macOS x86-64.
+    Checked: `tools/release/selftest.py` (package, manifest, fetch, load the library and transform, wrong target, wrong ABI, damaged file) on
+    Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16 (without the load step, which is newer),
+    and on macOS. The build jobs for Windows and Linux passed on GitHub in pull request #118; the publish job has
+    not run yet. (D80.)
 *   **BLD-14** `[built]` The architecture is the one the compiler builds for, also when it is not the one of the
     build machine. `cmake` stops with a message for a target that is neither x86 nor ARM64 macOS (other ARM64
     systems wait for R2.2) and, on macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. `ctest` does not
@@ -95,10 +97,18 @@ Rules
     the macOS job in CI is ARM64. (D81.)
 *   **BLD-16** `[done]` On ARM64 macOS the library is built with one backend, `otfft_neon`. With Clang it uses the
     complex multiply-add instructions (FCMA), which every Apple CPU with ARM64 macOS has; a compiler target
-    without them gets multiply-add code with the same results up to rounding. `-DOTFFT_WITH_AVX512=ON` and
-    `-DOTFFT_BUILD_C_API=ON` stop in `cmake` there (the C interface has no NEON backend yet, R1.15). Built and
+    without them gets multiply-add code with the same results up to rounding. `-DOTFFT_WITH_AVX512=ON`
+    stops in `cmake` there. Built and
     tested with Apple clang 21 and GCC 15 on an Apple M4, and in the CI job "macos-latest, NEON backend". (D82.)
     (`otfft_backend_test: TestNeonBackendUsesFcma`, and the whole suite)
+*   **BLD-17** `[built]` The macOS ARM64 release assets are `libotfft_c-macos-aarch64.dylib`, its OpenMP runtime
+    `libomp-macos-aarch64.dylib` (role `runtime`, Homebrew's build of LLVM's, `origin` in the manifest) and
+    `LICENSE-libomp.txt`. The library loads `libomp.dylib` from its own directory and nothing from Homebrew; both
+    files are signed ad hoc. `min_os` in the manifest is the oldest macOS version both run on (15.0 from the workflow).
+    `otfft_fetch.py` saves all of them on a Mac and none of them elsewhere. A process that already has another LLVM
+    OpenMP runtime loaded is aborted by the runtime ("OMP: Error #15"): replace `libomp.dylib` next to the library with a
+    link to the program's own. (D85.) (`tools/release/selftest.py` with `loadtest.py`: no path outside the system, the
+    runtime in use is the one next to the library, a threaded transform on NEON. Run on an Apple M4.)
 
 Decided
 -------
@@ -112,6 +122,7 @@ Decided
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
 *   D82: the NEON backend, ARM64 macOS only so far (BLD-16).
 *   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
+*   D85: the macOS release brings its OpenMP runtime along (BLD-17).
 
 Questions
 ---------

@@ -15,8 +15,8 @@ Rules
     null handle. (`otfft_c_api_test: test_errors`)
 *   **CAPI-2** `[done]` `otfft_c_abi_version()` returns `OTFFT_C_ABI_VERSION` of the header the binary was
     built from, 1 now. It changes only when an existing binary cannot work with the new header: a
-    function removed or changed in meaning, a struct or an enum value changed. Added functions and added
-    status values do not change it. `otfft_c_version()` returns the OTFFT code version of
+    function removed or changed in meaning, a struct or an enum value changed. Added functions, added
+    status values and added backend values (NEON, D85) do not change it. `otfft_c_version()` returns the OTFFT code version of
     `version_info/MajorVersion.h` ("11.4"). (`otfft_c_api_test: test_library`)
 *   **CAPI-3** `[done]` A complex plan of length n (1 to 2^30, any length the factory takes, so lengths with
     a large prime factor use Bluestein, CFFT-7) transforms 2*n `double` values, interleaved real and
@@ -30,7 +30,8 @@ Rules
     (RFFT-1), not n/2+1. The inverse functions read the spectrum, **destroy it**, and write n doubles
     (RFFT-2). `in` and `out` must not overlap. The scales are those of CAPI-3. (`otfft_c_api_test:
     test_real`)
-*   **CAPI-5** `[done]` A plan is made for `OTFFT_C_AUTO` or a named backend (SSE2, AVX, AVX2, AVX-512). AUTO
+*   **CAPI-5** `[done]` A plan is made for `OTFFT_C_AUTO` or a named backend (SSE2, AVX, AVX2, AVX-512, NEON). NEON
+    is the only backend on ARM64 and exists on no other target (FAC-16). AUTO
     picks the best the CPU supports and never AVX-512 (FAC-14). A named backend that is not built in, or
     that the CPU cannot run, fails with `UNSUPPORTED_BACKEND`. `otfft_c_complex_isa` and
     `otfft_c_real_isa` return the backend the plan really uses, never AUTO; `otfft_c_backend_available`
@@ -45,8 +46,8 @@ Rules
     `__declspec(dllexport)` on Windows, a version script on Linux, an export list on macOS. Checked on
     2026-12-16 by reading the export table of the DLL (MSVC) and with `nm -D` on the shared object (GCC
     15.2), and with `nm -gU` on the macOS library (x86-64, cross-built, not run): the 27 functions of ABI 1 as
-    first built, all `otfft_c_*`; with the thread functions (CAPI-9) 32 on Linux (checked). No test in `ctest`
-    checks it.
+    first built, all `otfft_c_*`; with the thread functions (CAPI-9) 32 on Linux (checked) and
+    with the ARM64 library on an Apple M4. No test in `ctest` checks it.
 *   **CAPI-9** `[done]` A plan has a thread count of its own: `otfft_c_complex_create_threads` and
     `otfft_c_real_create_threads` take `threads`: 0 follows the process (OpenMP's setting when the plan is made
     and when a transform is called, as `create`), 1 is one thread, N at most N threads, up to 4096 (more, or
@@ -57,7 +58,7 @@ Rules
     `otfft_c_default_threads()` returns the setting a `threads == 0` plan follows, 1 in a build without OpenMP.
     With `threads == 1` no worker thread is started: with `OMP_NUM_THREADS=8` set for the process, the thread
     count of the process stays the same through transforms of 2^22 (complex and real), and grows from 4 to 12
-    (Windows) and from 1 to 8 (Linux) with a plan that follows the setting. A transform still runs through an
+    (Windows) and from 1 to 8 (Linux, macOS) with a plan that follows the setting. A transform still runs through an
     OpenMP region of a team of one; "no call into OpenMP at all" is not given (the library has 104 parallel
     regions, none guarded by the thread count). Transforms shorter than the thresholds of CFFT-11 stay on one
     thread whatever the count. (`otfft_c_threads_test`, run with `OMP_NUM_THREADS=8`; checked by switching the
@@ -78,6 +79,7 @@ Decided
 
 *   D79: a C ABI of its own over the factory, opt-in, shared library with explicit exports.
 *   D84: the thread count of a plan is scoped around its calls.
+*   D85: the NEON backend value, ABI version unchanged.
 
 Questions
 ---------

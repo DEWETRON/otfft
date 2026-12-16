@@ -8,8 +8,8 @@ file name, and checks the SHA-256 and size of every file before it keeps it. Pyt
   otfft_fetch.py --tag v11.5.0-bench2 --out lib/ --symbols  and the debug symbols
   otfft_fetch.py --tag ... --expect-abi 1                   fail if the ABI version differs
 
-Files are saved under their "install_name" (otfft_c.dll, libotfft_c.so), next to a copy of the manifest
-entries in `otfft_c.fetched.json`. Pre-releases are not "latest" on GitHub, so a tag is required.
+Files are saved under their "install_name" (otfft_c.dll, libotfft_c.so, libotfft_c.dylib), next to a copy of the
+manifest entries in `otfft_c.fetched.json`. On macOS keep libomp.dylib next to the library: it looks for it there. Pre-releases are not "latest" on GitHub, so a tag is required.
 """
 import argparse
 import hashlib
@@ -69,7 +69,7 @@ def main(argv=None):
     wanted = [f for f in mine if f["role"] in ("library", "runtime") and f["target"] == lib["target"]]
     if a.symbols:
         wanted += [f for f in mine if f["role"] == "symbols" and f["target"] == lib["target"]]
-    wanted += [f for f in files if f["role"] == "license"]
+    wanted += [f for f in files if f["role"] == "license" and f["target"] in ("all", lib["target"])]
 
     os.makedirs(a.out, exist_ok=True)
     for f in wanted:
@@ -87,7 +87,8 @@ def main(argv=None):
                    "abi_version": manifest["abi_version"], "git_commit": manifest["git_commit"],
                    "files": wanted}, out, indent=2)
     print(f"{os_name}-{arch}: OTFFT {lib['library_version']}, ABI {lib['abi_version']}, "
-          f"backends {','.join(lib['backends'])}, built with {lib['compiler']}")
+          f"backends {','.join(lib['backends'])}, built with {lib['compiler']}"
+          + (f", needs macOS {lib['min_os']} or newer" if "min_os" in lib else ""))
     return 0
 
 

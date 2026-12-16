@@ -16,6 +16,8 @@
 #if defined(_WIN32)
 #  include <windows.h>
 #  include <tlhelp32.h>
+#elif defined(__APPLE__)
+#  include <mach/mach.h>
 #endif
 
 static int g_checks = 0;
@@ -55,6 +57,14 @@ static int process_threads(void)
     }
     fclose(f);
     return count;
+#elif defined(__APPLE__)
+    thread_act_array_t threads;
+    mach_msg_type_number_t count = 0;
+    mach_msg_type_number_t i;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return -1;
+    for (i = 0; i < count; ++i) mach_port_deallocate(mach_task_self(), threads[i]);
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(threads[0]));
+    return (int)count;
 #else
     return -1;
 #endif
