@@ -1,0 +1,7 @@
+/* Linux: only the functions of otfft_c.h leave the shared library (decision D79). */
+{
+  global:
+    otfft_c_*;
+  local:
+    *;
+};

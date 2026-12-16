@@ -42,6 +42,7 @@ Files
 | `real.md`      | Real-to-complex FFT and its inverse                          |
 | `dct.md`       | DCT-II and its inverse                                       |
 | `bluestein.md` | FFT of any length through Bluestein's algorithm              |
+| `capi.md`      | C interface (`c_api/otfft_c.h`) for other languages          |
 | `build.md`     | Build options, CPU backends, platforms, tests, CI            |
 
 Not written yet: legacy classes `FFT`, `FFT0`, `RFFT`, `DCT`, `DCT0` from

@@ -59,6 +59,12 @@ Rules
     `/arch:AVX2`), `-msse3` added for SSE2 (the SSE2 code uses SSE3 intrinsics). OpenMP needs `libomp` from
     the Visual Studio LLVM given to CMake by hand, see `.github/workflows/cmake.yml`. (D34.)
     (`otfft_backend_test`, and the whole suite in the CI job "windows-latest, clang-cl")
+*   **BLD-12** `[done]` `-DOTFFT_BUILD_C_API=ON` (default OFF) builds `otfft_c`, the C interface of `capi.md`
+    (`c_api/`), a shared library; `-DOTFFT_C_SHARED=OFF` builds a static one (a program then defines
+    `OTFFT_C_STATIC`). The static OTFFT libraries are built position independent for the shared one. It also
+    builds the C test program `otfft_c_api_test`, which `ctest` runs. Built and run on Linux (GCC 15.2) and
+    with MSVC on Windows (Visual Studio 2022, 2026-12-16); the CI jobs do not set the option. (D79.)
+    (`otfft_c_api_test` in `ctest`)
 
 Decided
 -------
@@ -68,6 +74,7 @@ Decided
 *   D23: `ffttune --out` writes a tuning file, not `case` lines.
 *   D18: the examples check themselves and run under `ctest`.
 *   D21: the AVX2 backend is kept and built with FMA.
+*   D79: the C interface is an opt-in target (BLD-12).
 
 Questions
 ---------

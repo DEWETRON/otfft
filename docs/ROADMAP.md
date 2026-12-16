@@ -155,6 +155,10 @@ Background and measurements: `docs/upstream-comparison.md`.
 *   [x] **R1.13** Decide whether to take over the C99 and Fortran 2003
     interfaces, and the upstream benchmark programs, from 11.6e.
     Decided: none of them (D27). Reopen when a user needs a C or Fortran interface.
+    The C interface was reopened by R1.14.
+*   [x] **R1.14** A C interface for other languages (otfft-rs, issue #111): `c_api/otfft_c.h`, optional
+    target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. Not done: a thread count per
+    plan, the DCT, a CI job, macOS and clang-cl builds.
 
 Milestone 2: Platforms
 ----------------------

@@ -64,3 +64,15 @@ set_target_properties(${TEST_NAME} PROPERTIES FOLDER "3rd_party/unit_tests")
 add_test(NAME ${TEST_NAME}
   COMMAND ${TEST_NAME}
 )
+
+#
+# The C interface test (OTFFT_BUILD_C_API=ON): a plain C program, run by ctest
+if (OTFFT_BUILD_C_API)
+  add_executable(otfft_c_api_test otfft_c_api_test.c)
+  target_link_libraries(otfft_c_api_test otfft_c)
+  if (UNIX)
+    target_link_libraries(otfft_c_api_test m)
+  endif()
+  set_target_properties(otfft_c_api_test PROPERTIES FOLDER "3rd_party/unit_tests")
+  add_test(NAME otfft_c_api_test COMMAND otfft_c_api_test)
+endif()
