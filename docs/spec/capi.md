@@ -15,8 +15,8 @@ Rules
     null handle. (`otfft_c_api_test: test_errors`)
 *   **CAPI-2** `[done]` `otfft_c_abi_version()` returns `OTFFT_C_ABI_VERSION` of the header the binary was
     built from, 1 now. It changes only when an existing binary cannot work with the new header: a
-    function removed or changed in meaning, a struct or an enum value changed. Added functions and added
-    status values do not change it. `otfft_c_version()` returns the OTFFT code version of
+    function removed or changed in meaning, a struct or an enum value changed. Added functions, added
+    status values and added backend values (NEON, D84) do not change it. `otfft_c_version()` returns the OTFFT code version of
     `version_info/MajorVersion.h` ("11.4"). (`otfft_c_api_test: test_library`)
 *   **CAPI-3** `[done]` A complex plan of length n (1 to 2^30, any length the factory takes, so lengths with
     a large prime factor use Bluestein, CFFT-7) transforms 2*n `double` values, interleaved real and
@@ -30,7 +30,8 @@ Rules
     (RFFT-1), not n/2+1. The inverse functions read the spectrum, **destroy it**, and write n doubles
     (RFFT-2). `in` and `out` must not overlap. The scales are those of CAPI-3. (`otfft_c_api_test:
     test_real`)
-*   **CAPI-5** `[done]` A plan is made for `OTFFT_C_AUTO` or a named backend (SSE2, AVX, AVX2, AVX-512). AUTO
+*   **CAPI-5** `[done]` A plan is made for `OTFFT_C_AUTO` or a named backend (SSE2, AVX, AVX2, AVX-512, NEON). NEON
+    is the only backend on ARM64 and exists on no other target (FAC-16). AUTO
     picks the best the CPU supports and never AVX-512 (FAC-14). A named backend that is not built in, or
     that the CPU cannot run, fails with `UNSUPPORTED_BACKEND`. `otfft_c_complex_isa` and
     `otfft_c_real_isa` return the backend the plan really uses, never AUTO; `otfft_c_backend_available`
@@ -45,7 +46,7 @@ Rules
     `__declspec(dllexport)` on Windows, a version script on Linux, an export list on macOS. Checked on
     2026-12-16 by reading the export table of the DLL (MSVC) and with `nm -D` on the shared object (GCC
     15.2), and with `nm -gU` on the macOS library (x86-64, cross-built, not run): 27 symbols, all
-    `otfft_c_*`. No test in `ctest` checks it.
+    `otfft_c_*`. The same with the ARM64 library on an Apple M4. No test in `ctest` checks it.
 *   **CAPI-9** `[planned]` A thread count per plan (the OpenMP count is read when the plan is made, CFFT-8:
     the caller sets it with `omp_set_num_threads` in its own process). Not in ABI 1. The DCT and Bluestein
     plans are not offered; Bluestein is used by the complex plan where CFFT-7 says so.

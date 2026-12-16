@@ -67,8 +67,8 @@ def compiled_backends(source_dir):
     """Backends built into the library, from the generated inc/otfft_config.h."""
     path = os.path.join(source_dir, "inc", "otfft_config.h")
     text = open(path, encoding="utf-8").read()
-    found = set(re.findall(r"^#define\s+OTFFT_WITH_(SSE2|AVX2|AVX512|AVX)\b", text, re.M))
-    return [b.lower() for b in ("SSE2", "AVX", "AVX2", "AVX512") if b in found]
+    found = set(re.findall(r"^#define\s+OTFFT_WITH_(SSE2|AVX2|AVX512|AVX|NEON)\b", text, re.M))
+    return [b.lower() for b in ("SSE2", "AVX", "AVX2", "AVX512", "NEON") if b in found]
 
 
 def compiler_name(build_dir):
@@ -120,7 +120,53 @@ def runtime_requires(path, os_name):
         except (OSError, subprocess.CalledProcessError):
             return []
         return sorted(re.findall(r"Shared library: \[([^\]]+)\]", text))
+    if os_name == "macos":
+        return sorted(os.path.basename(n) for n in macho_needs(path) if not n.startswith(MACOS_SYSTEM))
     return []
+
+
+MACOS_SYSTEM = ("/usr/lib/", "/System/")
+
+
+def tool_output(*args):
+    return subprocess.run(args, capture_output=True, text=True, check=True).stdout
+
+
+def macho_needs(path):
+    """Install names of the libraries a Mach-O library loads (without its own name)."""
+    own = tool_output("otool", "-D", path).splitlines()[1:]
+    lines = tool_output("otool", "-L", path).splitlines()[1:]
+    return [n for n in (line.strip().split(" (")[0] for line in lines) if n not in own]
+
+
+def macho_min_os(path):
+    """The oldest macOS version the file runs on, as [major, minor]."""
+    found = re.search(r"\bminos (\d+)\.(\d+)", tool_output("otool", "-l", path))
+    if not found:
+        raise SystemExit(f"{path}: no minimum macOS version")
+    return [int(found.group(1)), int(found.group(2))]
+
+
+def relocate_macos(library, out_dir, runtime_asset):
+    """Make a copied library independent of Homebrew (decision D84): copy the OpenMP runtime it loads to out_dir,
+    and let the library look for it next to itself. Returns (path of the runtime in the build system, minimum macOS)."""
+    foreign = [n for n in macho_needs(library) if not n.startswith(MACOS_SYSTEM)]
+    if len(foreign) != 1 or os.path.basename(foreign[0]) != MACOS_RUNTIME or not os.path.isabs(foreign[0]):
+        raise SystemExit(f"{library}: expected one library outside the system, an absolute {MACOS_RUNTIME}, got {foreign}")
+    runtime = os.path.join(out_dir, runtime_asset)
+    shutil.copyfile(foreign[0], runtime)
+    os.chmod(library, 0o755)
+    os.chmod(runtime, 0o755)
+    subprocess.run(["install_name_tool", "-change", foreign[0], f"@loader_path/{MACOS_RUNTIME}", library], check=True)
+    for rpath in re.findall(r"cmd LC_RPATH\n\s*cmdsize \d+\n\s*path (\S+)", tool_output("otool", "-l", library)):
+        subprocess.run(["install_name_tool", "-delete_rpath", rpath, library], check=True)
+    subprocess.run(["install_name_tool", "-id", f"@rpath/{MACOS_RUNTIME}", runtime], check=True)
+    for path in (library, runtime):  # the changes above break the signature, and ARM64 loads nothing unsigned
+        subprocess.run(["codesign", "--force", "--sign", "-", path], check=True)
+    return foreign[0], max(macho_min_os(library), macho_min_os(runtime))
+
+
+MACOS_RUNTIME = "libomp.dylib"
 
 
 def head_commit(source_dir):
@@ -143,12 +189,26 @@ def cmd_package(a):
 
     def add(asset, install_name, role, source, **extra):
         dst = os.path.join(a.out, asset)
-        shutil.copyfile(source, dst)
+        if os.path.abspath(source) != os.path.abspath(dst):
+            shutil.copyfile(source, dst)
         e = {"name": asset, "install_name": install_name, "role": role, **common, **extra,
              "sha256": sha256(dst), "size": os.path.getsize(dst)}
         entries.append(e)
 
-    add(lib_asset, install, "library", src, requires=runtime_requires(src, a.os))
+    if a.os == "macos":
+        lib = os.path.join(a.out, lib_asset)
+        shutil.copyfile(src, lib)
+        runtime_asset = f"libomp-{a.target}.dylib"
+        origin, min_os = relocate_macos(lib, a.out, runtime_asset)
+        version_dir = re.search(r"/Cellar/libomp/([^/]+)/", os.path.realpath(origin))
+        min_os = ".".join(map(str, min_os))
+        add(lib_asset, install, "library", lib, requires=runtime_requires(lib, a.os), min_os=min_os)
+        add(runtime_asset, MACOS_RUNTIME, "runtime", os.path.join(a.out, runtime_asset), min_os=min_os, backends=[],
+            compiler="", origin=f"LLVM OpenMP {version_dir.group(1)} (Homebrew)" if version_dir else "LLVM OpenMP")
+        add("LICENSE-libomp.txt", "LICENSE-libomp.txt", "license",
+            os.path.join(a.source_dir, "third_party", "libomp", "LICENSE.TXT"), backends=[], compiler="")
+    else:
+        add(lib_asset, install, "library", src, requires=runtime_requires(src, a.os))
     if sym_asset:
         sym = os.path.splitext(src)[0] + ".pdb" if a.os == "windows" else None
         if sym and os.path.exists(sym):

@@ -31,10 +31,10 @@ jobs:
           - os: ubuntu-latest
             name: ubuntu-latest, AVX-512 backend
             cmake-flags: -DOTFFT_WITH_AVX512=ON
-          # ARM64, the NEON backend (D82); ffttune is built too, its tests run the backend by name
+          # ARM64, the NEON backend (D82); ffttune is built too, its tests run the backend by name; and the C interface (D84)
           - os: macos-latest
             name: macos-latest, NEON backend
-            cmake-flags: -DOTFFT_BUILD_TOOLS=ON
+            cmake-flags: -DOTFFT_BUILD_TOOLS=ON -DOTFFT_BUILD_C_API=ON
 
     steps:
     - uses: actions/checkout@v4

@@ -39,6 +39,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         {OTFFT_C_SSE2, OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2},
 #endif
+#ifdef OTFFT_WITH_NEON
+        {OTFFT_C_NEON, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON},
+#endif
         {OTFFT_C_AUTO, OTFFT::OptimizationType::OPTIMIZED_FFT_AUTO}  // end marker, never used as a backend
     };
 
@@ -72,7 +75,7 @@ namespace
         }
     }
 
-    // Backend that AUTO picks on this CPU, or OTFFT_C_AUTO if none (cannot happen on x86-64).
+    // Backend that AUTO picks on this CPU, or OTFFT_C_AUTO if none (cannot happen on x86-64 and ARM64).
     otfft_c_backend autoBackend()
     {
         static const otfft_c_backend chosen = []() {
@@ -200,6 +203,7 @@ const char* otfft_c_backend_name(otfft_c_backend backend)
     case OTFFT_C_AVX: return "AVX";
     case OTFFT_C_AVX2: return "AVX2";
     case OTFFT_C_AVX512: return "AVX-512";
+    case OTFFT_C_NEON: return "NEON";
     }
     return "unknown";
 }

@@ -1838,3 +1838,25 @@ D83: the NEON backend has its own algorithm tables and buffer distance
     threads is 1.08x slower. The real FFT and the DCT of 2^17 with one thread vary by 1.3x between processes before
     and after, and may be slower more often with the new distance. Not compared with FFTW.
 *   **Revisit when:** another Apple CPU is measured, the thresholds are tuned, or Linux AArch64 is added (page size).
+
+D84: NEON in the C interface, and a macOS ARM64 release with its own OpenMP runtime
+-----------------------------------------------------------------------------------
+*   **What:** `OTFFT_C_NEON = 5` in `otfft_c.h`; the ABI version stays 1, and CAPI-2 says that added backend values do not
+    change it. `-DOTFFT_BUILD_C_API=ON` works on macOS ARM64. The release workflow has the target `macos-aarch64`.
+    `release_tool.py package` copies the `libomp.dylib` the library was linked with, makes the library load it from its
+    own directory (`@loader_path`), and signs both again; LLVM's licence (`third_party/libomp/LICENSE.TXT`) is an
+    asset of its own. `selftest.py` now loads the fetched library on every platform and transforms with it.
+    Roadmap R1.15, R2.2, spec CAPI-2, CAPI-5, BLD-12, BLD-13, BLD-17. Adds to D80, which left macOS out.
+*   **Why:** D80's reasons against macOS are gone: there is a macOS CI job, a NEON backend, and the export list is
+    checked. No program built for x86 can meet the new value, because NEON exists only on ARM64, where there was no
+    library before. The library as built names `/opt/homebrew/opt/libomp`, which only a Mac with Homebrew has.
+*   **Rejected:** asking the user to install Homebrew's libomp (a program that ships the library would depend on it);
+    linking `libomp.a` into the library (a program's own runtime could then not be used instead); building LLVM's
+    runtime from source for older macOS versions (more to maintain, nobody asked); `@rpath` for the runtime (which copy is
+    loaded would depend on the program); a universal library (Intel Macs are not tested); `macos-latest` (the minimum
+    macOS version would rise when GitHub moves the label).
+*   **Limit:** macOS 15 or newer. The runtime's version is the one Homebrew has on the day of the release; the manifest
+    names it. A second LLVM OpenMP runtime in the same process aborts it (tested; a link to the program's own
+    runtime helps). The signature is ad hoc, not notarised: a file downloaded with a browser may be blocked by macOS.
+    No debug symbols. The licence text is of LLVM 21.1.7.
+*   **Revisit when:** a user needs an older macOS, an Intel Mac or a notarised library, or Linux AArch64 is added.

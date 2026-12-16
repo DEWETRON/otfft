@@ -155,8 +155,9 @@ returns wrong results for some ([#16](https://github.com/DEWETRON/otfft/issues/1
 ## From other languages (C interface)
 `c_api/otfft_c.h` is a C interface to the complex and the real FFT: opaque plans, status codes, no exceptions
 (`-DOTFFT_BUILD_C_API=ON`, spec [docs/spec/capi.md](docs/spec/capi.md)). Releases carry it as a shared library
-(`otfft_c.dll`, `libotfft_c.so`) with a `manifest.json`; `tools/release/otfft_fetch.py --tag TAG --out DIR` downloads
-and verifies the one for your machine.
+(`otfft_c.dll`, `libotfft_c.so`, and `libotfft_c.dylib` for Apple Silicon) with a `manifest.json`; `tools/release/otfft_fetch.py --tag TAG --out DIR` downloads
+and verifies the one for your machine. On macOS (15 or newer) it comes with the OpenMP runtime `libomp.dylib`, which must
+stay in the same directory. If your program loads an LLVM OpenMP runtime of its own, replace that file with a link to it.
 
 # Benchmarks
 Measured on 2026-12-14 against FFTW 3.3.10 (planned with `FFTW_MEASURE`) and PocketFFT, on an AMD Ryzen 9 3900X

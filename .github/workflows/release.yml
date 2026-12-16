@@ -29,6 +29,8 @@ on:
       - ".github/workflows/release.yml"
       - "tools/release/**"
       - "NOTICE"
+      - "c_api/**"
+      - "third_party/libomp/**"
 
 permissions:
   contents: read
@@ -53,6 +55,13 @@ jobs:
             runner: ubuntu-latest
             os: linux
             arch: x86_64
+          # Homebrew's libomp runs on the macOS version of the runner and newer, so this names a version and not
+          # macos-latest; the library is built for the same one (D84).
+          - target: macos-aarch64
+            runner: macos-15
+            os: macos
+            arch: aarch64
+            cmake-flags: -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0
 
     steps:
     - uses: actions/checkout@v4
@@ -63,8 +72,12 @@ jobs:
       with:
         python-version: "3.x"
 
+    - name: Install the OpenMP runtime
+      if: matrix.os == 'macos'
+      run: brew install libomp
+
     - name: Configure CMake
-      run: cmake -B build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DOTFFT_BUILD_C_API=ON -DOTFFT_BUILD_EXAMPLES=OFF
+      run: cmake -B build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DOTFFT_BUILD_C_API=ON -DOTFFT_BUILD_EXAMPLES=OFF ${{ matrix.cmake-flags }}
 
     - name: Build
       run: cmake --build build --config ${{ env.BUILD_TYPE }} --parallel
