@@ -30,6 +30,7 @@ on:
       - "tools/release/**"
       - "NOTICE"
       - "c_api/**"
+      - "unit_tests/otfft_c_*"
       - "third_party/libomp/**"
 
 permissions:
