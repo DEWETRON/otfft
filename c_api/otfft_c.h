@@ -77,7 +77,7 @@ typedef struct otfft_c_real_plan otfft_c_real_plan;
 /* The ABI version this binary implements. Equals OTFFT_C_ABI_VERSION of the header it was built from. */
 OTFFT_C_API int otfft_c_abi_version(void);
 
-/* Version of the OTFFT code, such as "11.4". Static string; do not free. */
+/* Version of the OTFFT code, such as "11.6". Static string; do not free. */
 OTFFT_C_API const char* otfft_c_version(void);
 
 /* 1 if the backend is built in and this CPU can run it, else 0. OTFFT_C_AUTO is always 1. */

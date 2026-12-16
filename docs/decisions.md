@@ -1901,3 +1901,17 @@ D86: the x86-64 release libraries contain the AVX-512 backend, opt-in only
     its own (D32, D69): on one thread it was a median 3% faster than AVX2 on a Ryzen 9 9950X (ROADMAP R2.1,
     docs/benchmarks.md), so it is there to be compared, not as a faster default.
 *   **Revisit when:** AVX-512 kernels exist (R2.1), or the size of the library matters.
+
+D87: the library reports the version of the fork, 11.6
+------------------------------------------------------
+*   **What:** `version_info/MajorVersion.h` says 11.6 (was 11.4). `otfft_c_version()` and the `library_version` of the
+    release manifest are read from it. It is the major and minor number of the release tag and is raised before the tag
+    is set. The `Version 11.4xv` lines in the source files stay (D26). Spec CAPI-2.
+*   **Why:** the file kept the number of the last upstream sync, so `v11.5.0` and `v11.6.0-rc1` both say 11.4. A program
+    that loads the library could not tell which release it has.
+*   **Rejected:** keeping 11.4 as the upstream version (several parts come from 11.6e and much is the fork's own; the
+    file headers say it better); the patch number and "-rc1" in `otfft_c_version()` (callers may read two numbers; the
+    manifest has the tag and the commit); taking the number from the git tag (a source archive has none).
+*   **Limit:** 11.6 is the fork's number and not upstream's 11.6e; the README says what comes from there. Nothing checks
+    that the tag and the file agree. Corrects D79, which names D26 as the reason for 11.4; D26 is about the file headers.
+*   **Revisit when:** the fork needs a numbering that cannot be confused with upstream's.

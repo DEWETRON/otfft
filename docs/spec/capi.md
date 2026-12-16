@@ -17,7 +17,7 @@ Rules
     built from, 1 now. It changes only when an existing binary cannot work with the new header: a
     function removed or changed in meaning, a struct or an enum value changed. Added functions, added
     status values and added backend values (NEON, D85) do not change it. `otfft_c_version()` returns the OTFFT code version of
-    `version_info/MajorVersion.h` ("11.4"). (`otfft_c_api_test: test_library`)
+    `version_info/MajorVersion.h` ("11.6", D87): the major and minor number of the release tag. (`otfft_c_api_test: test_library`)
 *   **CAPI-3** `[done]` A complex plan of length n (1 to 2^30, any length the factory takes, so lengths with
     a large prime factor use Bluestein, CFFT-7) transforms 2*n `double` values, interleaved real and
     imaginary, in place. The six functions `fwd`, `fwd0`, `fwdu`, `inv`, `invn`, `invu` have the scales of
@@ -80,6 +80,7 @@ Decided
 *   D79: a C ABI of its own over the factory, opt-in, shared library with explicit exports.
 *   D84: the thread count of a plan is scoped around its calls.
 *   D85: the NEON backend value, ABI version unchanged.
+*   D87: the version is the one of the fork, 11.6.
 
 Questions
 ---------
