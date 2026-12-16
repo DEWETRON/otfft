@@ -148,7 +148,7 @@ def macho_min_os(path):
 
 
 def relocate_macos(library, out_dir, runtime_asset):
-    """Make a copied library independent of Homebrew (decision D84): copy the OpenMP runtime it loads to out_dir,
+    """Make a copied library independent of Homebrew (decision D85): copy the OpenMP runtime it loads to out_dir,
     and let the library look for it next to itself. Returns (path of the runtime in the build system, minimum macOS)."""
     foreign = [n for n in macho_needs(library) if not n.startswith(MACOS_SYSTEM)]
     if len(foreign) != 1 or os.path.basename(foreign[0]) != MACOS_RUNTIME or not os.path.isabs(foreign[0]):

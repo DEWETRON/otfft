@@ -56,7 +56,7 @@ jobs:
             os: linux
             arch: x86_64
           # Homebrew's libomp runs on the macOS version of the runner and newer, so this names a version and not
-          # macos-latest; the library is built for the same one (D84).
+          # macos-latest; the library is built for the same one (D85).
           - target: macos-aarch64
             runner: macos-15
             os: macos

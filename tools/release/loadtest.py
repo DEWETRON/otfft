@@ -3,7 +3,7 @@
 
 usage: loadtest.py LIBRARY [BACKEND]   BACKEND: the name AUTO must choose, for example neon
 
-On macOS it also checks that the OpenMP runtime in use is the one next to the library (decision D84).
+On macOS it also checks that the OpenMP runtime in use is the one next to the library (decision D85).
 """
 import ctypes
 import os

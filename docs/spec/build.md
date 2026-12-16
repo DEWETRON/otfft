@@ -63,9 +63,9 @@ Rules
 *   **BLD-12** `[done]` `-DOTFFT_BUILD_C_API=ON` (default OFF) builds `otfft_c`, the C interface of `capi.md`
     (`c_api/`), a shared library; `-DOTFFT_C_SHARED=OFF` builds a static one (a program then defines
     `OTFFT_C_STATIC`). The static OTFFT libraries are built position independent for the shared one. It also
-    builds the C test program `otfft_c_api_test`, which `ctest` runs. Built and run on Linux (GCC 15.2) and
-    with MSVC on Windows (Visual Studio 2022, 2026-12-16), and on macOS ARM64 (Apple clang 21); of the CI jobs
-    only the macOS one sets the option. (D79, D84.)
+    builds the C test programs `otfft_c_api_test` and `otfft_c_threads_test` (run with `OMP_NUM_THREADS=8`), which
+    `ctest` runs. Built and run on Linux (GCC 15.2) and with MSVC on Windows (Visual Studio 2022, 2026-12-16), and on
+    macOS ARM64 (Apple clang 21); of the CI jobs only the macOS one sets the option. (D79, D85.)
     (`otfft_c_api_test` in `ctest`)
 *   **BLD-13** `[built]` The workflow `.github/workflows/release.yml` publishes the shared C library `otfft_c`
     as release assets: on the push of a tag `v*` (a tag containing `-` is a pre-release), and by hand with
@@ -107,7 +107,7 @@ Rules
     files are signed ad hoc. `min_os` in the manifest is the oldest macOS version both run on (15.0 from the workflow).
     `otfft_fetch.py` saves all of them on a Mac and none of them elsewhere. A process that already has another LLVM
     OpenMP runtime loaded is aborted by the runtime ("OMP: Error #15"): replace `libomp.dylib` next to the library with a
-    link to the program's own. (D84.) (`tools/release/selftest.py` with `loadtest.py`: no path outside the system, the
+    link to the program's own. (D85.) (`tools/release/selftest.py` with `loadtest.py`: no path outside the system, the
     runtime in use is the one next to the library, a threaded transform on NEON. Run on an Apple M4.)
 
 Decided
@@ -122,7 +122,7 @@ Decided
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
 *   D82: the NEON backend, ARM64 macOS only so far (BLD-16).
 *   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
-*   D84: the macOS release brings its OpenMP runtime along (BLD-17).
+*   D85: the macOS release brings its OpenMP runtime along (BLD-17).
 
 Questions
 ---------

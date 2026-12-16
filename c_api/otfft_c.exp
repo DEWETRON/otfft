@@ -25,3 +25,8 @@ _otfft_c_real_fwdu
 _otfft_c_real_inv
 _otfft_c_real_invn
 _otfft_c_real_invu
+_otfft_c_default_threads
+_otfft_c_complex_create_threads
+_otfft_c_complex_threads
+_otfft_c_real_create_threads
+_otfft_c_real_threads

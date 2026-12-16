@@ -162,12 +162,12 @@ Background and measurements: `docs/upstream-comparison.md`.
     Decided: none of them (D27). Reopen when a user needs a C or Fortran interface.
     The C interface was reopened by R1.14.
 *   [x] **R1.14** A C interface for other languages (otfft-rs, issue #111): `c_api/otfft_c.h`, optional
-    target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. Not done: a thread count per
-    plan, the DCT, a clang-cl build. macOS ARM64 and a CI job there: D84.
+    target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. A thread count per plan
+    (issue #113, D84). macOS ARM64 and a CI job there (D85). Not done: the DCT, a clang-cl build.
 *   [ ] **R1.15** Release artefacts for other languages: shared libraries per platform with a manifest
     ([#112](https://github.com/DEWETRON/otfft/issues/112), D80). Done: the release workflow for Windows
     and Linux x86-64, `manifest.json`, `SHA256SUMS`, symbols, licence text, `tools/release/otfft_fetch.py`.
-    Done: macOS ARM64 with its OpenMP runtime (D84, spec BLD-17).
+    Done: macOS ARM64 with its OpenMP runtime (D85, spec BLD-17).
     Not done: the first release made by the workflow (its publish job has not run yet), Linux AArch64 (R2.2).
 
 Milestone 2: Platforms
@@ -192,7 +192,7 @@ Milestone 2: Platforms
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
     target architecture). Done (D82, spec FAC-16, BLD-16, CFFT-30): the NEON backend on macOS and its CI job.
     Done (D83, spec CFFT-16, CFFT-31): algorithm tables and buffer distance measured on an Apple M4.
-    Done (D84): the C interface and the macOS release target. Still open: Linux AArch64.
+    Done (D85): the C interface and the macOS release target. Still open: Linux AArch64.
 
 Notes
 -----
