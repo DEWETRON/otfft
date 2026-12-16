@@ -1,6 +1,7 @@
 /* Test of the C interface (c_api/otfft_c.h, docs/spec/capi.md). Plain C, no test framework:
    exit code 0 when every check passes. Every transform is compared with the direct DFT sum. */
 #include "otfft_c.h"
+#include "../version_info/MajorVersion.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -204,7 +205,11 @@ static void test_library(void)
 {
     char* p;
     CHECK(otfft_c_abi_version() == OTFFT_C_ABI_VERSION);
-    CHECK(otfft_c_version() != NULL && strlen(otfft_c_version()) > 0);
+    {
+        char expected[32];                  /* the version of version_info/MajorVersion.h (D87) */
+        snprintf(expected, sizeof(expected), "%d.%d", VERSION_MAJOR, VERSION_MINOR);
+        CHECK(otfft_c_version() != NULL && strcmp(otfft_c_version(), expected) == 0);
+    }
     CHECK(otfft_c_backend_available(OTFFT_C_AUTO) == 1);
     CHECK(otfft_c_backend_available((otfft_c_backend)99) == 0);
     CHECK(strcmp(otfft_c_backend_name(OTFFT_C_AVX2), "AVX2") == 0);

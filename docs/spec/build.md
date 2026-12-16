@@ -91,8 +91,9 @@ Rules
     `OTFFT_C_UNSUPPORTED_BACKEND`.
     Checked: `tools/release/selftest.py` (package, manifest, fetch, load the library and transform, wrong target, wrong ABI, damaged file) on
     Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16 (without the load step, which is newer),
-    and on macOS. The build jobs for Windows and Linux passed on GitHub in pull request #118; the publish job has
-    not run yet. (D80.)
+    and on macOS. The build jobs for Windows and Linux passed on GitHub in pull request #118. The whole
+    workflow ran for the tag `v11.6.0-rc1` (2026-12-16, all three targets, before D86): the pre-release was published, and
+    `otfft_fetch.py` and `loadtest.py` passed with it on an Apple M4. (D80.)
     With the AVX-512 backend built in, checked on 2026-12-16 on a CPU without AVX-512 (Core Ultra 7 268V; Windows MSVC and
     Linux GCC): the library loads, `ctest` of the C interface passes, `otfft_c_backend_available(OTFFT_C_AVX512)` is 0 and
     a request returns `UNSUPPORTED_BACKEND`. Not checked: the release libraries on a CPU with AVX-512 (the CI job
