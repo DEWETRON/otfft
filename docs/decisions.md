@@ -1745,3 +1745,31 @@ D79: a C interface of our own, over the factory
     AVX-512 (no AVX-512 CPU used). The CI jobs do not build it. `otfft_c_version()` reports the version of
     `version_info/MajorVersion.h` (11.4), which the fork did not change (D26).
 *   **Revisit when:** the ABI has to break, a thread count or the DCT is wanted, or the CI should build it.
+
+D80: release assets are the shared C library, per platform, with a manifest
+-----------------------------------------------------------------------------
+*   **What:** `.github/workflows/release.yml` builds `otfft_c` (D79) for Windows x86-64 (MSVC) and Linux x86-64
+    (GCC), runs the whole test suite on each, and only then publishes a release with the libraries, the debug
+    symbols as a separate asset, `LICENSE.txt` (from `NOTICE`: the notices of OK Ojisan and of DEWETRON), a
+    `manifest.json` and `SHA256SUMS`. The manifest names the OS, architecture, versions, backends, compiler,
+    commit, checksum and run-time dependencies of every file, so `tools/release/otfft_fetch.py` (and any
+    other client) picks the file from the manifest alone. Asset names carry the target
+    (`libotfft_c-linux-x86_64.so`) so that more architectures fit in one flat release; `install_name` says what to
+    save it as. The tools are Python with the standard library only.
+*   **Why:** issue #112: the pre-release `v11.5.0-bench1` ships static C++ libraries, which a program in another
+    language cannot load. Windows uses MSVC, not clang-cl: the OpenMP runtime of clang-cl (`libomp.dll`) would
+    have to be shipped with its own licence, while MSVC's `vcomp140.dll` comes with the Visual C++
+    Redistributable; the C ABI makes the compiler of no concern to the caller. The publish job creates the
+    release as a draft and publishes it when all files are up, so no one sees half a release.
+*   **Rejected:** a static OpenMP and C++ runtime in the library (not tried; changes the build for every user);
+    macOS in the first version (no macOS build in CI so far, `find_package(OpenMP)` needs a libomp that Apple's
+    compiler does not bring, and the export list `otfft_c.exp` is untested: a job nobody has run should not
+    be the one that blocks a release); AArch64 (no NEON backend, R2.2: the code does not build there);
+    one zip per platform (the issue wants the 101 MB of the pre-release avoided and files named in the manifest);
+    parsing names in the client (the issue forbids it).
+*   **Limit:** the workflow was not run on GitHub before merging; the tools were run on Windows and Linux.
+    The libraries need the OpenMP runtime on the target machine (`requires` in the manifest). The licence
+    text `NOTICE` was assembled from the notices in the source headers, and should be read by someone who knows
+    the history of the fork. Debug symbols exist only for Windows (the Linux build has none).
+*   **Revisit when:** the ARM64 backend exists (add Linux AArch64 and macOS arm64, then macOS universal), a client
+    needs a static runtime, or the licence text is corrected.

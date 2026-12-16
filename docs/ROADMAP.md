@@ -163,6 +163,11 @@ Background and measurements: `docs/upstream-comparison.md`.
 *   [x] **R1.14** A C interface for other languages (otfft-rs, issue #111): `c_api/otfft_c.h`, optional
     target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. Not done: a thread count per
     plan, the DCT, a CI job, macOS and clang-cl builds.
+*   [ ] **R1.15** Release artefacts for other languages: shared libraries per platform with a manifest
+    ([#112](https://github.com/DEWETRON/otfft/issues/112), D80). Done: the release workflow for Windows
+    and Linux x86-64, `manifest.json`, `SHA256SUMS`, symbols, licence text, `tools/release/otfft_fetch.py`.
+    Not done: the first release made by the workflow (never run on GitHub), Linux AArch64 and macOS
+    (R2.2 and a macOS build).
 
 Milestone 2: Platforms
 ----------------------

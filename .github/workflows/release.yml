@@ -1,0 +1,137 @@
+name: Release
+
+# Builds the C library otfft_c (shared) per platform, runs the unit tests on every target, and
+# publishes the libraries with a manifest as a GitHub release (issue #112, decision D80).
+#
+#   * push of a tag "v*":      build, test, publish. A tag with a "-" in it (v11.6.0-rc1) is a pre-release.
+#   * workflow_dispatch:       build and test the ref chosen in "Use workflow from"; publish only if "publish"
+#                              is set, and then the tag must exist (the assets go to its release).
+#   * pull request touching the release files: build and test only, to check the workflow itself.
+#
+# The MSVC build needs 40 to 80 minutes (D36), so a release takes about that long.
+
+on:
+  push:
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish to (an existing tag); needed only with publish"
+        required: false
+        type: string
+      publish:
+        description: "Publish the release (off: build and test only)"
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "tools/release/**"
+      - "NOTICE"
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TYPE: Release
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: windows-x86_64
+            runner: windows-latest
+            os: windows
+            arch: x86_64
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            os: linux
+            arch: x86_64
+
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag || '' }}
+
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.x"
+
+    - name: Configure CMake
+      run: cmake -B build -DCMAKE_BUILD_TYPE=${{ env.BUILD_TYPE }} -DOTFFT_BUILD_C_API=ON -DOTFFT_BUILD_EXAMPLES=OFF
+
+    - name: Build
+      run: cmake --build build --config ${{ env.BUILD_TYPE }} --parallel
+
+    - name: Test (all unit tests and the C interface test)
+      working-directory: build
+      run: ctest -C ${{ env.BUILD_TYPE }} --output-on-failure
+
+    - name: Self test of the release tools
+      run: python tools/release/selftest.py build "${{ github.workspace }}" ${{ matrix.os }} ${{ matrix.arch }}
+
+    - name: Package
+      run: >
+        python tools/release/release_tool.py package
+        --build-dir build --source-dir "${{ github.workspace }}"
+        --os ${{ matrix.os }} --arch ${{ matrix.arch }} --target ${{ matrix.target }}
+        --out dist/${{ matrix.target }}
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: dist-${{ matrix.target }}
+        path: dist/${{ matrix.target }}
+        if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: build
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+    steps:
+    - name: A tag is needed
+      run: test -n "$TAG" || { echo "publish needs the input 'tag'"; exit 1; }
+
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event_name == 'push' && github.ref || inputs.tag }}
+
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: dist-*
+        path: dist
+
+    - name: Pre-release?
+      id: kind
+      run: |
+        if [[ "$TAG" == *-* ]]; then echo "flag=--prerelease" >> "$GITHUB_OUTPUT"; else echo "flag=" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Manifest and checksums
+      run: >
+        python tools/release/release_tool.py manifest
+        --assets dist --license NOTICE --tag "$TAG" --out release
+        ${{ steps.kind.outputs.flag }}
+
+    - name: Publish
+      run: |
+        # as a draft first, so nobody sees a release with half of its files
+        files=(release/*)
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          gh release upload "$TAG" "${files[@]}" --clobber
+        else
+          gh release create "$TAG" "${files[@]}" --draft --verify-tag --generate-notes --title "$TAG" ${{ steps.kind.outputs.flag }}
+          gh release edit "$TAG" --draft=false
+        fi
+        gh release view "$TAG" --json assets --jq '.assets[].name'

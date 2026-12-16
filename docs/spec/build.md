@@ -65,6 +65,23 @@ Rules
     builds the C test program `otfft_c_api_test`, which `ctest` runs. Built and run on Linux (GCC 15.2) and
     with MSVC on Windows (Visual Studio 2022, 2026-12-16); the CI jobs do not set the option. (D79.)
     (`otfft_c_api_test` in `ctest`)
+*   **BLD-13** `[built]` The workflow `.github/workflows/release.yml` publishes the shared C library `otfft_c`
+    as release assets: on the push of a tag `v*` (a tag containing `-` is a pre-release), and by hand with
+    "Run workflow" (`publish` and an existing `tag`; without `publish` it builds and tests only). Targets:
+    Windows x86-64 (MSVC) and Linux x86-64 (GCC). Each target builds with `-DOTFFT_BUILD_C_API=ON` and runs the
+    whole `ctest` suite; the publish job runs only if every target passed. Assets (names stable between
+    releases): `otfft_c-windows-x86_64.dll`, `libotfft_c-linux-x86_64.so`, the debug symbols as a separate
+    `otfft_c-windows-x86_64.pdb`, `LICENSE.txt` (the notices of `NOTICE`), `manifest.json` and `SHA256SUMS`.
+    `manifest.json` (schema 1) lists, for each file: `name`, `install_name` (the name to save it as), `role`
+    (`library`, `symbols`, `runtime`, `license`), `os`, `arch`, `target`, `library_version`, `abi_version`,
+    `backends` (compiled in), `compiler`, `git_commit`, `sha256`, `size`, and for a library the shared
+    libraries it needs (`requires`: on Windows `VCOMP140.DLL` and the MSVC runtime, on Linux `libgomp.so.1` and
+    the C++ runtime). `tools/release/otfft_fetch.py --tag TAG --out DIR` reads only the manifest, takes the
+    library for the current machine, and refuses a file whose SHA-256 or size differs. Not built: Linux
+    AArch64 and macOS (universal), which wait for the ARM64 backend (R2.2) and a macOS build (D80).
+    Checked: `tools/release/selftest.py` (package, manifest, fetch, wrong target, wrong ABI, damaged file) on
+    Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16. The workflow has not run on GitHub
+    yet. (D80.)
 
 Decided
 -------
@@ -75,6 +92,7 @@ Decided
 *   D18: the examples check themselves and run under `ctest`.
 *   D21: the AVX2 backend is kept and built with FMA.
 *   D79: the C interface is an opt-in target (BLD-12).
+*   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
 
 Questions
 ---------

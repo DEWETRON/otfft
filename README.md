@@ -146,6 +146,12 @@ For prime lengths use this one: `createComplexFFT` is very slow for primes and
 returns wrong results for some ([#16](https://github.com/DEWETRON/otfft/issues/16),
 [#17](https://github.com/DEWETRON/otfft/issues/17)).
 
+## From other languages (C interface)
+`c_api/otfft_c.h` is a C interface to the complex and the real FFT: opaque plans, status codes, no exceptions
+(`-DOTFFT_BUILD_C_API=ON`, spec [docs/spec/capi.md](docs/spec/capi.md)). Releases carry it as a shared library
+(`otfft_c.dll`, `libotfft_c.so`) with a `manifest.json`; `tools/release/otfft_fetch.py --tag TAG --out DIR` downloads
+and verifies the one for your machine.
+
 # Benchmarks
 Measured on 2026-12-14 against FFTW 3.3.10 (planned with `FFTW_MEASURE`) and PocketFFT, on an AMD Ryzen 9 3900X
 (Linux, GCC 15.2, OTFFT's AVX2 backend), with `otfft_bench`.
@@ -238,6 +244,7 @@ To run the benchmarks yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, th
 * [AGENTS.md](AGENTS.md): rules for people and tools working on the code
 
 # License
-OTFFT is released under the MIT license (see [LICENSE](LICENSE)). The benchmark
+OTFFT is released under the MIT license (see [LICENSE](LICENSE); the notices of the original author and of this
+fork are in [NOTICE](NOTICE)). The benchmark
 tool uses PocketFFT and KissFFT (BSD, in `third_party/`) and, if you install it,
 FFTW (GPL; never linked into the library).
