@@ -42,7 +42,9 @@ ARM64, and fixes for the problems found by the benchmarks
 [#19](https://github.com/DEWETRON/otfft/issues/19)).
 
 # Build
-You need CMake 3.22 or newer, a C++11 compiler and OpenMP.
+You need CMake 3.22 or newer, a C++11 compiler and OpenMP. On macOS, install OpenMP with
+`brew install libomp`. Intel Macs build but are not tested; Apple Silicon is not supported yet
+(roadmap R2.2).
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

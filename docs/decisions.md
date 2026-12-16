@@ -1773,3 +1773,24 @@ D80: release assets are the shared C library, per platform, with a manifest
     the history of the fork. Debug symbols exist only for Windows (the Linux build has none).
 *   **Revisit when:** the ARM64 backend exists (add Linux AArch64 and macOS arm64, then macOS universal), a client
     needs a static runtime, or the licence text is corrected.
+
+D81: macOS builds use Homebrew's libomp, and one architecture per build
+-----------------------------------------------------------------------
+*   **What:** `cmake/OtfftTargetArch.cmake` asks the compiler which architecture it builds for;
+    `CMakeLists.txt` stops for a target that is not x86, and for several `CMAKE_OSX_ARCHITECTURES`.
+    `cmake/AppleOpenMP.cmake` finds `libomp` (Homebrew's, or `OpenMP_ROOT`) for Apple's compiler and sets the
+    variables `find_package(OpenMP)` reads, unless they are given; on macOS `otfft` links the runtime publicly.
+    `--enable-new-dtags` is no longer passed to Apple's linker, and no `-msse` flags are passed for ARM64.
+    Roadmap R2.2, spec BLD-14, BLD-15.
+*   **Why:** nothing configured on a Mac: `find_package(OpenMP)` does not look in Homebrew's directory, and
+    Apple's clang does not link a runtime by itself. On an ARM64 Mac the x86 backends were then switched on and
+    every file failed with an unsupported option. This is the part of R2.2 that does not need the NEON code.
+*   **Rejected:** `CMAKE_SYSTEM_PROCESSOR` (names the build machine when another target is selected); making
+    OpenMP optional on macOS (a second, single-threaded configuration to test); universal builds in one step
+    (the backends need different flags per architecture; `lipo` joins two builds); downloading `libomp`.
+*   **Limit:** cross-built for x86-64 on an Apple M4 (Apple clang 21) against a stub of the x86-64 `libomp`, so
+    that build links but was not run. The ARM64 half was checked with a prototype of the NEON code that is not
+    in the repository: the test suite passes with these build files. MacPorts is found only through
+    `OpenMP_ROOT`. The library depends on the absolute path of Homebrew's `libomp`, which a release must change.
+    Linux and Windows were not rebuilt locally; CI builds them.
+*   **Revisit when:** the NEON backend exists (the stop for ARM64 goes), or a macOS release is made.

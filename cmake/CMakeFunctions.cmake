@@ -373,7 +373,7 @@ macro(SetFullOptimization)
       set(ADDITIONAL_COMPILE_FLAGS_FOR_RELEASE "/GS- /arch:SSE2")
     endif()
   endif()
-  if(UNIX)
+  if(UNIX AND NOT OTFFT_TARGET_ARM64)
     if (NOT APPLE)
       # gcc
       set(ADDITIONAL_COMPILE_FLAGS_FOR_RELEASE "-msse -msse2 -mfpmath=sse")

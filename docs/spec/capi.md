@@ -44,8 +44,8 @@ Rules
 *   **CAPI-8** `[done]` The shared library exports the 27 functions of `otfft_c.h` and no other symbol:
     `__declspec(dllexport)` on Windows, a version script on Linux, an export list on macOS. Checked on
     2026-12-16 by reading the export table of the DLL (MSVC) and with `nm -D` on the shared object (GCC
-    15.2): 27 symbols, all `otfft_c_*`. No test in `ctest` checks it, and the macOS export list
-    (`c_api/otfft_c.exp`) was not built.
+    15.2), and with `nm -gU` on the macOS library (x86-64, cross-built, not run): 27 symbols, all
+    `otfft_c_*`. No test in `ctest` checks it.
 *   **CAPI-9** `[planned]` A thread count per plan (the OpenMP count is read when the plan is made, CFFT-8:
     the caller sets it with `omp_set_num_threads` in its own process). Not in ABI 1. The DCT and Bluestein
     plans are not offered; Bluestein is used by the complex plan where CFFT-7 says so.

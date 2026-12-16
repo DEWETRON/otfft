@@ -189,9 +189,11 @@ if(UNIX)
 
   if(UNIX)
     #
-    # Convert RPATH setting to RUNPATH
-    SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--enable-new-dtags")
-    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--enable-new-dtags")
+    # Convert RPATH setting to RUNPATH (an ELF feature, Apple's linker rejects the option)
+    if(NOT APPLE)
+      SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--enable-new-dtags")
+      set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,--enable-new-dtags")
+    endif()
 
     
     #
@@ -209,7 +211,7 @@ if(UNIX)
   #
   # OSX Clang sets small limits for compiler recursions
   if (APPLE)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ftemplate-depth=256 -Wno-error-unused-variable -Wno-error-unused-parameter")
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -ftemplate-depth=256 -Wno-error=unused-variable -Wno-error=unused-parameter")
   endif()
 
   #
@@ -266,9 +268,13 @@ function(SetPlatformSpecificOptimizationFlagsForTarget TARGET_NAME)
     if (VERBOSE)
       message(STATUS "Optimize for GNU-like compiler")
     endif()
+    set(SSE_FLAGS "-msse -msse2 -msse3 -mssse3 -msse4")
+    if(OTFFT_TARGET_ARM64)
+      set(SSE_FLAGS "")
+    endif()
     set_property(TARGET ${TARGET_NAME} APPEND_STRING PROPERTY
       COMPILE_FLAGS
-      " -msse -msse2 -msse3 -mssse3 -msse4 -ffp-contract=fast -fpermissive ${OpenMP_CXX_FLAGS} "
+      " ${SSE_FLAGS} -ffp-contract=fast -fpermissive ${OpenMP_CXX_FLAGS} "
     )
     if(${CMAKE_CXX_COMPILER_ID} MATCHES "Clang")
       set_property(TARGET ${TARGET_NAME} APPEND_STRING PROPERTY
