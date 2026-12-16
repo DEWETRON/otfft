@@ -4,7 +4,9 @@
    How the thread count is observed: OpenMP starts its worker threads at the first parallel region that
    needs them and keeps them. So the number of threads of this process, read from the operating system,
    does not grow while only plans with one thread run, and grows when a plan that follows the process
-   setting runs a transform long enough to use threads. This process runs this test and nothing else. */
+   setting runs a transform long enough to use threads. This process runs this test and nothing else.
+   The checks are "not more threads than before": the number can also fall, because the system may end
+   threads of its own (Windows starts some for loading the program and ends them when they are idle). */
 #include "otfft_c.h"
 
 #include <math.h>
@@ -140,8 +142,11 @@ int main(void)
         CHECK(max_diff(real_out, real_in, (size_t)n) < 1e-9);
     }
     CHECK(otfft_c_default_threads() == default_threads);   /* nor did the transforms */
-    CHECK(process_threads() == baseline);                  /* no thread was started */
-    printf("one thread: process threads %d (before %d)\n", process_threads(), baseline);
+    {
+        const int now = process_threads();
+        printf("one thread: process threads %d (before %d)\n", now, baseline);
+        CHECK(now >= 1 && now <= baseline);                /* no thread was started */
+    }
 
     /* 2. control: a plan that follows the process setting (8 threads) does start threads; without this
           the check above would prove nothing */
@@ -168,7 +173,11 @@ int main(void)
     {
         const int before = process_threads();
         CHECK(complex_round_trip(one, n, data, orig));
-        CHECK(process_threads() == before);
+        {
+            const int now = process_threads();
+            printf("one thread again: process threads %d (before %d)\n", now, before);
+            CHECK(now >= 1 && now <= before);
+        }
     }
 
     otfft_c_complex_destroy(one);
