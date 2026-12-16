@@ -63,6 +63,10 @@ def library_info(path):
     return lib.otfft_c_version().decode("ascii"), int(lib.otfft_c_abi_version())
 
 
+# CPU features the AVX-512 backend needs, and the operating system must save the ZMM and opmask registers
+AVX512_CPU_FLAGS = ("avx2", "fma", "avx512f", "avx512dq", "avx512vl")
+
+
 def compiled_backends(source_dir):
     """Backends built into the library, from the generated inc/otfft_config.h."""
     path = os.path.join(source_dir, "inc", "otfft_config.h")
@@ -185,6 +189,9 @@ def cmd_package(a):
         "backends": compiled_backends(a.source_dir), "compiler": compiler_name(a.build_dir),
         "git_commit": a.commit,
     }
+    if "avx512" in common["backends"]:
+        # what a client checks before it asks for the AVX-512 backend (docs/spec/factory.md FAC-14)
+        common["avx512_cpu_flags"] = list(AVX512_CPU_FLAGS)
     entries = []
 
     def add(asset, install_name, role, source, **extra):

@@ -52,10 +52,14 @@ jobs:
             runner: windows-latest
             os: windows
             arch: x86_64
+            # the AVX-512 backend is built in, and used only when asked for (D86)
+            cmake-flags: -DOTFFT_WITH_AVX512=ON
           - target: linux-x86_64
             runner: ubuntu-latest
             os: linux
             arch: x86_64
+            # the AVX-512 backend is built in, and used only when asked for (D86)
+            cmake-flags: -DOTFFT_WITH_AVX512=ON
           # Homebrew's libomp runs on the macOS version of the runner and newer, so this names a version and not
           # macos-latest; the library is built for the same one (D85).
           - target: macos-aarch64

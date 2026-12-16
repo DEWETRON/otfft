@@ -1886,3 +1886,18 @@ D85: NEON in the C interface, and a macOS ARM64 release with its own OpenMP runt
     runtime helps). The signature is ad hoc, not notarised: a file downloaded with a browser may be blocked by macOS.
     No debug symbols. The licence text is of LLVM 21.1.7.
 *   **Revisit when:** a user needs an older macOS, an Intel Mac or a notarised library, or Linux AArch64 is added.
+
+D86: the x86-64 release libraries contain the AVX-512 backend, opt-in only
+--------------------------------------------------------------------------
+*   **What:** `release.yml` configures with `-DOTFFT_WITH_AVX512=ON`. The manifest lists `avx512` in `backends`
+    and the CPU features it needs in `avx512_cpu_flags`. `OTFFT_C_AUTO` and `OPTIMIZED_FFT_AUTO` never choose it
+    (D32); `OTFFT_C_AVX512` does, and fails with `UNSUPPORTED_BACKEND` on a CPU that cannot run it.
+*   **Why:** issue #114: otfft-rs plans AVX-512 kernels and wants to compare them with this backend on CPUs that
+    have it. The backend is the AVX2 code compiled with AVX-512 (D69) in a library of its own, so a CPU without
+    AVX-512 never runs one of its instructions: the choice is made by CPUID and XGETBV when a plan is made.
+*   **Rejected:** a second set of assets with AVX-512 (twice the files, and the client must pick); a CPU check by
+    the client alone (the library already refuses, FAC-14); the flag only for Linux.
+*   **Limit:** the library grows by one backend. The AVX-512 backend is the AVX2 code, with no AVX-512 kernels of
+    its own (D32, D69): on one thread it was a median 3% faster than AVX2 on a Ryzen 9 9950X (ROADMAP R2.1,
+    docs/benchmarks.md), so it is there to be compared, not as a faster default.
+*   **Revisit when:** AVX-512 kernels exist (R2.1), or the size of the library matters.
