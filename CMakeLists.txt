@@ -72,6 +72,14 @@ endif(OPENMP_FOUND)
 # compile options
 # The AVX-512 backend is opt-in (roadmap R2.1, decision D32): it is chosen at run time only when
 # a caller asks for OPTIMIZED_FFT_AVX512, and it has no AVX-512 kernels yet.
+# The C interface (c_api/, decision D79). The shared library needs position independent code
+# in the static OTFFT libraries, so the option is read before any target is made.
+option(OTFFT_BUILD_C_API "Build the C interface otfft_c (c_api/otfft_c.h)" OFF)
+option(OTFFT_C_SHARED "Build otfft_c as a shared library (OFF: static)" ON)
+if (OTFFT_BUILD_C_API AND OTFFT_C_SHARED)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 option(OTFFT_WITH_AVX512 "Build the AVX-512 backend (64 bit only, needs AVX512F, AVX512DQ and AVX512VL; not chosen automatically)" OFF)
 
 if (CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -446,6 +454,10 @@ if (UNIX)
   find_program(MEMORYCHECK_COMMAND valgrind)
   set(MEMORYCHECK_COMMAND_OPTIONS "--trace-children=yes --leak-check=full" )
 endif(UNIX)
+
+if (OTFFT_BUILD_C_API)
+  add_subdirectory(c_api)
+endif()
 
 option(OTFFT_BUILD_TESTS "Build the unit tests (doctest)" ON)
 if (OTFFT_BUILD_TESTS)

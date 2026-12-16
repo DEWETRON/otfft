@@ -455,6 +455,7 @@ D26: keep the `11.4xv` version strings, state the sync in the README
 
 D27: do not take over the C99 and Fortran 2003 interfaces and the upstream benchmark programs
 ---------------------------------------------------------------------------------------------
+*   **Status:** the C part is superseded by D79 (a C interface of our own); the rest stands.
 *   **What:** from upstream 11.6e the fork takes over neither the C99 interface (`otfft_c.h`,
     `otfft_c.cpp`, directory `C99/`), nor the Fortran 2003 interface (`otfft.f03`, directory
     `Fortran2003/`), nor the benchmark and check programs (`fftbench1` to `fftbench5`, `fftcheck`,
@@ -1719,3 +1720,28 @@ D78: DIF8 and DIT8 take n and s at run time on SSE2, AVX and AVX2
     before merging. Tests: `TestRadix8LargeOneThread` and `...FourThreads` (`otfft_exp_test.cpp`, DIF8 and DIT8 on the
     three backends at 2^22 and 2^23; 2^18 to 2^21 are in the existing exp tests). No mutation check was done.
 *   **Revisit when:** a run-time loss shows on MSVC.
+
+D79: a C interface of our own, over the factory
+-----------------------------------------------------------------------------
+*   **What:** `c_api/otfft_c.h` and `otfft_c.cpp` give a C ABI for the complex FFT and the real FFT (spec
+    `capi.md`), built as the optional target `otfft_c` (`-DOTFFT_BUILD_C_API=ON`, shared by default, static with
+    `-DOTFFT_C_SHARED=OFF`). Opaque plan handles, status codes instead of exceptions, interleaved `double`
+    data, 64-byte aligned buffers (`otfft_c_alloc`), the six scale variants as six functions, the backend a
+    plan really uses, an ABI version number that is 1 and changes only on a break. The real plan keeps the
+    library's N-bin output (RFFT-1). The library exports exactly the functions of the header
+    (`__declspec(dllexport)`, a GNU version script, a macOS export list). The wrapper finds the backend by
+    asking the factory for an empty plan of each backend, so the C++ library did not change.
+*   **Why:** otfft-rs wants to benchmark against OTFFT from a desktop program and needs a stable C ABI
+    (issue #111). This is the user D27 waited for ("reopen when a user needs a C interface"). Supersedes the
+    C part of D27; the Fortran interface and the upstream benchmark programs stay out.
+*   **Rejected:** upstream's `C99/otfft_c.h` (wraps classes the fork keeps internal, D27); one function with a
+    scale argument (the issue and the C++ class name the six); `fwdn` and `inv0` (repeat `fwd` and `inv`);
+    N/2+1 bins for the real plan (the library writes N, a mirror of the lower half; a copy of N/2+1 would cost
+    time and memory for a benchmark; the header says N); the DCT and Bluestein plans (not needed first); a
+    thread count per plan (the issue says optional; OpenMP reads the count when a plan is made, so the caller
+    can set it in its process; CAPI-9); a C interface always on (it makes the static libraries position
+    independent, and the CI jobs do not need it).
+*   **Limit:** built and tested with GCC 15.2 on Linux and MSVC on Windows; not with clang-cl, macOS or
+    AVX-512 (no AVX-512 CPU used). The CI jobs do not build it. `otfft_c_version()` reports the version of
+    `version_info/MajorVersion.h` (11.4), which the fork did not change (D26).
+*   **Revisit when:** the ABI has to break, a thread count or the DCT is wanted, or the CI should build it.
