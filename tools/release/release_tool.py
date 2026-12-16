@@ -227,6 +227,30 @@ def cmd_package(a):
     print(f"{a.target}: {lib_asset} version {version} abi {abi} backends {common['backends']} {common['compiler']}")
 
 
+# What a user has to install for the OpenMP runtime, by operating system (decision D88)
+RUNTIME_HELP = {
+    "windows": "needs the Microsoft Visual C++ Redistributable 2015-2022 (x64), which holds the OpenMP runtime "
+               "`VCOMP140.DLL`; install it with `vc_redist.x64.exe` from Microsoft",
+    "linux": "needs the GNU OpenMP runtime `libgomp.so.1` (Debian and Ubuntu: package `libgomp1`) and the C++ runtime "
+             "`libstdc++.so.6`; both come with GCC and with most distributions",
+    "macos": "brings its OpenMP runtime: save `libomp-*.dylib` (installed as `libomp.dylib`) in the same directory as "
+             "the library; nothing else is needed",
+}
+
+
+def release_notes(entries, tag):
+    """Text for the release page: which runtime each library needs (issue #113, D88)."""
+    lines = [f"## Runtime needed ({tag})", "",
+             "The libraries use OpenMP. They do not start without its runtime, even if a plan uses one thread "
+             "(`otfft_c_*_create_threads(..., 1, ...)` starts no worker thread, but the library still loads the runtime).", ""]
+    for e in (x for x in entries if x["role"] == "library"):
+        needs = ", ".join(f"`{n}`" for n in e.get("requires", [])) or "-"
+        lines.append(f"* `{e['name']}` ({e['target']}) {RUNTIME_HELP.get(e['os'], '')}. Loads: {needs}.")
+    lines += ["", "Threads: a plan follows `OMP_NUM_THREADS` unless it is made with a thread count; transforms shorter "
+              "than 2^15 points (complex) or 2^16 (real) run on one thread (docs/spec/complex.md CFFT-11).", ""]
+    return "\n".join(lines)
+
+
 def cmd_manifest(a):
     entries = []
     for path in sorted(glob.glob(os.path.join(a.assets, "**", "fragment-*.json"), recursive=True)):
@@ -265,6 +289,10 @@ def cmd_manifest(a):
     with open(os.path.join(a.out, "SHA256SUMS"), "w") as f:
         for name in sorted([e["name"] for e in entries] + ["manifest.json"]):
             f.write(f"{sha256(os.path.join(a.out, name))} *{name}\n")
+    if a.notes:
+        os.makedirs(os.path.dirname(os.path.abspath(a.notes)), exist_ok=True)
+        with open(a.notes, "w", encoding="utf-8") as f:
+            f.write(release_notes(entries, a.tag))
     print(f"manifest.json: {len(entries)} files, version {first['library_version']}, abi {first['abi_version']}")
 
 
@@ -286,6 +314,7 @@ def main():
     m.add_argument("--tag", required=True)
     m.add_argument("--prerelease", action="store_true")
     m.add_argument("--out", required=True)
+    m.add_argument("--notes", help="write the text about the runtime needed (for the release page) to this file")
     m.set_defaults(fn=cmd_manifest)
     a = p.parse_args()
     a.fn(a)

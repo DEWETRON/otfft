@@ -60,8 +60,8 @@ Rules
     count of the process stays the same through transforms of 2^22 (complex and real), and grows from 4 to 12
     (Windows) and from 1 to 8 (Linux, macOS) with a plan that follows the setting. A transform still runs through an
     OpenMP region of a team of one; "no call into OpenMP at all" is not given (the library has 104 parallel
-    regions, none guarded by the thread count). Transforms shorter than the thresholds of CFFT-11 stay on one
-    thread whatever the count. (`otfft_c_threads_test`, run with `OMP_NUM_THREADS=8`; checked by switching the
+    regions, none guarded by the thread count). Transforms shorter than the thresholds of CFFT-11 (table there: 2^15 complex,
+    2^16 real) stay on one thread whatever the count. (`otfft_c_threads_test`, run with `OMP_NUM_THREADS=8`; checked by switching the
     scoping off, which fails it)
     Added without a change of ABI version (CAPI-2).
 *   **CAPI-10** `[planned]` The DCT and Bluestein plans are not offered; Bluestein is used by the complex plan

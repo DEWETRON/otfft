@@ -163,7 +163,8 @@ Background and measurements: `docs/upstream-comparison.md`.
     The C interface was reopened by R1.14.
 *   [x] **R1.14** A C interface for other languages (otfft-rs, issue #111): `c_api/otfft_c.h`, optional
     target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. A thread count per plan
-    (issue #113, D84). macOS ARM64 and a CI job there (D85). Not done: the DCT, a clang-cl build.
+    (issue #113, D84); the table of lengths where threads start (CFFT-11) and the OpenMP runtime named in the release notes (D88).
+    macOS ARM64 and a CI job there (D85). Not done: the DCT, a clang-cl build, a library that loads without OpenMP.
 *   [ ] **R1.15** Release artefacts for other languages: shared libraries per platform with a manifest
     ([#112](https://github.com/DEWETRON/otfft/issues/112), D80). Done: the release workflow for Windows
     and Linux x86-64, `manifest.json`, `SHA256SUMS`, symbols, licence text, `tools/release/otfft_fetch.py`.

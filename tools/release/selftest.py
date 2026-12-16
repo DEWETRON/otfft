@@ -30,7 +30,10 @@ try:
     run(os.path.join(here, "release_tool.py"), "package", "--build-dir", build, "--source-dir", source,
         "--os", os_name, "--arch", arch, "--target", target, "--commit", "0" * 40, "--out", pkg)
     run(os.path.join(here, "release_tool.py"), "manifest", "--assets", pkg, "--license",
-        os.path.join(source, "NOTICE"), "--tag", "vTEST", "--prerelease", "--out", rel)
+        os.path.join(source, "NOTICE"), "--tag", "vTEST", "--prerelease", "--out", rel,
+        "--notes", os.path.join(tmp, "notes", "runtime.md"))
+    notes = open(os.path.join(tmp, "notes", "runtime.md"), encoding="utf-8").read()
+    assert "Runtime needed" in notes and target in notes, notes   # the release page names the runtime (D88)
     m = json.load(open(os.path.join(rel, "manifest.json")))
     assert m["files"] and m["prerelease"] is True and m["abi_version"] >= 1, m
     for f in m["files"]:
