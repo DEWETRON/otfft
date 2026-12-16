@@ -41,14 +41,30 @@ Rules
     give such memory. The plan does not own or copy the buffers. (`otfft_c_api_test: test_library`)
 *   **CAPI-7** `[built]` A plan is not thread safe (FAC-6); one plan per thread. Plans made on different
     threads, and the functions without a plan, can be used concurrently. No test runs two threads.
-*   **CAPI-8** `[done]` The shared library exports the 27 functions of `otfft_c.h` and no other symbol:
+*   **CAPI-8** `[done]` The shared library exports the 32 functions of `otfft_c.h` and no other symbol:
     `__declspec(dllexport)` on Windows, a version script on Linux, an export list on macOS. Checked on
     2026-12-16 by reading the export table of the DLL (MSVC) and with `nm -D` on the shared object (GCC
-    15.2), and with `nm -gU` on the macOS library (x86-64, cross-built, not run): 27 symbols, all
-    `otfft_c_*`. No test in `ctest` checks it.
-*   **CAPI-9** `[planned]` A thread count per plan (the OpenMP count is read when the plan is made, CFFT-8:
-    the caller sets it with `omp_set_num_threads` in its own process). Not in ABI 1. The DCT and Bluestein
-    plans are not offered; Bluestein is used by the complex plan where CFFT-7 says so.
+    15.2), and with `nm -gU` on the macOS library (x86-64, cross-built, not run): the 27 functions of ABI 1 as
+    first built, all `otfft_c_*`; with the thread functions (CAPI-9) 32 on Linux (checked). No test in `ctest`
+    checks it.
+*   **CAPI-9** `[done]` A plan has a thread count of its own: `otfft_c_complex_create_threads` and
+    `otfft_c_real_create_threads` take `threads`: 0 follows the process (OpenMP's setting when the plan is made
+    and when a transform is called, as `create`), 1 is one thread, N at most N threads, up to 4096 (more, or
+    negative: `INVALID_ARGUMENT`). `otfft_c_complex_threads` and `otfft_c_real_threads` return the count a plan
+    was made with. The plan sets the count for the calling thread while it is made (the algorithm and the number of
+    work buffers follow the count, CFFT-8) and during each transform, and puts the caller's setting back before it
+    returns: other plans, other threads and the caller's own OpenMP code are not affected (D84).
+    `otfft_c_default_threads()` returns the setting a `threads == 0` plan follows, 1 in a build without OpenMP.
+    With `threads == 1` no worker thread is started: with `OMP_NUM_THREADS=8` set for the process, the thread
+    count of the process stays the same through transforms of 2^22 (complex and real), and grows from 4 to 12
+    (Windows) and from 1 to 8 (Linux) with a plan that follows the setting. A transform still runs through an
+    OpenMP region of a team of one; "no call into OpenMP at all" is not given (the library has 104 parallel
+    regions, none guarded by the thread count). Transforms shorter than the thresholds of CFFT-11 stay on one
+    thread whatever the count. (`otfft_c_threads_test`, run with `OMP_NUM_THREADS=8`; checked by switching the
+    scoping off, which fails it)
+    Added without a change of ABI version (CAPI-2).
+*   **CAPI-10** `[planned]` The DCT and Bluestein plans are not offered; Bluestein is used by the complex plan
+    where CFFT-7 says so.
 
 Seen in upstream
 ----------------
@@ -61,6 +77,7 @@ Decided
 -------
 
 *   D79: a C ABI of its own over the factory, opt-in, shared library with explicit exports.
+*   D84: the thread count of a plan is scoped around its calls.
 
 Questions
 ---------

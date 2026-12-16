@@ -10,7 +10,8 @@
  *     value changed). Added functions do not change it. This header says the version it
  *     was written for in OTFFT_C_ABI_VERSION; compare the two at start-up.
  *   - A plan is not thread safe: it owns a work buffer that every transform call uses. Use one
- *     plan per thread. Creating and freeing plans, and the functions that take no plan, are
+ *     plan per thread. (This is about threads calling the library; the threads a plan uses inside
+ *     a transform are a separate matter, see "Threads inside a plan" below.) Creating and freeing plans, and the functions that take no plan, are
  *     safe from any thread.
  *   - Data is interleaved double: a complex value is two doubles (real, imaginary), so a
  *     complex vector of n values is 2*n doubles. Buffers must be 64-byte aligned. Get them
@@ -88,6 +89,28 @@ OTFFT_C_API const char* otfft_c_backend_name(otfft_c_backend backend);
 OTFFT_C_API double* otfft_c_alloc(size_t doubles);
 OTFFT_C_API void otfft_c_free(double* buffer);
 
+/* ---- threads inside a plan ----
+ *
+ * The library uses OpenMP. A plan made with otfft_c_*_create() uses the thread count OpenMP has when
+ * the plan is made and when each transform is called (OMP_NUM_THREADS, omp_set_num_threads). A plan
+ * made with otfft_c_*_create_threads() has its own count, whatever the process setting is:
+ *
+ *   threads == 0   as create(): follow the process setting
+ *   threads == 1   one thread: no worker thread is started (a transform still passes through an OpenMP
+ *                  region of a team of one)
+ *   threads >= 2   at most that many threads; the algorithm is chosen for that count when the plan is made.
+ *                  Short transforms stay on one thread whatever the count (they gain nothing from threads).
+ *
+ * The count applies to the plan only: the plan sets it for the calling thread during plan creation and
+ * during each transform call and puts the caller's setting back before it returns, so other plans and
+ * the caller's own OpenMP code are not affected, and plans used on different threads do not disturb each
+ * other. Range: 0 to 4096 (INVALID_ARGUMENT outside). A library built without OpenMP accepts the argument
+ * and always uses one thread; otfft_c_default_threads() is 1 then.
+ */
+
+/* Threads a plan made with threads == 0 uses now, on the calling thread: the OpenMP setting, or 1. */
+OTFFT_C_API int otfft_c_default_threads(void);
+
 /* ---- complex plan: in-place FFT of n complex values (2*n doubles) ----
  *
  * Any length n from 1 to 2^30 works (lengths with a large prime factor use Bluestein's algorithm).
@@ -101,7 +124,9 @@ OTFFT_C_API void otfft_c_free(double* buffer);
 
 /* Returns the plan, or NULL and the reason in *status (status may be NULL). */
 OTFFT_C_API otfft_c_complex_plan* otfft_c_complex_create(int n, otfft_c_backend backend, otfft_c_status* status);
+OTFFT_C_API otfft_c_complex_plan* otfft_c_complex_create_threads(int n, otfft_c_backend backend, int threads, otfft_c_status* status);
 OTFFT_C_API void otfft_c_complex_destroy(otfft_c_complex_plan* plan);   /* NULL is allowed */
+OTFFT_C_API int otfft_c_complex_threads(const otfft_c_complex_plan* plan);              /* the count given at creation; 0 for NULL */
 OTFFT_C_API int otfft_c_complex_length(const otfft_c_complex_plan* plan);               /* 0 for NULL */
 OTFFT_C_API otfft_c_backend otfft_c_complex_isa(const otfft_c_complex_plan* plan);      /* backend in use; OTFFT_C_AUTO for NULL */
 
@@ -123,7 +148,9 @@ OTFFT_C_API otfft_c_status otfft_c_complex_invu(const otfft_c_complex_plan* plan
  * `in` and `out` must not overlap.
  */
 OTFFT_C_API otfft_c_real_plan* otfft_c_real_create(int n, otfft_c_backend backend, otfft_c_status* status);
+OTFFT_C_API otfft_c_real_plan* otfft_c_real_create_threads(int n, otfft_c_backend backend, int threads, otfft_c_status* status);
 OTFFT_C_API void otfft_c_real_destroy(otfft_c_real_plan* plan);         /* NULL is allowed */
+OTFFT_C_API int otfft_c_real_threads(const otfft_c_real_plan* plan);                    /* the count given at creation; 0 for NULL */
 OTFFT_C_API int otfft_c_real_length(const otfft_c_real_plan* plan);                     /* 0 for NULL */
 OTFFT_C_API otfft_c_backend otfft_c_real_isa(const otfft_c_real_plan* plan);            /* backend in use; OTFFT_C_AUTO for NULL */
 

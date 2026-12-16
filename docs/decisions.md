@@ -1738,8 +1738,7 @@ D79: a C interface of our own, over the factory
     scale argument (the issue and the C++ class name the six); `fwdn` and `inv0` (repeat `fwd` and `inv`);
     N/2+1 bins for the real plan (the library writes N, a mirror of the lower half; a copy of N/2+1 would cost
     time and memory for a benchmark; the header says N); the DCT and Bluestein plans (not needed first); a
-    thread count per plan (the issue says optional; OpenMP reads the count when a plan is made, so the caller
-    can set it in its process; CAPI-9); a C interface always on (it makes the static libraries position
+    thread count per plan in ABI 1 (the issue says optional; added later, D84); a C interface always on (it makes the static libraries position
     independent, and the CI jobs do not need it).
 *   **Limit:** built and tested with GCC 15.2 on Linux and MSVC on Windows; not with clang-cl, macOS or
     AVX-512 (no AVX-512 CPU used). The CI jobs do not build it. `otfft_c_version()` reports the version of
@@ -1838,3 +1837,29 @@ D83: the NEON backend has its own algorithm tables and buffer distance
     threads is 1.08x slower. The real FFT and the DCT of 2^17 with one thread vary by 1.3x between processes before
     and after, and may be slower more often with the new distance. Not compared with FFTW.
 *   **Revisit when:** another Apple CPU is measured, the thresholds are tuned, or Linux AArch64 is added (page size).
+
+D84: the thread count of a C plan is set around its calls
+-----------------------------------------------------------------------------
+*   **What:** `otfft_c_complex_create_threads` and `otfft_c_real_create_threads` (CAPI-9) give a plan its own thread
+    count. The wrapper sets OpenMP's `nthreads` for the calling thread (`omp_set_num_threads`) while the plan is
+    made and during every transform, and restores the caller's value afterwards (`ThreadScope` in
+    `c_api/otfft_c.cpp`). The C++ library did not change. The count 0 means "as before", so `create` is
+    `create_threads(..., 0, ...)`.
+*   **Why:** issue #113: a benchmark program needs one and N threads per run without changing the process
+    environment. The library reads `omp_get_max_threads()` when a plan is made (the algorithm table, the number of
+    TwoPhase buffers) and in the transforms (at most the buffers, at most what the user allows now), and the plain
+    `omp parallel for` loops follow the same setting, so setting it for the duration of each call gives a plan one
+    count at plan time and at call time. The setting belongs to the calling thread, so plans on different threads
+    do not disturb each other, and the caller's own OpenMP code sees its value unchanged.
+*   **Rejected:** a thread argument in the C++ classes (changes `inc/otfft.h` and every algorithm class: a large
+    change for one caller); a process-wide `otfft_c_set_threads` (the caller's setting would change under it, and
+    two plans could not differ); guarding every `omp parallel` with `if (threads > 1)` so that one thread makes no
+    OpenMP call at all (104 regions; the observable effect, no worker thread, is the same, and it is tested);
+    reading the count from an environment variable the caller would have to set.
+*   **Limit:** a one-thread plan still enters OpenMP regions of one thread, so the library needs the OpenMP runtime
+    to load (issue #113, point 2, is not solved by this). The count is a ceiling: transforms below the thresholds
+    of CFFT-11 use one thread with any count. The thread count of a process was checked on Windows (MSVC, vcomp) and
+    Linux (GCC, libgomp), not with Clang/libomp or on macOS. The plan holds a count made on one thread; if a plan
+    is used from another thread the scoping still applies to that thread.
+*   **Revisit when:** the C++ classes get a thread argument, or a caller needs to change a plan's count after it
+    is made (today: make a new plan).

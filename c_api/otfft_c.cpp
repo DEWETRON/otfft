@@ -8,6 +8,10 @@
 #include <new>
 #include <stdexcept>
 
+#ifdef _OPENMP
+#  include <omp.h>
+#endif
+
 #if defined(_MSC_VER)
 #  include <malloc.h>
 #endif
@@ -21,6 +25,40 @@ static_assert(sizeof(OTFFT::complex_t) == 2 * sizeof(double), "complex_t must be
 namespace
 {
     const int kMaxLength = 1 << 30;
+    const int kMaxThreads = 4096;
+
+    // Gives the calling thread the OpenMP thread count of a plan for the life of the object (decision D84).
+    // The library reads omp_get_max_threads() when a plan is made (algorithm choice, number of buffers) and
+    // in each transform (never more threads than the user allows now); the count is a setting of the calling
+    // thread, so scoping it does not touch other threads or other plans.
+    class ThreadScope
+    {
+    public:
+        explicit ThreadScope(int threads) noexcept
+        {
+#ifdef _OPENMP
+            if (threads > 0)
+            {
+                saved_ = omp_get_max_threads();
+                omp_set_num_threads(threads);
+                active_ = true;
+            }
+#else
+            (void)threads;
+#endif
+        }
+        ~ThreadScope()
+        {
+#ifdef _OPENMP
+            if (active_) omp_set_num_threads(saved_);
+#endif
+        }
+        ThreadScope(const ThreadScope&) = delete;
+        ThreadScope& operator=(const ThreadScope&) = delete;
+    private:
+        int saved_ = 0;
+        bool active_ = false;
+    };
 
     struct BackendEntry
     {
@@ -148,6 +186,7 @@ struct otfft_c_complex_plan
     OTFFT::ComplexFFTPtr fft;
     int n;
     otfft_c_backend isa;
+    int threads;
 };
 
 struct otfft_c_real_plan
@@ -155,6 +194,7 @@ struct otfft_c_real_plan
     OTFFT::RealFFTPtr fft;
     int n;
     otfft_c_backend isa;
+    int threads;
 };
 
 extern "C"
@@ -176,6 +216,15 @@ int otfft_c_backend_available(otfft_c_backend backend)
     {
         return 0;
     }
+}
+
+int otfft_c_default_threads(void)
+{
+#ifdef _OPENMP
+    return omp_get_max_threads();
+#else
+    return 1;
+#endif
 }
 
 const char* otfft_c_status_name(otfft_c_status status)
@@ -235,11 +284,11 @@ void otfft_c_free(double* buffer)
 
 /* ---- complex ---- */
 
-otfft_c_complex_plan* otfft_c_complex_create(int n, otfft_c_backend backend, otfft_c_status* status)
+otfft_c_complex_plan* otfft_c_complex_create_threads(int n, otfft_c_backend backend, int threads, otfft_c_status* status)
 {
     try
     {
-        if (n < 1 || n > kMaxLength)
+        if (n < 1 || n > kMaxLength || threads < 0 || threads > kMaxThreads)
         {
             setStatus(status, OTFFT_C_INVALID_ARGUMENT);
             return nullptr;
@@ -252,7 +301,9 @@ otfft_c_complex_plan* otfft_c_complex_create(int n, otfft_c_backend backend, otf
             setStatus(status, st);
             return nullptr;
         }
-        otfft_c_complex_plan* plan = new otfft_c_complex_plan{OTFFT::Factory::createComplexFFT(n, type), n, resolved};
+        ThreadScope scope(threads);
+        otfft_c_complex_plan* plan =
+            new otfft_c_complex_plan{OTFFT::Factory::createComplexFFT(n, type), n, resolved, threads};
         setStatus(status, OTFFT_C_OK);
         return plan;
     }
@@ -263,6 +314,11 @@ otfft_c_complex_plan* otfft_c_complex_create(int n, otfft_c_backend backend, otf
     }
 }
 
+otfft_c_complex_plan* otfft_c_complex_create(int n, otfft_c_backend backend, otfft_c_status* status)
+{
+    return otfft_c_complex_create_threads(n, backend, 0, status);
+}
+
 void otfft_c_complex_destroy(otfft_c_complex_plan* plan)
 {
     try { delete plan; } catch (...) {}
@@ -270,13 +326,15 @@ void otfft_c_complex_destroy(otfft_c_complex_plan* plan)
 
 int otfft_c_complex_length(const otfft_c_complex_plan* plan) { return plan ? plan->n : 0; }
 
+int otfft_c_complex_threads(const otfft_c_complex_plan* plan) { return plan ? plan->threads : 0; }
+
 otfft_c_backend otfft_c_complex_isa(const otfft_c_complex_plan* plan) { return plan ? plan->isa : OTFFT_C_AUTO; }
 
 #define OTFFT_C_COMPLEX_CALL(NAME)                                                       \
     otfft_c_status otfft_c_complex_##NAME(const otfft_c_complex_plan* plan, double* data) \
     {                                                                                    \
         if (plan == nullptr || data == nullptr) return OTFFT_C_INVALID_ARGUMENT;         \
-        try { plan->fft->NAME(cx(data)); return OTFFT_C_OK; }                            \
+        try { ThreadScope scope(plan->threads); plan->fft->NAME(cx(data)); return OTFFT_C_OK; } \
         catch (...) { return failure(); }                                                \
     }
 
@@ -289,11 +347,11 @@ OTFFT_C_COMPLEX_CALL(invu)
 
 /* ---- real ---- */
 
-otfft_c_real_plan* otfft_c_real_create(int n, otfft_c_backend backend, otfft_c_status* status)
+otfft_c_real_plan* otfft_c_real_create_threads(int n, otfft_c_backend backend, int threads, otfft_c_status* status)
 {
     try
     {
-        if (n < 2 || n > kMaxLength || (n & 1) != 0)
+        if (n < 2 || n > kMaxLength || (n & 1) != 0 || threads < 0 || threads > kMaxThreads)
         {
             setStatus(status, OTFFT_C_INVALID_ARGUMENT);
             return nullptr;
@@ -306,7 +364,9 @@ otfft_c_real_plan* otfft_c_real_create(int n, otfft_c_backend backend, otfft_c_s
             setStatus(status, st);
             return nullptr;
         }
-        otfft_c_real_plan* plan = new otfft_c_real_plan{OTFFT::Factory::createRealFFT(n, type), n, resolved};
+        ThreadScope scope(threads);
+        otfft_c_real_plan* plan =
+            new otfft_c_real_plan{OTFFT::Factory::createRealFFT(n, type), n, resolved, threads};
         setStatus(status, OTFFT_C_OK);
         return plan;
     }
@@ -317,6 +377,11 @@ otfft_c_real_plan* otfft_c_real_create(int n, otfft_c_backend backend, otfft_c_s
     }
 }
 
+otfft_c_real_plan* otfft_c_real_create(int n, otfft_c_backend backend, otfft_c_status* status)
+{
+    return otfft_c_real_create_threads(n, backend, 0, status);
+}
+
 void otfft_c_real_destroy(otfft_c_real_plan* plan)
 {
     try { delete plan; } catch (...) {}
@@ -324,13 +389,15 @@ void otfft_c_real_destroy(otfft_c_real_plan* plan)
 
 int otfft_c_real_length(const otfft_c_real_plan* plan) { return plan ? plan->n : 0; }
 
+int otfft_c_real_threads(const otfft_c_real_plan* plan) { return plan ? plan->threads : 0; }
+
 otfft_c_backend otfft_c_real_isa(const otfft_c_real_plan* plan) { return plan ? plan->isa : OTFFT_C_AUTO; }
 
 #define OTFFT_C_REAL_FWD(NAME)                                                                          \
     otfft_c_status otfft_c_real_##NAME(const otfft_c_real_plan* plan, const double* in, double* out)    \
     {                                                                                                   \
         if (plan == nullptr || in == nullptr || out == nullptr) return OTFFT_C_INVALID_ARGUMENT;        \
-        try { plan->fft->NAME(in, cx(out)); return OTFFT_C_OK; }                                        \
+        try { ThreadScope scope(plan->threads); plan->fft->NAME(in, cx(out)); return OTFFT_C_OK; }     \
         catch (...) { return failure(); }                                                               \
     }
 
@@ -338,7 +405,7 @@ otfft_c_backend otfft_c_real_isa(const otfft_c_real_plan* plan) { return plan ? 
     otfft_c_status otfft_c_real_##NAME(const otfft_c_real_plan* plan, double* in, double* out)          \
     {                                                                                                   \
         if (plan == nullptr || in == nullptr || out == nullptr) return OTFFT_C_INVALID_ARGUMENT;        \
-        try { plan->fft->NAME(cx(in), out); return OTFFT_C_OK; }                                        \
+        try { ThreadScope scope(plan->threads); plan->fft->NAME(cx(in), out); return OTFFT_C_OK; }     \
         catch (...) { return failure(); }                                                               \
     }
 

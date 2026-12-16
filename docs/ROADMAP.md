@@ -162,8 +162,8 @@ Background and measurements: `docs/upstream-comparison.md`.
     Decided: none of them (D27). Reopen when a user needs a C or Fortran interface.
     The C interface was reopened by R1.14.
 *   [x] **R1.14** A C interface for other languages (otfft-rs, issue #111): `c_api/otfft_c.h`, optional
-    target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. Not done: a thread count per
-    plan, the DCT, a CI job, macOS and clang-cl builds.
+    target `otfft_c`, complex and real plans, spec `capi.md`, D79. Done. A thread count per plan
+    (issue #113, D84). Not done: the DCT, a CI job, macOS and clang-cl builds.
 *   [ ] **R1.15** Release artefacts for other languages: shared libraries per platform with a manifest
     ([#112](https://github.com/DEWETRON/otfft/issues/112), D80). Done: the release workflow for Windows
     and Linux x86-64, `manifest.json`, `SHA256SUMS`, symbols, licence text, `tools/release/otfft_fetch.py`.
