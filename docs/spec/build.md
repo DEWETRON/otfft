@@ -96,8 +96,11 @@ Rules
     `otfft_fetch.py` and `loadtest.py` passed with it on an Apple M4. (D80.)
     With the AVX-512 backend built in, checked on 2026-12-16 on a CPU without AVX-512 (Core Ultra 7 268V; Windows MSVC and
     Linux GCC): the library loads, `ctest` of the C interface passes, `otfft_c_backend_available(OTFFT_C_AVX512)` is 0 and
-    a request returns `UNSUPPORTED_BACKEND`. Not checked: the release libraries on a CPU with AVX-512 (the CI job
-    "ubuntu-latest, AVX-512 backend" tests the backend in the C++ library, not the shared C library). (D86.)
+    a request returns `UNSUPPORTED_BACKEND`. On a CPU with AVX-512 (Ryzen 9 9950X, Windows 11), the same MSVC library built
+    with the backend: `otfft_c_backend_available` is 1 for all four backends, `otfft_c_api_test` (3982 checks, with the
+    AVX-512 plans) and `otfft_c_threads_test` pass, 2026-12-16. Not checked: Linux on a CPU with AVX-512 (the CI job
+    "ubuntu-latest, AVX-512 backend" tests the backend in the C++ library, not the shared C library), and the library
+    file that the release workflow makes (the one tested was built by hand with the same options). (D86.)
 *   **BLD-14** `[built]` The architecture is the one the compiler builds for, also when it is not the one of the
     build machine. `cmake` stops with a message for a target that is neither x86 nor ARM64 macOS (other ARM64
     systems wait for R2.2) and, on macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. `ctest` does not
