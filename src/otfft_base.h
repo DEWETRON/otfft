@@ -60,7 +60,7 @@ public:
 
 private:
     // The work buffer, moved inside its allocation so that its distance to x is a fixed value
-    // modulo 4096 bytes (decision D31).
+    // modulo 4096 bytes (decision D31), 16384 with the NEON backend (D83).
     complex_t* workFor(complex_vector x) const noexcept;
 
     FFT0 fft;

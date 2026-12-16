@@ -110,6 +110,7 @@ Background and measurements: `docs/upstream-comparison.md`.
     After R1.9 the best class at 2^18 to 2^22 differs between MSVC and GCC
     (`docs/benchmarks.md`, "Exp kernels (R1.9)"), so the table has to be tuned
     again for the exp kernels, on more than one machine and compiler.
+    Done for the NEON backend, which has its own tables, from one CPU (D83).
     Measured target (2026-11-24, `docs/benchmarks.md`): the fork reaches 0.5 to
     0.6 of upstream 11.6e for complex N = 65,536 to 524,288 with one thread.
     Run-time part: a tuning file can replace the built-in tables (D22, FAC-9 to
@@ -190,8 +191,8 @@ Milestone 2: Platforms
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
     target architecture). Done (D82, spec FAC-16, BLD-16, CFFT-30): the NEON backend on macOS and its CI job.
-    Still open: the algorithm tables for Apple CPUs (the x86 ones are used), the C interface and the release
-    (R1.15), Linux AArch64.
+    Done (D83, spec CFFT-16, CFFT-31): algorithm tables and buffer distance measured on an Apple M4.
+    Still open: the C interface and the release (R1.15), Linux AArch64.
 
 Notes
 -----

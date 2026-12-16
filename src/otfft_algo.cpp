@@ -113,6 +113,7 @@ namespace OTFFT_NAMESPACE
         // 1 DIF4, 2 DIT4, 3 DIF8, 4 DIT8, 5 DIF16, 6 DIT16, 7 SixStep, 8 TwoPhase (only for the
         // lengths 2^16 to 2^24, threaded; D35, D46), 9 FourStep (2^23 and 2^24 with one thread; D63).
         //
+#ifndef USE_NEON
         // Used when more than one OpenMP thread is configured and the length is at least
         // THREADED_MIN_LOG: the upstream table (see upstream otfft_gen_*.h), except 2^16 and
         // 2^17 (D25). From 2^18 it is SixStep, the algorithm that scales with threads (12
@@ -129,6 +130,23 @@ namespace OTFFT_NAMESPACE
         // to 2^13 are unchanged: the algorithms are within noise or 1.1x apart there.
         const int ALGORITHM_SERIAL[25] = {0,
             2, 1, 4, 1, 4, 3, 5, 3, 3, 1, 5, 4, 3, 3, 3, 1, 3, 3, 3, 3, 3, 5, 5, 3};
+
+#else
+        // The NEON backend has its own tables (D83), measured on an Apple M4 (4 performance and 6 efficiency
+        // cores), see docs/benchmarks.md ("Algorithm tables of the NEON backend"). With one thread the radix-4
+        // classes are the fastest, or within 2% of it, from 2^8 to 2^24.
+        const int ALGORITHM_NEON_SERIAL[25] = {0,
+            1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2};
+
+        // Several threads, used from THREADED_MIN_LOG: the fastest algorithm depends on their number. "Few" was
+        // measured with 2, 3 and 4 threads (at most 1.13x from the fastest), "many" with 6, 8 and 10 (1.09x).
+        // DIF4 at 2^15 runs on one thread (its OMP_THRESHOLD).
+        const int NEON_MANY_THREADS = 6;
+        const int ALGORITHM_NEON_FEW[25] = {0,
+            1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 7, 2, 2, 2, 2, 4, 4, 4, 4, 4};
+        const int ALGORITHM_NEON_MANY[25] = {0,
+            1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1, 8, 7, 1, 2, 8, 8, 8, 8, 8};
+#endif
 
         // Below this length (log2) the best algorithm with several threads is slower than the
         // best one with a single thread: 1.5x at 2^13 and 1.2x at 2^14 with 12 threads on a
@@ -200,7 +218,16 @@ namespace OTFFT_NAMESPACE
             if (!threaded && log_N > SERIAL_TWOPHASE_MAX_LOG && log_N <= Tuning::TWOPHASE_MAX_LOG)
                 return 9;
 #endif
+#ifdef USE_NEON
+            (void)realInner;
+            if (!threaded) return ALGORITHM_NEON_SERIAL[log_N];
+#ifdef _OPENMP
+            if (omp_get_max_threads() >= NEON_MANY_THREADS) return ALGORITHM_NEON_MANY[log_N];
+#endif
+            return ALGORITHM_NEON_FEW[log_N];
+#else
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
+#endif
         }
     }
 
@@ -220,6 +247,15 @@ namespace OTFFT_NAMESPACE
             const int threads = omp_get_max_threads();
             const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000) ||
                                (threads == 1 && n > (1 << 19) && n <= 2500000);
+            return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
+#elif defined(_OPENMP) && defined(USE_NEON)
+            // Apple M4 (D83): the mixed radix class runs on one thread below 2^19 (its OMP_THRESHOLD, D30). From there
+            // it is as fast as TwoPhaseMixed or faster with 2 threads, and with 3 and 4 threads up to 1,000,000.
+            // With one thread TwoPhaseMixed takes 1.2 to 2.1 times as long at every length.
+            const int threads = omp_get_max_threads();
+            const bool large = threads >= NEON_MANY_THREADS ? n >= 49152
+                             : threads >= 3 ? (n >= 30000 && (n < (1 << 19) || n >= 1000000))
+                             : threads == 2 && n >= 60000 && n < (1 << 19);
             return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
 #else
             (void)n;
@@ -377,19 +413,26 @@ namespace OTFFT_NAMESPACE
 
     namespace
     {
-        // Distance of the work buffer from x, modulo 4096 bytes (decision D31). The speed of the
+        // Distance of the work buffer from x, modulo PAGE_BYTES (decision D31). The speed of the
         // transforms depends on it: the same transform takes up to 3.4x longer at the worst distance
         // (0 is among the worst) than at the best; 1728 bytes was within 1.07x of the best for 151
         // lengths on a Ryzen 9 3900X (docs/benchmarks.md).
+#ifdef USE_NEON
+        // Apple CPUs have pages of 16 KB, and the distance counts modulo 16 KB there (D83): on an Apple M4 1728 took
+        // up to 1.34x the time of the best distance, 9920 (8192 + 1728) at most 1.07x.
+        constexpr std::uintptr_t WORK_OFFSET_BYTES = 9920;
+        constexpr std::uintptr_t PAGE_BYTES = 16384;
+#else
         constexpr std::uintptr_t WORK_OFFSET_BYTES = 1728;
         constexpr std::uintptr_t PAGE_BYTES = 4096;
+#endif
     }
 
     complex_t* FFT::workFor(complex_vector x) const noexcept
     {
         const std::uintptr_t want = (reinterpret_cast<std::uintptr_t>(x) + WORK_OFFSET_BYTES) & (PAGE_BYTES - 1);
         const std::uintptr_t have = reinterpret_cast<std::uintptr_t>(y) & (PAGE_BYTES - 1);
-        // a multiple of 32 bytes keeps the alignment of the work buffer; at most 4064 bytes
+        // a multiple of 32 bytes keeps the alignment of the work buffer; at most PAGE_BYTES - 32
         const std::uintptr_t shift = ((want - have) & (PAGE_BYTES - 1)) & ~static_cast<std::uintptr_t>(31);
         return reinterpret_cast<complex_t*>(reinterpret_cast<char*>(y) + shift);
     }
@@ -415,7 +458,7 @@ namespace OTFFT_NAMESPACE
         }
         bluestein.reset();
         fft.setup(n);
-        work.setup(n + 4096 / static_cast<int>(sizeof(complex_t)));   // room to move the buffer, see workFor
+        work.setup(n + static_cast<int>(PAGE_BYTES / sizeof(complex_t)));   // room to move the buffer, see workFor
         y = &work;
     }
 

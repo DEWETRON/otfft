@@ -301,7 +301,7 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 {
     // AVX2 and AVX-512: from 100,000 with 8 or more threads (D49), from 250,000 with 4 or more, from
     // 500,000 with 2 or more; with one thread above 2^19 up to 2,500,000 (D61); never for lengths without
-    // a factor pair, never for the SSE2 and AVX backends
+    // a factor pair, never for the SSE2 and AVX backends. NEON has its own rule (TestTwoPhaseMixedNeonRule).
     struct Case { int threads; int n; bool chosen; };
     const Case cases[] = {
         {1, 500000, false},  {1, 524000, false},  {1, 540000, true},   {1, 1000000, true},
@@ -328,12 +328,31 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 #ifdef OTFFT_WITH_SSE2
         CHECK_FALSE(OTFFT_SSE2::selectedTwoPhaseMixed(c.n));
 #endif
-#ifdef OTFFT_WITH_NEON
-        CHECK_FALSE(OTFFT_NEON::selectedTwoPhaseMixed(c.n));
-#endif
     }
 #endif
 }
+
+#if defined(OTFFT_WITH_NEON) && defined(_OPENMP)
+TEST_CASE("TestTwoPhaseMixedNeonRule")
+{
+    // NEON (D83): never with one thread; from 60,000 to 2^19 with 2 threads; from 30,000 with 3 to 5 threads, but not
+    // from 2^19 to 1,000,000; from 49,152 with 6 or more; never for lengths without a factor pair
+    struct Case { int threads; int n; bool chosen; };
+    const Case cases[] = {
+        {1, 100000, false}, {1, 1000000, false}, {1, 3000000, false},
+        {2, 50000, false},  {2, 60000, true},    {2, 500000, true},   {2, 600000, false},  {2, 1000000, false},
+        {3, 24576, false},  {3, 30000, true},    {4, 500000, true},   {4, 600000, false},  {4, 786432, false},
+        {5, 1000000, true}, {5, 40000, true},    {6, 40000, false},   {6, 49152, true},    {8, 600000, true},
+        {10, 100000, true}, {10, 1000000, true}, {10, 2 * 100003 * 3, false}};
+    for (const Case& c : cases)
+    {
+        ClassTestThreads threads(c.threads);
+        CAPTURE(c.threads);
+        CAPTURE(c.n);
+        CHECK(OTFFT_NEON::selectedTwoPhaseMixed(c.n) == c.chosen);
+    }
+}
+#endif
 
 TEST_CASE("TestTwoPhaseMixedStreamedWorkRule")
 {
