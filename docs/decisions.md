@@ -1817,3 +1817,24 @@ D82: a NEON backend from the 128-bit helpers, the only backend on ARM64
     faster than the table's choice from 2^17 with one thread. Linux AArch64 was not tried: FCMA is not certain there,
     and a build with it would fault on older CPUs. The C interface stops in `cmake` on ARM64.
 *   **Revisit when:** the tables are tuned for Apple CPUs, or Linux AArch64 is added.
+
+D83: the NEON backend has its own algorithm tables and buffer distance
+----------------------------------------------------------------------
+*   **What:** with the NEON backend `selectAlgorithm` uses three tables of its own: one thread, 2 to 5 threads, 6 or more.
+    `useTwoPhaseMixed` has a NEON rule (2 threads: 60,000 up to 2^19; 3 to 5: from 30,000 without 2^19 to 1,000,000;
+    6 or more: from 49,152; never with one thread). The work buffer is 9920 bytes from the input modulo 16384, and the
+    plan allocates 16 KB for it instead of 4 KB. The other backends are unchanged. Roadmap R1.8, R2.2, spec CFFT-16,
+    CFFT-30, CFFT-31. Replaces D82's use of the SSE2 backend's tables.
+*   **Why:** on an Apple M4 the x86 tables were up to 1.9x from the fastest class with one thread and D31's distance up
+    to 1.34x from the best. The complex FFT now takes 0.75 to 0.82 of the time (geometric mean over 22 lengths, per
+    thread count), the real FFT 0.79 to 0.88, the DCT 0.87 to 0.92 (`docs/benchmarks.md`, "Algorithm tables of the NEON
+    backend"). Apple CPUs have 16 KB pages, which fits a distance that counts modulo 16 KB; the cause was not examined.
+*   **Rejected:** one threaded table (the best class at 2^15, 2^16 and from 2^20 depends on the thread count); a table per
+    thread count (at most 1.13x to gain, measured on one CPU); TwoPhase and FourStep with one thread (1.6 to 2.4 times
+    as long); 5824 bytes (1.22x from the best at 2^17 with 10 threads); limiting the threads to the performance cores
+    inside the library (the caller sets the thread count; the README says what to set).
+*   **Limit:** one CPU. 5 threads were not measured, nor Apple CPUs with more performance cores, where the boundary of 6
+    threads may be wrong. The `OMP_THRESHOLD` values of the classes are still the x86 ones. Bluestein of 100,000 with 2
+    threads is 1.08x slower. The real FFT and the DCT of 2^17 with one thread vary by 1.3x between processes before
+    and after, and may be slower more often with the new distance. Not compared with FFTW.
+*   **Revisit when:** another Apple CPU is measured, the thresholds are tuned, or Linux AArch64 is added (page size).

@@ -4988,3 +4988,117 @@ offsets (`offset-map.txt`, one thread, steps of 64 bytes): DIT8 86 to 101 us and
 
 Raw results: `docs/benchmark-data/2026-12-14-ryzen3900x-linux/threaded-2p15/` (`summary-t12.md`, `summary-t4.md`,
 the process CSVs, `probe.cpp`, `offset-map.txt`).
+
+Algorithm tables of the NEON backend (D83)
+------------------------------------------
+
+Until now the NEON backend used the tables and the buffer distance measured on x86 CPUs. Apple M4 (4 performance and
+6 efficiency cores, 16 KB pages), macOS 27.3, Apple clang 21, on mains power, 2026-12-16. FFTW was not measured.
+
+**Work buffer distance** (`probe.cpp`, the algorithm classes called directly, one thread 2^8 to 2^22 and 4 and 10
+threads 2^15 to 2^22): time relative to the best distance of the same class and length, geometric mean / worst.
+
+| distance, bytes | 1 thread | 4 threads | 10 threads |
+| ---: | ---: | ---: | ---: |
+| 0 | 1.07 / 1.29 | 1.07 / 1.31 | 1.07 / 1.37 |
+| 1728 (before) | 1.04 / 1.28 | 1.04 / 1.29 | 1.05 / 1.34 |
+| 4096 | 1.01 / 1.05 | 1.01 / 1.07 | 1.02 / 1.24 |
+| 5824 | 1.01 / 1.06 | 1.01 / 1.06 | 1.02 / 1.22 |
+| 8192 | 1.02 / 1.06 | 1.02 / 1.14 | 1.02 / 1.14 |
+| **9920** | 1.01 / 1.06 | 1.01 / 1.06 | 1.01 / 1.07 |
+| 12288 | 1.01 / 1.06 | 1.01 / 1.08 | 1.01 / 1.08 |
+
+The distance counts modulo 16 KB here: 1728 and 9920 are the same modulo 4096 but not equally fast.
+
+**Powers of two**, the fastest class (2 or 3 processes per thread count; the classes within 2% of it in brackets):
+
+| log2 N | 1 thread | 2 | 3 | 4 | 6 | 8 | 10 |
+| ---: | --- | --- | --- | --- | --- | --- | --- |
+| 15 | DIF4 | SixStep | SixStep | SixStep | DIF4 | DIF4 | DIF4 |
+| 16 | DIF4 (DIT4) | DIT4 | DIT4 | DIT4 | TwoPhase | TwoPhase | TwoPhase |
+| 17 | DIF4 | DIT4 | DIT4 | DIT4 (DIF8, SixStep) | DIF8 (SixStep) | SixStep | SixStep |
+| 18 | DIF4 (DIT4) | DIF4 (DIT4) | DIF4 (DIT4) | DIF4 (DIT4) | DIF4 (DIT4) | DIF4 (DIT4) | DIF4 (DIT4) |
+| 19 | DIT4 (DIF4) | DIT4 (DIF4) | DIT4 (DIF4) | DIT4 (DIF4) | DIT4 (DIF4) | DIF4 (DIT4) | DIT4 |
+| 20 | DIF4 (DIT4) | DIT8 (DIF4) | DIT8 | DIT8 | DIT8 (DIF8) | TwoPhase (SixStep) | TwoPhase (SixStep) |
+| 21 | DIF4 | DIT8 | DIT8 | DIT8 (DIF8) | TwoPhase | TwoPhase | TwoPhase |
+| 22 | DIT4 (DIF4) | DIT8 (DIF8) | DIT8 | TwoPhase | SixStep (TwoPhase) | TwoPhase (SixStep) | TwoPhase |
+| 23 | DIT4 (DIF4) | DIT8 (DIF8) | DIT8 (DIF8) | TwoPhase (DIT16) | TwoPhase | TwoPhase | TwoPhase |
+| 24 | DIT4 (DIF4) | DIT8 (DIF8) | SixStep (DIT8, DIF8) | SixStep | SixStep | TwoPhase (SixStep) | TwoPhase (SixStep) |
+
+With one thread TwoPhase took 1.8 to 2.4 times and FourStep 1.6 to 2.3 times as long as the fastest class from 2^16.
+The tables of D83 are at most 1.13x from the fastest class with 2, 3 and 4 threads and 1.09x with 6, 8 and 10.
+
+**Other lengths**, time of TwoPhaseMixed / time of the mixed radix class (`probe2.cpp`, distance 9920, two processes):
+
+| N | 2 threads | 3 | 4 | 6 | 8 | 10 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20,000 | 1.21 | 1.06 | 0.86 | 1.29 | 1.61 | 1.89 |
+| 30,000 | 1.01 | 0.83 | 0.64 | 0.95 | 0.99 | 1.26 |
+| 49,152 | 1.00 | 0.76 | 0.58 | 0.80 | 0.84 | 0.88 |
+| 60,000 | 0.92 | 0.70 | 0.53 | 0.70 | 0.67 | 0.77 |
+| 120,000 | 0.88 | 0.63 | 0.47 | 0.56 | 0.51 | 0.58 |
+| 300,000 | 0.74 | 0.52 | 0.38 | 0.42 | 0.35 | 0.35 |
+| 393,216 | 1.10 | 0.75 | 0.57 | 0.55 | 0.46 | 0.45 |
+| 500,000 | 0.77 | 0.53 | 0.41 | 0.42 | 0.36 | 0.37 |
+| 600,000 | 1.20 | 1.09 | 1.01 | 0.90 | 0.89 | 0.81 |
+| 786,432 | 1.35 | 1.17 | 1.16 | 1.02 | 0.83 | 0.82 |
+| 1,000,000 | 0.99 | 0.78 | 0.70 | 0.80 | 0.61 | 0.61 |
+| 4,000,000 | 1.02 | 0.75 | 0.64 | 0.63 | 0.51 | 0.48 |
+
+With one thread it took 1.2 to 2.1 times as long at every length. The mixed radix class starts its own threads at 2^19.
+
+**Before and after**, master `7cb4f8e` against the branch, `benchmarks/ab.py`, 5 processes per variant, `--kinds
+complex,real,dct --sizes pow2all,smooth --min-n 256 --max-n 8388608 --lib OTFFT --input fresh,resident`. Time of the
+branch in us, resident input, and in brackets the ratio branch / master (below 1 is faster). Complex FFT:
+
+| N | 1 thread | 2 threads | 4 threads | 8 threads | 10 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 1.21 (1.00) | 1.21 (1.00) | 1.21 (1.00) | 1.21 (1.00) | 1.21 (1.00) |
+| 4,096 | 6.61 (0.88) | 6.6 (0.87) | 6.61 (0.87) | 6.61 (0.88) | 6.69 (0.89) |
+| 16,384 | 38 (0.90) | 37.9 (0.90) | 37.8 (0.89) | 37.9 (0.90) | 38 (0.90) |
+| 32,768 | 90.7 (0.94) | 75.3 (0.57) | 57 (0.43) | 90.3 (0.68) | 90.3 (0.68) |
+| 65,536 | 189 (0.65) | 152 (0.52) | 124 (0.44) | 140 (0.51) | 161 (0.56) |
+| 100,000 | 317 (1.00) | 286 (0.90) | 176 (0.56) | 199 (0.63) | 220 (0.69) |
+| 131,072 | 441 (0.75) | 269 (0.48) | 203 (0.39) | 233 (0.44) | 248 (0.47) |
+| 262,144 | 832 (0.52) | 487 (0.46) | 336 (0.51) | 380 (0.57) | 454 (0.64) |
+| 524,288 | 1,995 (0.57) | 1,092 (0.43) | 799 (0.47) | 903 (0.48) | 950 (0.44) |
+| 1,000,000 | 4,610 (0.99) | 3,251 (1.00) | 2,003 (0.67) | 1,662 (0.64) | 1,591 (0.63) |
+| 1,048,576 | 4,608 (0.65) | 3,414 (0.66) | 2,450 (0.81) | 2,248 (1.00) | 2,150 (0.96) |
+| 2,097,152 | 12,040 (0.82) | 7,605 (0.70) | 6,246 (0.87) | 5,152 (0.71) | 4,733 (0.62) |
+| 4,194,304 | 24,090 (0.59) | 17,900 (0.74) | 15,890 (1.03) | 11,280 (1.01) | 10,070 (0.91) |
+| 8,388,608 | 54,160 (0.64) | 36,880 (0.67) | 33,010 (0.93) | 23,490 (0.83) | 21,860 (0.79) |
+
+Real FFT:
+
+| N | 1 thread | 2 threads | 4 threads | 8 threads | 10 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,024 | 0.754 (0.96) | 0.754 (0.96) | 0.755 (0.96) | 0.757 (0.96) | 0.761 (0.97) |
+| 4,096 | 3.56 (0.80) | 3.56 (0.81) | 3.56 (0.81) | 3.57 (0.81) | 3.62 (0.83) |
+| 16,384 | 23.1 (0.92) | 23 (0.92) | 22.9 (0.92) | 22.9 (0.91) | 23 (0.92) |
+| 32,768 | 52.6 (0.93) | 52.4 (0.94) | 52.5 (0.94) | 52.3 (0.93) | 52.5 (0.94) |
+| 65,536 | 125 (0.99) | 115 (0.66) | 94.6 (0.54) | 126 (0.72) | 126 (0.71) |
+| 100,000 | 194 (1.00) | 194 (1.00) | 113 (0.58) | 146 (0.75) | 172 (0.88) |
+| 131,072 | 322 (0.99) | 222 (0.87) | 184 (0.60) | 174 (0.66) | 185 (0.73) |
+| 262,144 | 638 (0.89) | 416 (0.61) | 336 (0.49) | 381 (0.60) | 385 (0.57) |
+| 524,288 | 1,131 (0.60) | 757 (0.60) | 603 (0.69) | 660 (0.76) | 736 (0.81) |
+| 1,000,000 | 2,333 (0.99) | 1,867 (0.80) | 1,192 (0.51) | 993 (0.43) | 1,002 (0.43) |
+| 1,048,576 | 2,716 (0.65) | 1,589 (0.57) | 1,161 (0.58) | 1,267 (0.58) | 1,405 (0.55) |
+| 2,097,152 | 6,280 (0.73) | 4,827 (0.81) | 3,654 (0.95) | 2,903 (0.91) | 2,803 (0.89) |
+| 4,194,304 | 14,390 (0.80) | 10,250 (0.79) | 8,448 (0.90) | 6,607 (0.73) | 6,076 (0.63) |
+| 8,388,608 | 30,950 (0.68) | 24,000 (0.82) | 20,640 (1.03) | 14,350 (0.91) | 12,990 (0.84) |
+
+*   Geometric mean of the ratios over the 22 lengths, resident input, with 1 / 2 / 4 / 8 / 10 threads: complex 0.82 /
+    0.77 / 0.75 / 0.79 / 0.78, real 0.88 / 0.84 / 0.79 / 0.82 / 0.82, DCT 0.92 / 0.88 / 0.87 / 0.87 / 0.88.
+*   The DCT of 131,072 with one thread came out 1.23x slower. With 25 processes it is 1.02 (0.84 to 1.15) and 1.09 with
+    a fresh input; the real FFT there is 0.91 and, with a fresh input, 1.25 (1.05 to 1.29, so a loss in this run). In
+    both versions a process is either fast or about 1.3x slower at this length (real FFT 0.25 or 0.34 ms), so the
+    medians move with the share of slow processes; whether the new distance makes slow ones more likely is open. The
+    algorithm is the same before and after.
+*   The DCT of 256 and several transforms of 480 came out 1.04x to 1.09x slower with 4 to 10 threads; with 15 processes
+    (10 threads) they are the same (0.99 to 1.01).
+*   Slower: `createBluesteinFFT(100000)` with 2 threads, 1.08x (0.57 with 4 threads, 0.64 with 8).
+*   **Threads:** from 2^15 to 2^19 the complex FFT is fastest with 4 threads, the number of performance cores. With 10
+    threads it takes 1.2 to 1.6 times as long. 8 and 10 threads are faster than 4 from about 2^20.
+*   Against PocketFFT with one thread the complex FFT takes 0.34 to 0.71 of the time from N = 1,000.
+
+Raw results: `docs/benchmark-data/2026-12-16-apple-m4/` (`README.txt` lists the files).

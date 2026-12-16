@@ -1,7 +1,8 @@
 // The work buffer of the complex FFT is moved inside its allocation so that its distance to the
 // input is a fixed value modulo 4096 bytes (roadmap R1.5, decision D31). The result must not depend
 // on where the input is: the input is placed at every multiple of 32 bytes inside a page, the
-// largest shift of the work buffer (4064 bytes) is among them.
+// largest shift of the work buffer (4064 bytes) is among them. With the NEON backend the distance is a
+// fixed value modulo 16384 bytes, the page size of Apple CPUs (D83).
 #include "otfft.h"
 
 #include "otfft_test_checks.h"
@@ -13,10 +14,16 @@
 
 namespace
 {
-    // A block of memory with room for the input at any offset 0, 32, ..., 4064 bytes.
+#ifdef OTFFT_WITH_NEON
+    const std::size_t PAGE = 16384;
+#else
+    const std::size_t PAGE = 4096;
+#endif
+
+    // A block of memory with room for the input at any offset 0, 32, ..., PAGE - 32 bytes.
     struct Block
     {
-        explicit Block(std::size_t bytes) : p(OTFFT::simd_malloc(bytes + 4096)) {}
+        explicit Block(std::size_t bytes) : p(OTFFT::simd_malloc(bytes + PAGE)) {}
         ~Block() { OTFFT::simd_free(p); }
         char* at(std::size_t offset) const { return static_cast<char*>(p) + offset; }
         void* p;
@@ -39,7 +46,7 @@ namespace
         fft->fwd0(OTFFT::complex_vector{reference.data()});
 
         Block block(static_cast<std::size_t>(n) * sizeof(OTFFT::complex_t));
-        for (std::size_t offset = 0; offset < 4096; offset += 32)
+        for (std::size_t offset = 0; offset < PAGE; offset += 32)
         {
             CAPTURE(offset);
             auto* x = reinterpret_cast<OTFFT::complex_t*>(block.at(offset));
@@ -105,7 +112,7 @@ TEST_CASE("TestRealFftAndDctAtEveryPageOffset")
     dct->fwd0(reference.data());
 
     Block block(static_cast<std::size_t>(n) * sizeof(double));
-    for (std::size_t offset = 0; offset < 4096; offset += 32)
+    for (std::size_t offset = 0; offset < PAGE; offset += 32)
     {
         CAPTURE(offset);
         auto* x = reinterpret_cast<double*>(block.at(offset));

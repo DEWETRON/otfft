@@ -18,7 +18,7 @@
 namespace OTFFT_SSE2 { int selectedAlgorithm(int log_N) noexcept; }
 #endif
 #ifdef OTFFT_WITH_NEON
-namespace OTFFT_NEON { int selectedAlgorithm(int log_N) noexcept; }
+namespace OTFFT_NEON { int selectedAlgorithm(int log_N) noexcept; int selectedRealInnerAlgorithm(int log_N) noexcept; }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { int selectedAlgorithm(int log_N) noexcept; }
@@ -718,7 +718,8 @@ TEST_CASE("TestTwoPhaseDefaultTable")
     // The built-in table (no tuning file) gives TwoPhase (number 8) to the AVX2 and AVX-512 backends:
     // from 2^18 to 2^24 with 2 or more threads (2^23 and 2^24 since D46), 2^16 and 2^17 from 8 threads, 2^20 to
     // 2^22 with one thread (D43; 2^23 and 2^24 got DIF16 in D52 and get FourStep, number 9, since D63); never outside
-    // 2^16 to 2^24, and never to the SSE2 and AVX backends (neither TwoPhase nor FourStep).
+    // 2^16 to 2^24, and never to the SSE2 and AVX backends (neither TwoPhase nor FourStep). The NEON backend has
+    // its own tables (TestNeonDefaultTables).
     TuningGuard guard;
     struct Case { int threads; int log_n; bool twoPhase; };
     const Case cases[] = {
@@ -750,13 +751,49 @@ TEST_CASE("TestTwoPhaseDefaultTable")
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 8);
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 9);
 #endif
-#ifdef OTFFT_WITH_NEON
-        CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) != 8);
-        CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) != 9);
-#endif
     }
 #endif
 }
+
+#ifdef OTFFT_WITH_NEON
+TEST_CASE("TestNeonDefaultTables")
+{
+    // The NEON backend has its own built-in tables (D83): one for one thread, one for 2 to 5 threads and one from 6
+    // threads. The threaded ones count from 2^15; below it every thread count gets the one-thread algorithm.
+    TuningGuard guard;
+    const int DIF4 = 1, DIT4 = 2, DIT8 = 4, SIXSTEP = 7, TWOPHASE = 8;
+    struct Case { int log_n; int one; int few; int many; };
+    const Case cases[] = {
+        {8, DIF4, DIF4, DIF4},         {12, DIF4, DIF4, DIF4},         {14, DIF4, DIF4, DIF4},
+        {15, DIF4, SIXSTEP, DIF4},     {16, DIF4, DIT4, TWOPHASE},     {17, DIF4, DIT4, SIXSTEP},
+        {18, DIF4, DIT4, DIF4},        {19, DIF4, DIT4, DIT4},         {20, DIF4, DIT8, TWOPHASE},
+        {21, DIF4, DIT8, TWOPHASE},    {22, DIT4, DIT8, TWOPHASE},     {24, DIT4, DIT8, TWOPHASE}};
+    for (const Case& c : cases)
+    {
+        CAPTURE(c.log_n);
+#ifdef _OPENMP
+        for (int t : {1, 2, 4, 5, 6, 8, 10, 16})
+        {
+            ClassTestThreads threads(t);
+            CAPTURE(t);
+            const int expected = t == 1 ? c.one : (t < 6 ? c.few : c.many);
+            CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) == expected);
+            CHECK(OTFFT_NEON::selectedRealInnerAlgorithm(c.log_n) == expected);
+        }
+#else
+        CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) == c.one);
+#endif
+    }
+#ifdef _OPENMP
+    // a tuning file still wins
+    ClassTestThreads threads(8);
+    std::string error;
+    REQUIRE_MESSAGE(loadTuning("otfft-tuning 1\nneon threaded 20 DIF8\n", error), error);
+    CHECK(OTFFT_NEON::selectedAlgorithm(20) == 3);
+    CHECK(OTFFT_NEON::selectedAlgorithm(21) == TWOPHASE);
+#endif
+}
+#endif
 
 TEST_CASE("TestThreadedTwoToTheFifteenIsDif8")
 {

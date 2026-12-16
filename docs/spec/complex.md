@@ -41,7 +41,7 @@ Rules
     except 2^16 and 2^17, which are DIF4, D25), used from length 2^15 up; below 2^15 the serial table is
     used also with several threads. With the AVX2 and AVX-512 backends 2^15 gets DIF8 instead of the
     table's DIT8 with several threads, also as the inner FFT of the real FFT of 2^16 (D72). With the AVX2 and AVX-512 backends TwoPhase replaces both tables for some
-    lengths (CFFT-19). The thread count is read when the plan is made, so a plan
+    lengths (CFFT-19). The NEON backend has tables of its own (CFFT-31). The thread count is read when the plan is made, so a plan
     keeps its algorithm if `omp_set_num_threads` is called later. The result
     does not depend on the table. (`otfft_algorithm_table_test:
     TestPowerOfTwoOneThread, TestPowerOfTwoSeveralThreads,
@@ -185,21 +185,41 @@ Rules
     `docs/benchmarks.md`, not by a test.)
 *   **CFFT-16** `[done]` The work buffer of the complex FFT (every algorithm, and the real FFT, the DCT
     and Bluestein through it) is placed inside its allocation so that its distance to the input is
-    1728 bytes modulo 4096, at each call; the plan allocates 4 KB more for it. The result does not depend
+    1728 bytes modulo 4096, at each call; the plan allocates 4 KB more for it. With the NEON backend it is
+    9920 bytes modulo 16384, the page size of Apple CPUs, and 16 KB more (D83). The result does not depend
     on where the input is. (D31.) (`otfft_placement_test: TestPowerOfTwoAtEveryPageOffset,
     TestMixedRadixAtEveryPageOffset, TestBluesteinPathAtEveryPageOffset,
-    TestRealFftAndDctAtEveryPageOffset`: the input at every multiple of 32 bytes inside a page; the
-    speed is measured in `docs/benchmarks.md`, not by a test.)
+    TestRealFftAndDctAtEveryPageOffset`: the input at every multiple of 32 bytes inside a page of
+    4 KB, 16 KB with NEON; the speed is measured in `docs/benchmarks.md`, not by a test.)
 *   **CFFT-6** `[built]` No leaks or out-of-bounds access for lengths up to 2^24.
     (`TestValgrind` exists, but is compiled only with
     `VALGRIND_MEM_LEAK_DETECTION`, which CI does not set.)
 *   **CFFT-30** `[done]` The NEON backend follows the rules of the SSE2 backend wherever this file or `real.md`
-    tells the backends apart: the built-in tables without TwoPhase, FourStep and TwoPhaseMixed (CFFT-19, CFFT-22),
-    the scalar passes of the mixed radix code (CFFT-14), and no RealDIT (RFFT-11). It has no non-temporal stores:
-    TwoPhase, TwoPhaseMixed and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28), with
-    the same result. The tables were measured on x86 CPUs and are not tuned for ARM64. (D82.)
-    (`otfft_twophase_test: TestTwoPhaseDefaultTable, TestTwoPhaseStreamedStores`; `otfft_twophasemixed_test:
-    TestTwoPhaseMixedDefaultRule, TestTwoPhaseMixedStreamedWorkRule`; `otfft_realdit_test: TestRealDitDefaultRule`)
+    tells the backends apart, except for the choice of the algorithm (CFFT-31) and the distance of the work buffer
+    (CFFT-16): the scalar passes of the mixed radix code (CFFT-14), and no RealDIT (RFFT-11). It has no non-temporal
+    stores: TwoPhase, TwoPhaseMixed and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28),
+    with the same result. (D82, D83.) (`otfft_twophase_test: TestTwoPhaseStreamedStores`; `otfft_twophasemixed_test:
+    TestTwoPhaseMixedStreamedWorkRule`; `otfft_realdit_test: TestRealDitDefaultRule`)
+*   **CFFT-31** `[done]` The NEON backend chooses the algorithm by rules of its own (D83), measured on one CPU (an
+    Apple M4). CFFT-19 and CFFT-22 do not apply to it. A tuning file wins over the tables. The complex FFT inside the
+    real FFT and the DCT follows the same rules.
+
+    | power of two | 1 thread | 2 to 5 threads | 6 or more threads |
+    | --- | --- | --- | --- |
+    | 2^1 to 2^7 | the class that was fastest at each length | as with 1 thread | as with 1 thread |
+    | 2^8 to 2^14 | DIF4 | as with 1 thread | as with 1 thread |
+    | 2^15 | DIF4 | SixStep | DIF4 |
+    | 2^16 | DIF4 | DIT4 | TwoPhase |
+    | 2^17 | DIF4 | DIT4 | SixStep |
+    | 2^18 | DIF4 | DIT4 | DIF4 |
+    | 2^19 | DIF4 | DIT4 | DIT4 |
+    | 2^20, 2^21 | DIF4 | DIT8 | TwoPhase |
+    | 2^22 to 2^24 | DIT4 | DIT8 | TwoPhase |
+
+    Another length with a factor pair (CFFT-20) gets TwoPhaseMixed with 2 threads for 60,000 <= N < 2^19, with 3 to 5
+    threads for N >= 30,000 except 2^19 <= N < 1,000,000, with 6 or more threads for N >= 49,152, and never with one
+    thread. FourStep is not used. (`otfft_twophase_test: TestNeonDefaultTables`; `otfft_twophasemixed_test:
+    TestTwoPhaseMixedNeonRule`; the results: `otfft_algorithm_table_test`; the speed is in `docs/benchmarks.md`)
 
 Seen in upstream
 ----------------

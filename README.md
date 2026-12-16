@@ -74,6 +74,11 @@ The length is given on creation, or later with `setup(n)`. A transform object
 holds an internal work buffer: **use one object per thread**, never one object
 from several threads at once.
 
+A transform uses the OpenMP thread count that is set when it is created (`OMP_NUM_THREADS` or
+`omp_set_num_threads`), by default one thread per core. On Apple Silicon this includes the efficiency cores. On an
+Apple M4 the complex FFT from 2^15 to 2^19 was fastest with 4 threads, its number of performance cores
+(`sysctl -n hw.perflevel0.physicalcpu`); 10 threads took 1.2 to 1.6 times as long there, and were faster from about 2^20.
+
 Buffers must be SIMD aligned: allocate them with `OTFFT::simd_malloc` and
 release them with `OTFFT::simd_free`.
 
