@@ -30,7 +30,6 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
-#include <emmintrin.h>
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -108,14 +107,14 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
     constexpr int STREAM_MIN_LOG_THREADED = 21;
     inline bool streams(const int threads, const int log_n) noexcept
     {
-        return log_n >= (threads == 1 ? STREAM_MIN_LOG : STREAM_MIN_LOG_THREADED);
+        return HAS_STREAM_STORES && log_n >= (threads == 1 ? STREAM_MIN_LOG : STREAM_MIN_LOG_THREADED);
     }
 
     template <int C> inline void storeRow(complex_t* dst, const complex_t* src, bool nt) noexcept
     {
         if (nt) {
             for (int c = 0; c < C; c++)
-                _mm_stream_pd(reinterpret_cast<double*>(dst + c), _mm_loadu_pd(reinterpret_cast<const double*>(src + c)));
+                streampz(dst[c], getpz(src[c]));
         }
         else std::memcpy(dst, src, C*sizeof(complex_t));
     }
@@ -177,7 +176,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
                 }
                 // non-temporal stores are weakly ordered: the fence makes them visible before the barrier,
                 // after which other threads read y
-                if (nty) _mm_sfence();
+                if (nty) streamfence();
 #ifdef _OPENMP
 #pragma omp barrier
 #endif
@@ -201,7 +200,7 @@ namespace OTFFT_TwoPhase { /////////////////////////////////////////////////////
                     for (int q = 0; q < R; q++)
                         storeRow<C>(x + size_t(k0) + size_t(q)*M, t1 + size_t(q)*C, ntx);
                 }
-                if (ntx) _mm_sfence();   // before the barrier at the end of the parallel region
+                if (ntx) streamfence();   // before the barrier at the end of the parallel region
             }
         }
     };

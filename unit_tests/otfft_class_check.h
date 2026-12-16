@@ -33,6 +33,19 @@ namespace OTFFT_SSE2
     namespace OTFFT_FourStep { extern std::unique_ptr<FFT_IF> instance(); }
 }
 #endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON
+{
+#include "otfft_if.h"
+    namespace OTFFT_AVXDIF8  { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_AVXDIT8  { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_AVXDIF16 { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_AVXDIT16 { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_SixStep  { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_TwoPhase { extern std::unique_ptr<FFT_IF> instance(); }
+    namespace OTFFT_FourStep { extern std::unique_ptr<FFT_IF> instance(); }
+}
+#endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX
 {

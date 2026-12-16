@@ -5,7 +5,8 @@
 # Homebrew (brew install libomp), which is not in a default search path. This file sets the variables that
 # find_package(OpenMP) reads. Values given on the command line are kept. -DOpenMP_ROOT=DIR names another libomp.
 
-if (NOT APPLE OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR DEFINED OpenMP_CXX_FLAGS)
+# (a build directory where find_package(OpenMP) failed before has NOTFOUND in the cache, which is not a value)
+if (NOT APPLE OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR OpenMP_CXX_FLAGS)
   return()
 endif()
 

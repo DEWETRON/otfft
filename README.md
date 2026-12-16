@@ -13,14 +13,14 @@ fork.
 # Build status
 | CI | Status |
 | ---:| ------ |
-| GitHub Actions (Ubuntu, Windows) | [![CMake](https://github.com/DEWETRON/otfft/actions/workflows/cmake.yml/badge.svg)](https://github.com/DEWETRON/otfft/actions/workflows/cmake.yml) |
+| GitHub Actions (Ubuntu, Windows, macOS) | [![CMake](https://github.com/DEWETRON/otfft/actions/workflows/cmake.yml/badge.svg)](https://github.com/DEWETRON/otfft/actions/workflows/cmake.yml) |
 
-Built and tested with GCC on Linux and Visual Studio on Windows.
+Built and tested with GCC on Linux, Visual Studio on Windows and Apple clang on macOS (Apple Silicon).
 
 # The DEWETRON fork
 The fork uses the original source code with these changes:
 * abstract interfaces behind a factory (`OTFFT::Factory`), so the caller does not depend on one instruction set
-* multi-CPU builds: SSE2, AVX and AVX2 backends, chosen at run time
+* multi-CPU builds: SSE2, AVX and AVX2 backends, chosen at run time; NEON on Apple Silicon
 * unit tests (doctest) and CI
 * standard OpenMP
 * benchmarks against FFTW, PocketFFT and KissFFT
@@ -43,8 +43,7 @@ ARM64, and fixes for the problems found by the benchmarks
 
 # Build
 You need CMake 3.22 or newer, a C++11 compiler and OpenMP. On macOS, install OpenMP with
-`brew install libomp`. Intel Macs build but are not tested; Apple Silicon is not supported yet
-(roadmap R2.2).
+`brew install libomp`. Apple Silicon uses the NEON backend; Intel Macs build but are not tested.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release

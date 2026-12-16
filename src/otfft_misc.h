@@ -224,7 +224,143 @@ constexpr int OMP_THRESHOLD_W = 1<<15;
 
 } // namespace OTFFT_MISC
 
-#if defined(__SSE2__) && defined(USE_INTRINSIC)
+#if (defined(__aarch64__) || defined(_M_ARM64)) && defined(USE_INTRINSIC)
+//=============================================================================
+// NEON (ARM64, decision D82)
+//=============================================================================
+
+#include <arm_neon.h>
+#include <cstdint>
+
+namespace OTFFT_MISC {
+
+    typedef float64x2_t xmm;
+
+    static inline xmm cmplx(const double& x, const double& y) noexcept force_inline;
+    static inline xmm cmplx(const double& x, const double& y) noexcept
+    {
+        const xmm z = { x, y };
+        return z;
+    }
+
+    static inline xmm getpz(const complex_t& z) noexcept force_inline2;
+    static inline xmm getpz(const complex_t& z) noexcept { return vld1q_f64(&z.Re); }
+    static inline xmm getpz(const_double_vector x) noexcept force_inline2;
+    static inline xmm getpz(const_double_vector x) noexcept { return vld1q_f64(x); }
+
+    static inline void setpz(complex_t& z, const xmm x) noexcept force_inline3;
+    static inline void setpz(complex_t& z, const xmm x) noexcept { vst1q_f64(&z.Re, x); }
+    static inline void setpz(double_vector x, const xmm z) noexcept force_inline3;
+    static inline void setpz(double_vector x, const xmm z) noexcept { vst1q_f64(x, z); }
+
+    static inline void swappz(complex_t& x, complex_t& y) noexcept force_inline3;
+    static inline void swappz(complex_t& x, complex_t& y) noexcept
+    {
+        const xmm z = getpz(x); setpz(x, getpz(y)); setpz(y, z);
+    }
+
+    // exclusive or of the two values with the bit patterns lo and hi
+    static inline xmm xorpz(const xmm xy, const std::uint64_t lo, const std::uint64_t hi) noexcept force_inline;
+    static inline xmm xorpz(const xmm xy, const std::uint64_t lo, const std::uint64_t hi) noexcept
+    {
+        const uint64x2_t m = { lo, hi };
+        return vreinterpretq_f64_u64(veorq_u64(vreinterpretq_u64_f64(xy), m));
+    }
+    constexpr std::uint64_t NEON_SIGN = 0x8000000000000000ULL;
+
+    static inline xmm cnjpz(const xmm xy) noexcept force_inline;
+    static inline xmm cnjpz(const xmm xy) noexcept { return xorpz(xy, 0, NEON_SIGN); }
+    static inline xmm jxpz(const xmm xy) noexcept force_inline;
+    static inline xmm jxpz(const xmm xy) noexcept { return xorpz(vextq_f64(xy, xy, 1), NEON_SIGN, 0); }
+    static inline xmm negpz(const xmm xy) noexcept force_inline;
+    static inline xmm negpz(const xmm xy) noexcept { return vnegq_f64(xy); }
+    static inline xmm mjxpz(const xmm xy) noexcept force_inline;
+    static inline xmm mjxpz(const xmm xy) noexcept { return xorpz(vextq_f64(xy, xy, 1), 0, NEON_SIGN); }
+
+    static inline xmm addpz(const xmm a, const xmm b) noexcept force_inline;
+    static inline xmm addpz(const xmm a, const xmm b) noexcept { return vaddq_f64(a, b); }
+    static inline xmm subpz(const xmm a, const xmm b) noexcept force_inline;
+    static inline xmm subpz(const xmm a, const xmm b) noexcept { return vsubq_f64(a, b); }
+    static inline xmm mulpd(const xmm a, const xmm b) noexcept force_inline;
+    static inline xmm mulpd(const xmm a, const xmm b) noexcept { return vmulq_f64(a, b); }
+    static inline xmm divpd(const xmm a, const xmm b) noexcept force_inline;
+    static inline xmm divpd(const xmm a, const xmm b) noexcept { return vdivq_f64(a, b); }
+
+    template <int N, int mode> static inline xmm scalepz(const xmm z) noexcept force_inline;
+    template <int N, int mode> static inline xmm scalepz(const xmm z) noexcept
+    {
+        constexpr double scale =
+            mode == scale_1       ? 1.0           :
+            mode == scale_unitary ? 1.0/mysqrt(N) :
+            mode == scale_length  ? 1.0/N         : 0.0;
+        return mode == scale_1 ? z : vmulq_n_f64(z, scale);
+    }
+
+template <int N, int s>
+static xmm modqpz(const_complex_vector W, const int p) noexcept
+{
+    constexpr int Nq = N/4;
+    constexpr int log_Nq = mylog2(Nq);
+    const int sp = s*p;
+    const int q = sp >> log_Nq;
+    const int r = sp & (Nq-1);
+    const xmm x = getpz(W[r]);
+    switch (q & 3) {
+        case 0: return x;
+        case 1: return mjxpz(x);
+        case 2: return negpz(x);
+        case 3: return jxpz(x);
+    }
+    return xmm();
+}
+
+    static inline xmm haddpz(const xmm ab, const xmm xy) noexcept force_inline;
+    static inline xmm haddpz(const xmm ab, const xmm xy) noexcept
+    {
+        return vpaddq_f64(ab, xy); // (a + b, x + y)
+    }
+
+    static inline xmm mulpz(const xmm ab, const xmm xy) noexcept force_inline;
+    static inline xmm mulpz(const xmm ab, const xmm xy) noexcept
+    {
+#ifdef __ARM_FEATURE_COMPLEX
+        // FCMA, in every Apple CPU with ARM64 macOS
+        return vcmlaq_rot90_f64(vcmlaq_f64(vdupq_n_f64(0.0), ab, xy), ab, xy);
+#else
+        return vfmaq_laneq_f64(vmulq_laneq_f64(jxpz(xy), ab, 1), xy, ab, 0);
+#endif
+    }
+
+    static inline xmm divpz(const xmm ab, const xmm xy) noexcept force_inline;
+    static inline xmm divpz(const xmm ab, const xmm xy) noexcept
+    {
+        const xmm x2y2 = vmulq_f64(xy, xy);
+        return vdivq_f64(mulpz(ab, cnjpz(xy)), vpaddq_f64(x2y2, x2y2));
+    }
+
+    static inline xmm v8xpz(const xmm xy) noexcept force_inline;
+    static inline xmm v8xpz(const xmm xy) noexcept
+    {
+        return vmulq_n_f64(vaddq_f64(xy, jxpz(xy)), M_SQRT1_2);
+    }
+    static inline xmm w8xpz(const xmm xy) noexcept force_inline;
+    static inline xmm w8xpz(const xmm xy) noexcept
+    {
+        return vmulq_n_f64(vaddq_f64(xy, mjxpz(xy)), M_SQRT1_2);
+    }
+
+    static inline xmm h1xpz(const xmm xy) noexcept force_inline;
+    static inline xmm h1xpz(const xmm xy) noexcept { return mulpz(cmplx(H1X, H1Y), xy); }
+    static inline xmm h3xpz(const xmm xy) noexcept force_inline;
+    static inline xmm h3xpz(const xmm xy) noexcept { return mulpz(cmplx(-H1Y, -H1X), xy); }
+    static inline xmm hfxpz(const xmm xy) noexcept force_inline;
+    static inline xmm hfxpz(const xmm xy) noexcept { return mulpz(cmplx(H1X, -H1Y), xy); }
+    static inline xmm hdxpz(const xmm xy) noexcept force_inline;
+    static inline xmm hdxpz(const xmm xy) noexcept { return mulpz(cmplx(-H1Y, H1X), xy); }
+
+} // namespace OTFFT_MISC
+
+#elif defined(__SSE2__) && defined(USE_INTRINSIC)
 //=============================================================================
 // SSE2/SSE3
 //=============================================================================
@@ -690,6 +826,29 @@ static xmm modqpz(const_complex_vector W, const int p) noexcept
 } // namespace OTFFT_MISC
 
 #endif // __SSE2__
+
+//=============================================================================
+// Non-temporal stores (x86 only; elsewhere the callers use plain stores, D82)
+//=============================================================================
+
+namespace OTFFT_MISC {
+
+#if defined(__SSE2__) && defined(USE_INTRINSIC)
+    constexpr bool HAS_STREAM_STORES = true;
+
+    // z must be 16-byte aligned; the stores are visible to other threads after streamfence()
+    static inline void streampz(complex_t& z, const xmm x) noexcept force_inline3;
+    static inline void streampz(complex_t& z, const xmm x) noexcept { _mm_stream_pd(&z.Re, x); }
+    static inline void streamfence() noexcept { _mm_sfence(); }
+#else
+    constexpr bool HAS_STREAM_STORES = false;
+
+    static inline void streampz(complex_t& z, const xmm x) noexcept force_inline3;
+    static inline void streampz(complex_t& z, const xmm x) noexcept { setpz(z, x); }
+    static inline void streamfence() noexcept {}
+#endif
+
+} // namespace OTFFT_MISC
 
 #if defined(__AVX__) && defined(USE_INTRINSIC)
 //=============================================================================

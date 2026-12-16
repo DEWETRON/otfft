@@ -10,7 +10,7 @@ Rules
     and GCC on Linux. CI (GitHub Actions) builds and tests both.
 *   **BLD-3** `[built]` Backends `OTFFT_WITH_SSE2`, `OTFFT_WITH_AVX` and
     `OTFFT_WITH_AVX2` are switched in `CMakeLists.txt`. At least one must be
-    on. 32 bit x86 targets get SSE2 only; targets that are not x86 are refused (BLD-14).
+    on. 32 bit x86 targets get SSE2 only. An ARM64 target gets `OTFFT_WITH_NEON` and nothing else (BLD-16).
     `OTFFT_WITH_AVX512` is an option, see BLD-10.
 *   **BLD-4** `[built]` OpenMP is the standard one. Thread count follows
     `OMP_NUM_THREADS`.
@@ -21,7 +21,7 @@ Rules
     `otfft_fwd.h`, `otfft_types.h`, plus the generated `otfft_config.h`.
 *   **BLD-7** `[done]` `-DOTFFT_BUILD_TOOLS=ON` (default OFF) builds `ffttune`.
     For each power-of-two length from 2^1 to 2^24 it times the seven
-    algorithms of one backend (`--backend sse2|avx|avx2`, default the widest
+    algorithms of one backend (`--backend sse2|avx|avx2|neon`, default the widest
     built), checks each result against DIF4, and prints the fastest one per
     length and the matching `case` lines for the switch in
     `src/otfft_algo.cpp`. It changes no library file. With `--out FILE` it writes
@@ -84,15 +84,21 @@ Rules
     Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16. The workflow has not run on GitHub
     yet. (D80.)
 *   **BLD-14** `[built]` The architecture is the one the compiler builds for, also when it is not the one of the
-    build machine. `cmake` stops with a message for a target that is not x86 (ARM64 waits for R2.2) and, on
-    macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. Both messages were seen on an Apple M4 on
-    2026-12-16; `ctest` does not check them. (D81.)
+    build machine. `cmake` stops with a message for a target that is neither x86 nor ARM64 macOS (other ARM64
+    systems wait for R2.2) and, on macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. `ctest` does not
+    check the messages. (D81, D82.)
 *   **BLD-15** `[built]` On macOS with Apple's compiler the OpenMP runtime is `libomp` from Homebrew
     (`brew install libomp`), found without further options, or the one in `-DOpenMP_ROOT=DIR`; without one
     `cmake` stops and says so. A program that links `otfft` gets the runtime with it. With it the library for
     Intel Macs, the tests, the tools, the examples and the C interface compile and link (cross-built on an Apple
     M4, 2026-12-16, against a stub of the x86-64 `libomp`). **They were not run**: no Intel Mac was used, and
-    CI has no macOS job. (D81.)
+    the macOS job in CI is ARM64. (D81.)
+*   **BLD-16** `[done]` On ARM64 macOS the library is built with one backend, `otfft_neon`. With Clang it uses the
+    complex multiply-add instructions (FCMA), which every Apple CPU with ARM64 macOS has; a compiler target
+    without them gets multiply-add code with the same results up to rounding. `-DOTFFT_WITH_AVX512=ON` and
+    `-DOTFFT_BUILD_C_API=ON` stop in `cmake` there (the C interface has no NEON backend yet, R1.15). Built and
+    tested with Apple clang 21 and GCC 15 on an Apple M4, and in the CI job "macos-latest, NEON backend". (D82.)
+    (`otfft_backend_test: TestNeonBackendUsesFcma`, and the whole suite)
 
 Decided
 -------
@@ -104,6 +110,7 @@ Decided
 *   D21: the AVX2 backend is kept and built with FMA.
 *   D79: the C interface is an opt-in target (BLD-12).
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
+*   D82: the NEON backend, ARM64 macOS only so far (BLD-16).
 *   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
 
 Questions

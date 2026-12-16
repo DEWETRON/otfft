@@ -15,7 +15,7 @@
 
 // The stages with s >= 8 take n and s at run time on the SSE2, AVX and AVX2 backends (D78): one kernel per
 // direction instead of one per (n,s). AVX-512 keeps the compile-time kernels.
-#if defined(USE_SSE2) || defined(USE_AVX) || defined(USE_AVX2)
+#if defined(USE_SSE2) || defined(USE_AVX) || defined(USE_AVX2) || defined(USE_NEON)
 #define OTFFT_DIT8_RT_EXP
 #endif
 

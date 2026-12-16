@@ -15,6 +15,9 @@
 #ifdef USE_SSE2
 #include "otfft_sse2.h"
 #endif
+#ifdef USE_NEON
+#include "otfft_neon.h"
+#endif
 
 #include "ffttune.h"
 

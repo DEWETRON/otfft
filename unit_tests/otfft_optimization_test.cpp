@@ -31,9 +31,16 @@ namespace
             out << "AVX2";
             break;
 #endif
+#ifdef OTFFT_WITH_SSE2
         case OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2:
             out << "SSE2";
             break;
+#endif
+#ifdef OTFFT_WITH_NEON
+        case OTFFT::OptimizationType::OPTIMIZED_FFT_NEON:
+            out << "NEON";
+            break;
+#endif
         }
         return out;
     }
@@ -268,6 +275,14 @@ TEST_CASE("TestPowerOfTwoSine")
         testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
     }
 #endif
+#ifdef OTFFT_WITH_NEON
+    for (int n = 4; n <= (1 << 24); n <<= 2)
+    {
+        testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_FFT_COMPLEX, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_BLUESTEIN, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+    }
+#endif
 }
 
 TEST_CASE("TestBluestein")
@@ -282,6 +297,13 @@ TEST_CASE("TestBluestein")
     {
         testComplexFFT<OTFFT::TransformationType::TRANSFORM_BLUESTEIN, OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
         testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_BLUESTEIN, OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
+    }
+#endif
+#ifdef OTFFT_WITH_NEON
+    for (auto n : N)
+    {
+        testComplexFFT<OTFFT::TransformationType::TRANSFORM_BLUESTEIN, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_BLUESTEIN, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
     }
 #endif
 #ifdef OTFFT_WITH_AVX
@@ -314,6 +336,13 @@ TEST_CASE("TestComplex")
         testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_FFT_COMPLEX, OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
     }
 #endif
+#ifdef OTFFT_WITH_NEON
+    for (auto n : N)
+    {
+        testComplexFFT<OTFFT::TransformationType::TRANSFORM_FFT_COMPLEX, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testComplexSineFFT<OTFFT::TransformationType::TRANSFORM_FFT_COMPLEX, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+    }
+#endif
 #ifdef OTFFT_WITH_AVX
     for (auto n : N)
     {
@@ -342,6 +371,13 @@ TEST_CASE("TestReal")
     {
         testRealFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
         testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
+    }
+#endif
+#ifdef OTFFT_WITH_NEON
+    for (auto n : N)
+    {
+        testRealFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
     }
 #endif
 #ifdef OTFFT_WITH_AVX
@@ -376,6 +412,13 @@ TEST_CASE("TestRealMixedRadix")
         testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
     }
 #endif
+#ifdef OTFFT_WITH_NEON
+    for (auto n : N)
+    {
+        testRealFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+        testRealSineFFT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
+    }
+#endif
 #ifdef OTFFT_WITH_AVX
     for (auto n : N)
     {
@@ -402,6 +445,12 @@ TEST_CASE("TestDCT")
     for (auto n : N)
     {
         testDCT<OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2>(n);
+    }
+#endif
+#ifdef OTFFT_WITH_NEON
+    for (auto n : N)
+    {
+        testDCT<OTFFT::OptimizationType::OPTIMIZED_FFT_NEON>(n);
     }
 #endif
 #ifdef OTFFT_WITH_AVX

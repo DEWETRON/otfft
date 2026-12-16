@@ -35,6 +35,9 @@
 #ifdef USE_SSE2
 #include "otfft_sse2.h"
 #endif
+#ifdef USE_NEON
+#include "otfft_neon.h"
+#endif
 
 #include "otfft_tuning.h"
 
@@ -43,7 +46,6 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
-#include <emmintrin.h>
 
 namespace OTFFT_NAMESPACE
 {
@@ -113,8 +115,8 @@ namespace OTFFT_NAMESPACE
             template <bool inv> void transform(const int scale, const complex_t* in, complex_vector x, complex_vector y) const noexcept
             {
                 const complex_t* const input = in ? in : x;
-                const bool nty = (reinterpret_cast<std::uintptr_t>(&y[0]) & 63) == 0;
-                const bool ntx = (reinterpret_cast<std::uintptr_t>(&x[0]) & 63) == 0;
+                const bool nty = HAS_STREAM_STORES && (reinterpret_cast<std::uintptr_t>(&y[0]) & 63) == 0;
+                const bool ntx = HAS_STREAM_STORES && (reinterpret_cast<std::uintptr_t>(&x[0]) & 63) == 0;
                 const complex_t* const H = hi[scale].data();
                 const complex_t* const L = lo.data();
                 complex_t* const tile = &buffers;
@@ -140,7 +142,7 @@ namespace OTFFT_NAMESPACE
                             if (inv) w.Im = -w.Im;
                             const complex_t a = tile[static_cast<size_t>(b) * M + k1];
                             const complex_t v(a.Re*w.Re - a.Im*w.Im, a.Re*w.Im + a.Im*w.Re);
-                            if (nty) _mm_stream_pd(reinterpret_cast<double*>(dst + b), _mm_set_pd(v.Im, v.Re));
+                            if (nty) streampz(dst[b], cmplx(v.Re, v.Im));
                             else dst[b] = v;
                         }
                     }
@@ -157,13 +159,13 @@ namespace OTFFT_NAMESPACE
                         complex_t* const dst = x + k1 + static_cast<size_t>(M) * k2;
                         for (int b = 0; b < B; b++) {
                             const complex_t v = rows[static_cast<size_t>(b) * R + k2];
-                            if (ntx) _mm_stream_pd(reinterpret_cast<double*>(dst + b), _mm_set_pd(v.Im, v.Re));
+                            if (ntx) streampz(dst[b], cmplx(v.Re, v.Im));
                             else dst[b] = v;
                         }
                     }
                 }
                 // the non-temporal stores are weakly ordered: visible to the caller after the fence
-                if (nty || ntx) _mm_sfence();
+                if (nty || ntx) streamfence();
             }
 
             // scale: 0 = none, 1 = 1/N, 2 = 1/sqrt(N)

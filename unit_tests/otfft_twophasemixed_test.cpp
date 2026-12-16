@@ -9,7 +9,6 @@
 #include <memory>
 #include <stdexcept>
 #include <vector>
-#include <xmmintrin.h>
 
 #define OTFFT_DECLARE_MIXED_CLASSES                                                   \
     namespace OTFFT_MixedRadix    { extern std::unique_ptr<FFT_IF> instance(); }     \
@@ -18,6 +17,9 @@
 
 #ifdef OTFFT_WITH_SSE2
 namespace OTFFT_SSE2 { OTFFT_DECLARE_MIXED_CLASSES }
+#endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { OTFFT_DECLARE_MIXED_CLASSES }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { OTFFT_DECLARE_MIXED_CLASSES }
@@ -71,8 +73,8 @@ namespace
         complex_t* base;
         complex_t* p;
         AlignedWork(int n, int shift)
-            : base(static_cast<complex_t*>(_mm_malloc(sizeof(complex_t) * static_cast<std::size_t>(n + 4), 64))), p(base + shift) {}
-        ~AlignedWork() { _mm_free(base); }
+            : base(static_cast<complex_t*>(OTFFT::test::aligned64Malloc(sizeof(complex_t) * static_cast<std::size_t>(n + 4)))), p(base + shift) {}
+        ~AlignedWork() { OTFFT::test::aligned64Free(base); }
         AlignedWork(const AlignedWork&) = delete;
         AlignedWork& operator=(const AlignedWork&) = delete;
     };
@@ -147,6 +149,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         OTFFT_COMPARE_BACKEND(OTFFT_SSE2);
 #endif
+#ifdef OTFFT_WITH_NEON
+        OTFFT_COMPARE_BACKEND(OTFFT_NEON);
+#endif
 #ifdef OTFFT_WITH_AVX
         OTFFT_COMPARE_BACKEND(OTFFT_AVX);
 #endif
@@ -196,6 +201,9 @@ namespace
     {
 #ifdef OTFFT_WITH_SSE2
         checkFwd0From("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhaseMixed::instance);
+#endif
+#ifdef OTFFT_WITH_NEON
+        checkFwd0From("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhaseMixed::instance);
 #endif
 #ifdef OTFFT_WITH_AVX
         checkFwd0From("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhaseMixed::instance);
@@ -320,6 +328,9 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 #ifdef OTFFT_WITH_SSE2
         CHECK_FALSE(OTFFT_SSE2::selectedTwoPhaseMixed(c.n));
 #endif
+#ifdef OTFFT_WITH_NEON
+        CHECK_FALSE(OTFFT_NEON::selectedTwoPhaseMixed(c.n));
+#endif
     }
 #endif
 }
@@ -340,6 +351,9 @@ TEST_CASE("TestTwoPhaseMixedStreamedWorkRule")
         CAPTURE(c.n);
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK_FALSE(OTFFT_NEON::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n));   // plain stores only (D82)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
@@ -383,6 +397,19 @@ TEST_CASE("TestTwoPhaseMixedThroughPublicApi")
     {
         ClassTestThreads threads(1);
         auto mixed = OTFFT_SSE2::OTFFT_MixedRadix::instance();
+        mixed->setup(n);
+        simd_array<complex_t> ref(n), work(n);
+        for (int i = 0; i < n; ++i) ref[i] = input[static_cast<std::size_t>(i)];
+        mixed->fwd(complex_vector{&ref[0]}, complex_vector{&work[0]});
+        std::vector<complex_t> refv(&ref[0], &ref[0] + n);
+        CHECK(relError(one, refv) < 1e-13);
+        CHECK(relError(many, refv) < 1e-13);
+    }
+#endif
+#ifdef OTFFT_WITH_NEON
+    {
+        ClassTestThreads threads(1);
+        auto mixed = OTFFT_NEON::OTFFT_MixedRadix::instance();
         mixed->setup(n);
         simd_array<complex_t> ref(n), work(n);
         for (int i = 0; i < n; ++i) ref[i] = input[static_cast<std::size_t>(i)];

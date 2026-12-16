@@ -348,6 +348,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2);
 #endif
+#ifdef OTFFT_WITH_NEON
+        types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_NEON);
+#endif
 #ifdef OTFFT_WITH_AVX
         types.push_back(OTFFT::OptimizationType::OPTIMIZED_FFT_AVX);
 #endif

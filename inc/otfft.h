@@ -45,6 +45,10 @@ namespace OTFFT
 #ifdef OTFFT_WITH_AVX2
         OPTIMIZED_FFT_AVX2,
 #endif
+#ifdef OTFFT_WITH_NEON
+        /// ARM64 only, where it is the only backend
+        OPTIMIZED_FFT_NEON,
+#endif
 #ifdef OTFFT_WITH_AVX512
         /// Only used when asked for, never chosen by OPTIMIZED_FFT_AUTO (decision D32)
         OPTIMIZED_FFT_AVX512

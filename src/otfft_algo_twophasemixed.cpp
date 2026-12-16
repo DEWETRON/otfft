@@ -33,6 +33,9 @@
 #ifdef USE_SSE2
 #include "otfft_sse2.h"
 #endif
+#ifdef USE_NEON
+#include "otfft_neon.h"
+#endif
 
 #include <cmath>
 #include <cstddef>
@@ -73,7 +76,7 @@ namespace OTFFT_NAMESPACE
         // 750,000 and 1,000,000 gained; 600,000 was 1.07 times slower and 1,500,000 to 2,500,000 the same.
         inline bool streamsWork(const int threads, const int r) noexcept
         {
-            return threads > 1 && r % C == 0;
+            return HAS_STREAM_STORES && threads > 1 && r % C == 0;
         }
 
         struct FFT0 : FFT_IF
@@ -169,10 +172,7 @@ namespace OTFFT_NAMESPACE
                         if (nty) {
                             for (int k = 0; k < M; k++) {
                                 complex_t* const dst = y + static_cast<size_t>(k) * R + r0;
-                                for (int b = 0; b < C; b++) {
-                                    const double* const src = reinterpret_cast<const double*>(tile + static_cast<size_t>(b) * M + k);
-                                    _mm_stream_pd(reinterpret_cast<double*>(dst + b), _mm_loadu_pd(src));
-                                }
+                                for (int b = 0; b < C; b++) streampz(dst[b], getpz(tile[static_cast<size_t>(b) * M + k]));
                             }
                         }
                         else for (int k = 0; k < M; k++) {
@@ -181,7 +181,7 @@ namespace OTFFT_NAMESPACE
                         }
                     }
                     // each thread's streamed stores are visible before the barrier: y is complete after it
-                    if (nty) _mm_sfence();
+                    if (nty) streamfence();
 #ifdef _OPENMP
 #pragma omp barrier
 #endif

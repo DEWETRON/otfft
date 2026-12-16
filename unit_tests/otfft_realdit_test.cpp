@@ -17,6 +17,9 @@
 #ifdef OTFFT_WITH_SSE2
 namespace OTFFT_SSE2 { bool selectedRealDIT(int n) noexcept; }
 #endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { bool selectedRealDIT(int n) noexcept; }
+#endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { bool selectedRealDIT(int n) noexcept; }
 #endif
@@ -108,6 +111,9 @@ TEST_CASE("TestRealDitDefaultRule")
         CAPTURE(c.n);
 #ifdef OTFFT_WITH_SSE2
         CHECK_FALSE(OTFFT_SSE2::selectedRealDIT(c.n));
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK_FALSE(OTFFT_NEON::selectedRealDIT(c.n));
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK_FALSE(OTFFT_AVX::selectedRealDIT(c.n));

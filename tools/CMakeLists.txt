@@ -26,6 +26,10 @@ if(OTFFT_WITH_AVX2)
   fft_tune_backend(avx2 AVX2 "${AVX2_FLAGS}")
 endif()
 
+if(OTFFT_WITH_NEON)
+  fft_tune_backend(neon NEON "${NEON_FLAGS}")
+endif()
+
 # ffttune.cpp is C++17; the backend objects use the library's flags (they include
 # library headers), see ffttune_backend.cpp.
 add_executable(ffttune ffttune.cpp ffttune.h ${FFTTUNE_BACKEND_OBJECTS})

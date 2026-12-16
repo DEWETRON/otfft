@@ -8,7 +8,7 @@
 // thread and for the threaded table with more. Changing the built-in tables in
 // src/otfft_algo.cpp is a separate, reviewed change.
 //
-// usage: ffttune [--backend sse2|avx|avx2] [--min-log N] [--max-log N] [--threads T]
+// usage: ffttune [--backend sse2|avx|avx2|neon] [--min-log N] [--max-log N] [--threads T]
 //                [--repeats R] [--batch-ms MS] [--out FILE]
 #include "ffttune.h"
 #include "otfft.h"
@@ -33,6 +33,9 @@ extern bool ffttune_measure_avx(int, int, double, double[ffttune::kAlgorithms]);
 #endif
 #ifdef FFTTUNE_HAVE_AVX2
 extern bool ffttune_measure_avx2(int, int, double, double[ffttune::kAlgorithms]);
+#endif
+#ifdef FFTTUNE_HAVE_NEON
+extern bool ffttune_measure_neon(int, int, double, double[ffttune::kAlgorithms]);
 #endif
 
 namespace
@@ -62,6 +65,9 @@ namespace
 #ifdef FFTTUNE_HAVE_AVX2
         if (name == "avx2") return ffttune_measure_avx2;
 #endif
+#ifdef FFTTUNE_HAVE_NEON
+        if (name == "neon") return ffttune_measure_neon;
+#endif
         (void)name;
         return nullptr;
     }
@@ -72,6 +78,8 @@ namespace
         return "avx2";
 #elif defined(FFTTUNE_HAVE_AVX)
         return "avx";
+#elif defined(FFTTUNE_HAVE_NEON)
+        return "neon";
 #else
         return "sse2";
 #endif
@@ -88,6 +96,9 @@ namespace
 #endif
 #ifdef FFTTUNE_HAVE_AVX2
         s += " avx2";
+#endif
+#ifdef FFTTUNE_HAVE_NEON
+        s += " neon";
 #endif
         return s;
     }
