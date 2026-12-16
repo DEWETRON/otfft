@@ -168,6 +168,7 @@ Background and measurements: `docs/upstream-comparison.md`.
     ([#112](https://github.com/DEWETRON/otfft/issues/112), D80). Done: the release workflow for Windows
     and Linux x86-64, `manifest.json`, `SHA256SUMS`, symbols, licence text, `tools/release/otfft_fetch.py`.
     Done: macOS ARM64 with its OpenMP runtime (D85, spec BLD-17).
+    The AVX-512 backend is in the x86-64 libraries, opt-in (issue #114, D86).
     Not done: the first release made by the workflow (its publish job has not run yet), Linux AArch64 (R2.2).
 
 Milestone 2: Platforms

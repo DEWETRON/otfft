@@ -76,15 +76,27 @@ Rules
     `otfft_c-windows-x86_64.pdb`, `LICENSE.txt` (the notices of `NOTICE`), `manifest.json` and `SHA256SUMS`.
     `manifest.json` (schema 1) lists, for each file: `name`, `install_name` (the name to save it as), `role`
     (`library`, `symbols`, `runtime`, `license`), `os`, `arch`, `target`, `library_version`, `abi_version`,
-    `backends` (compiled in), `compiler`, `git_commit`, `sha256`, `size`, and for a library the shared
+    `backends` (compiled in; `sse2`, `avx`, `avx2` and `avx512` on x86-64), `avx512_cpu_flags` (only with
+    `avx512`), `compiler`, `git_commit`, `sha256`, `size`, and for a library the shared
     libraries it needs (`requires`: on Windows `VCOMP140.DLL` and the MSVC runtime, on Linux `libgomp.so.1` and
     the C++ runtime). `tools/release/otfft_fetch.py --tag TAG --out DIR` reads only the manifest, takes the
     library for the current machine, and refuses a file whose SHA-256 or size differs. Not built: Linux
     AArch64 (R2.2) and macOS x86-64.
+    The x86-64 libraries are built with `-DOTFFT_WITH_AVX512=ON` (D86): the AVX-512 backend is in the file, is
+    never chosen by `OTFFT_C_AUTO`, and is used only when a caller asks for `OTFFT_C_AVX512` (FAC-14, CAPI-5).
+    A client checks the CPU first: the backend needs `avx512_cpu_flags` = AVX2, FMA, AVX512F, AVX512DQ and
+    AVX512VL, and an operating system that saves the ZMM and opmask registers (not AVX512BW or AVX512CD, which
+    every CPU with these three also has; MSVC and clang-cl may use them). On a CPU without them the library
+    loads, `AUTO` works, `otfft_c_backend_available(OTFFT_C_AVX512)` returns 0 and a request fails with
+    `OTFFT_C_UNSUPPORTED_BACKEND`.
     Checked: `tools/release/selftest.py` (package, manifest, fetch, load the library and transform, wrong target, wrong ABI, damaged file) on
     Windows with the MSVC DLL and on Linux with the GCC library, 2026-12-16 (without the load step, which is newer),
     and on macOS. The build jobs for Windows and Linux passed on GitHub in pull request #118; the publish job has
     not run yet. (D80.)
+    With the AVX-512 backend built in, checked on 2026-12-16 on a CPU without AVX-512 (Core Ultra 7 268V; Windows MSVC and
+    Linux GCC): the library loads, `ctest` of the C interface passes, `otfft_c_backend_available(OTFFT_C_AVX512)` is 0 and
+    a request returns `UNSUPPORTED_BACKEND`. Not checked: the release libraries on a CPU with AVX-512 (the CI job
+    "ubuntu-latest, AVX-512 backend" tests the backend in the C++ library, not the shared C library). (D86.)
 *   **BLD-14** `[built]` The architecture is the one the compiler builds for, also when it is not the one of the
     build machine. `cmake` stops with a message for a target that is neither x86 nor ARM64 macOS (other ARM64
     systems wait for R2.2) and, on macOS, for more than one entry in `CMAKE_OSX_ARCHITECTURES`. `ctest` does not
@@ -120,6 +132,7 @@ Decided
 *   D21: the AVX2 backend is kept and built with FMA.
 *   D79: the C interface is an opt-in target (BLD-12).
 *   D80: release assets are the shared C library with a manifest, per platform (BLD-13).
+*   D86: the x86-64 release libraries contain the AVX-512 backend, opt-in only (BLD-13).
 *   D82: the NEON backend, ARM64 macOS only so far (BLD-16).
 *   D81: macOS builds use Homebrew's `libomp` and one architecture per build (BLD-14, BLD-15).
 *   D85: the macOS release brings its OpenMP runtime along (BLD-17).

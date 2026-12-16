@@ -38,6 +38,10 @@ try:
         for key in ("name", "role", "os", "arch", "library_version", "abi_version", "backends", "compiler",
                     "git_commit", "sha256"):
             assert key in f, (key, f)
+    cfg = open(os.path.join(source, "inc", "otfft_config.h"), encoding="utf-8").read()
+    for f in (x for x in m["files"] if x["role"] == "library"):   # the backends of the file are those the build was configured with
+        assert ("avx512" in f["backends"]) == ("#define OTFFT_WITH_AVX512" in cfg), f
+        assert ("avx512_cpu_flags" in f) == ("avx512" in f["backends"]), f
     sums = open(os.path.join(rel, "SHA256SUMS")).read().splitlines()
     assert len(sums) == len(m["files"]) + 1, sums
 
