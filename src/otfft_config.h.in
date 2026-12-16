@@ -13,3 +13,5 @@
 #cmakedefine OTFFT_WITH_AVX2
 
 #cmakedefine OTFFT_WITH_AVX512
+
+#cmakedefine OTFFT_WITH_NEON

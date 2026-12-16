@@ -1794,3 +1794,26 @@ D81: macOS builds use Homebrew's libomp, and one architecture per build
     `OpenMP_ROOT`. The library depends on the absolute path of Homebrew's `libomp`, which a release must change.
     Linux and Windows were not rebuilt locally; CI builds them.
 *   **Revisit when:** the NEON backend exists (the stop for ARM64 goes), or a macOS release is made.
+
+D82: a NEON backend from the 128-bit helpers, the only backend on ARM64
+-----------------------------------------------------------------------
+*   **What:** `src/otfft_misc.h` has a NEON version of the 128-bit helpers (`xmm`); the 256-bit and wider ones are
+    the existing emulation, two halves each. The algorithm code is shared with the other backends
+    (`OTFFT_NAMESPACE=OTFFT_NEON`, `src/otfft_neon.h`). `OPTIMIZED_FFT_NEON` exists only on ARM64, where `AUTO` means
+    the same; the CPUID code is not compiled there. The complex multiply uses FCMA when the compiler's target has it.
+    Non-temporal stores go through `streampz` and `streamfence`; without SSE2 `HAS_STREAM_STORES` is false and the
+    callers take their plain path. The tuning file accepts `neon`. ARM64 is accepted on macOS only.
+    Roadmap R2.2, spec FAC-16, BLD-16, CFFT-30.
+*   **Why:** the kernels already use only these helpers, and the emulated 256-bit type keeps two values in flight,
+    which suits a CPU with several 128-bit units. In a prototype on an Apple M4 (ffttune, one thread, the best algorithm
+    per length, 2^4 to 2^22, one short run) NEON took 0.60 to 0.84 of the time of the scalar helpers, and FCMA
+    0.80 to 1.00 of the time of NEON without it.
+*   **Rejected:** a translation header (sse2neon, SIMDe: a dependency, and it cannot use FCMA for our complex
+    multiply); separate NEON and FCMA backends (every Mac with ARM64 has FCMA); leaving ARM64 to the scalar helpers;
+    `stnp` as a non-temporal store (only a hint, not measured); turning on the AVX2 backend's algorithm rules
+    (TwoPhase and others) unmeasured.
+*   **Limit:** one CPU (Apple M4), Apple clang 21 and GCC 15. The algorithm tables, the thread thresholds and the
+    buffer distance of D31 come from x86 CPUs; the prototype run suggests that DIF4 and DIT4 are 1.3x to 1.7x
+    faster than the table's choice from 2^17 with one thread. Linux AArch64 was not tried: FCMA is not certain there,
+    and a build with it would fault on older CPUs. The C interface stops in `cmake` on ARM64.
+*   **Revisit when:** the tables are tuned for Apple CPUs, or Linux AArch64 is added.

@@ -33,7 +33,7 @@
 #include <sys/types.h>
 #include <sys/param.h>
 #include <sys/time.h>
-#if defined(PLAT_LINUX)
+#if defined(PLAT_LINUX) && !defined(OTFFT_WITH_NEON)
 #include <x86intrin.h>
 #elif defined(PLAT_MACOS)
 #include <sys/sysctl.h>
@@ -57,8 +57,14 @@
 #include "otfft_sse2.h"
 #endif
 
+#ifdef OTFFT_WITH_NEON
+#include "otfft_neon.h"
+#endif
 
 
+
+// The NEON backend is the only one of an ARM64 build and every ARM64 CPU runs it: nothing to detect (D82)
+#ifndef OTFFT_WITH_NEON
 namespace
 {
     std::array<std::int32_t, 4> CPUID(std::int32_t info_type)
@@ -221,6 +227,7 @@ namespace
         bool CPU_FEATURE_FMA;
     };
 }
+#endif // OTFFT_WITH_NEON
 
 namespace OTFFT
 {
@@ -253,7 +260,12 @@ namespace OTFFT
                 return OTFFT_SSE2::unique_ptr_deleter(raw_pointer);
             }
 #endif
+
+#ifdef OTFFT_WITH_NEON
+            return OTFFT_NEON::unique_ptr_deleter(raw_pointer);
+#else
             throw std::domain_error("No supported CPU featureset found.");
+#endif
     }
 
     void unique_ptr_delete::operator()(RealFFT *raw_pointer)
@@ -285,7 +297,12 @@ namespace OTFFT
                 return OTFFT_SSE2::unique_ptr_deleter(raw_pointer);
             }
 #endif
+
+#ifdef OTFFT_WITH_NEON
+            return OTFFT_NEON::unique_ptr_deleter(raw_pointer);
+#else
             throw std::domain_error("No supported CPU featureset found.");
+#endif
     }
 
     void unique_ptr_delete::operator()(RealDCT *raw_pointer)
@@ -317,7 +334,12 @@ namespace OTFFT
                 return OTFFT_SSE2::unique_ptr_deleter(raw_pointer);
             }
 #endif
+
+#ifdef OTFFT_WITH_NEON
+            return OTFFT_NEON::unique_ptr_deleter(raw_pointer);
+#else
             throw std::domain_error("No supported CPU featureset found.");
+#endif
     }
 
     namespace Factory
@@ -359,6 +381,14 @@ namespace OTFFT
                 return ComplexFFTPtr(OTFFT_SSE2::Factory::createComplexFFT(n));
             }
 #endif
+
+#ifdef OTFFT_WITH_NEON
+            if (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                t == OptimizationType::OPTIMIZED_FFT_NEON)
+            {
+                return ComplexFFTPtr(OTFFT_NEON::Factory::createComplexFFT(n));
+            }
+#endif
             throw std::domain_error("No supported CPU featureset found.");
         }
 
@@ -397,6 +427,14 @@ namespace OTFFT
                  t == OptimizationType::OPTIMIZED_FFT_SSE2))
             {
                 return RealFFTPtr(OTFFT_SSE2::Factory::createRealFFT(n));
+            }
+#endif
+
+#ifdef OTFFT_WITH_NEON
+            if (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                t == OptimizationType::OPTIMIZED_FFT_NEON)
+            {
+                return RealFFTPtr(OTFFT_NEON::Factory::createRealFFT(n));
             }
 #endif
             throw std::domain_error("No supported CPU featureset found.");
@@ -440,6 +478,14 @@ namespace OTFFT
             }
 #endif
 
+#ifdef OTFFT_WITH_NEON
+            if (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                t == OptimizationType::OPTIMIZED_FFT_NEON)
+            {
+                return RealDCTPtr(OTFFT_NEON::Factory::createDCT(n));
+            }
+#endif
+
             throw std::domain_error("No supported CPU featureset found.");
         }
 
@@ -478,6 +524,14 @@ namespace OTFFT
                  t == OptimizationType::OPTIMIZED_FFT_SSE2))
             {
                 return ComplexFFTPtr(OTFFT_SSE2::Factory::createBluesteinFFT(n));
+            }
+#endif
+
+#ifdef OTFFT_WITH_NEON
+            if (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                t == OptimizationType::OPTIMIZED_FFT_NEON)
+            {
+                return ComplexFFTPtr(OTFFT_NEON::Factory::createBluesteinFFT(n));
             }
 #endif
             throw std::domain_error("No supported CPU featureset found.");

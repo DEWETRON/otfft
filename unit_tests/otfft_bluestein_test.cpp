@@ -16,6 +16,9 @@
 #ifdef OTFFT_WITH_AVX2
 namespace OTFFT_AVX2 { int bluesteinPaddedLength(int m) noexcept; }
 #endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { int bluesteinPaddedLength(int m) noexcept; }
+#endif
 
 TEST_SUITE("otfft_bluestein_test")
 {
@@ -261,7 +264,7 @@ TEST_CASE("TestBluesteinPaddedLength")
 {
     // the smallest 2^a 3^b 5^c (b <= 3, c <= 2) at or above 2N-1; with 4 or more threads the power of two
     // from 2^19, and at 2^18 unless the other length is at most 3/4 of it (D42)
-#if defined(OTFFT_WITH_AVX2) && defined(_OPENMP)
+#if (defined(OTFFT_WITH_AVX2) || defined(OTFFT_WITH_NEON)) && defined(_OPENMP)
     struct Case { int threads; int m; int length; };
     const Case cases[] = {
         {1, 2047, 2048},       {1, 20013, 20480},    {1, 80017, 81920},     {1, 200005, 204800},
@@ -274,7 +277,12 @@ TEST_CASE("TestBluesteinPaddedLength")
         omp_set_num_threads(c.threads);
         CAPTURE(c.threads);
         CAPTURE(c.m);
+#ifdef OTFFT_WITH_AVX2
         CHECK(OTFFT_AVX2::bluesteinPaddedLength(c.m) == c.length);
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK(OTFFT_NEON::bluesteinPaddedLength(c.m) == c.length);
+#endif
     }
     omp_set_num_threads(saved);
 #endif

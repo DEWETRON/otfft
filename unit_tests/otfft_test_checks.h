@@ -7,6 +7,12 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstddef>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#include <stdlib.h>
+#else
+#include <xmmintrin.h>
+#endif
 
 namespace OTFFT
 {
@@ -16,12 +22,34 @@ namespace test
     // the dispatcher, which checks the CPU) must skip them there. True with a compiler without the builtin.
     inline bool runsAvx512()
     {
-#if defined(__GNUC__) || defined(__clang__)
+#if defined(__aarch64__) || defined(_M_ARM64)
+        return false;
+#elif defined(__GNUC__) || defined(__clang__)
         __builtin_cpu_init();
         return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") &&
                __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
 #else
         return true;
+#endif
+    }
+
+    // 64-byte aligned memory, for the code paths that need more than simd_malloc gives on every backend
+    inline void* aligned64Malloc(std::size_t size)
+    {
+#if defined(__aarch64__) || defined(_M_ARM64)
+        void* p = nullptr;
+        return posix_memalign(&p, 64, size) == 0 ? p : nullptr;
+#else
+        return _mm_malloc(size, 64);
+#endif
+    }
+
+    inline void aligned64Free(void* p)
+    {
+#if defined(__aarch64__) || defined(_M_ARM64)
+        free(p);
+#else
+        _mm_free(p);
 #endif
     }
 

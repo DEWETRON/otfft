@@ -62,7 +62,7 @@ Rules
     checks the results with 1 and 4 threads; the speed is measured in
     `docs/benchmarks.md`, not by a test.)
 *   **CFFT-12** `[done]` From length 2^18 the DIF8, DIT8, DIF16 and DIT16 classes of
-    every backend (SSE2, AVX, AVX2) compute the twiddle factors in registers instead of
+    every backend (SSE2, AVX, AVX2, NEON) compute the twiddle factors in registers instead of
     reading a weight table (the exp kernels of upstream 11.6e, D19). The result is the
     same as for the table path: all six transform functions (`fwd`, `fwd0`, `fwdu`, `inv`,
     `invu`, `invn`) match the direct sum for lengths 2^18 to 2^21 with one and with four
@@ -78,7 +78,7 @@ Rules
 *   **CFFT-17** `[done]` The TwoPhase class (a threaded complex FFT in two parallel phases: child FFTs of
     size M in cache-resident tiles, then one combining pass; D35) exists for the lengths 2^16 to 2^24 (2^23 and 2^24
     since D46). On every
-    backend (SSE2, AVX, AVX2, AVX-512 if built) it gives the same result as the DIF8 class at every point (relative
+    backend (SSE2, AVX, AVX2, NEON, AVX-512 if built) it gives the same result as the DIF8 class at every point (relative
     error below 1e-13 in the 2-norm of the whole array) and matches the direct sum, for all six transform functions
     (`fwd`, `fwd0`, `fwdu`, `inv`, `invu`, `invn`), with 1, 3 and 8 threads (the strips split unevenly with 3 and 8),
     and at 2^16 also with 5 and 12 threads. At 2^16 the child FFTs have M = 256 values in strips of 4 (D39), so each
@@ -193,6 +193,13 @@ Rules
 *   **CFFT-6** `[built]` No leaks or out-of-bounds access for lengths up to 2^24.
     (`TestValgrind` exists, but is compiled only with
     `VALGRIND_MEM_LEAK_DETECTION`, which CI does not set.)
+*   **CFFT-30** `[done]` The NEON backend follows the rules of the SSE2 backend wherever this file or `real.md`
+    tells the backends apart: the built-in tables without TwoPhase, FourStep and TwoPhaseMixed (CFFT-19, CFFT-22),
+    the scalar passes of the mixed radix code (CFFT-14), and no RealDIT (RFFT-11). It has no non-temporal stores:
+    TwoPhase, TwoPhaseMixed and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28), with
+    the same result. The tables were measured on x86 CPUs and are not tuned for ARM64. (D82.)
+    (`otfft_twophase_test: TestTwoPhaseDefaultTable, TestTwoPhaseStreamedStores`; `otfft_twophasemixed_test:
+    TestTwoPhaseMixedDefaultRule, TestTwoPhaseMixedStreamedWorkRule`; `otfft_realdit_test: TestRealDitDefaultRule`)
 
 Seen in upstream
 ----------------
@@ -210,6 +217,7 @@ Decided
 *   D16: radix-3 and radix-5 butterflies in the symmetric form (speed only).
 *   D17: threading thresholds at the measured break-even.
 *   D54: N = 1 is the identity, not a crash.
+*   D82: the NEON backend.
 *   D67: the serial DIF4, DIF8, DIF16 and mixed radix classes read a separate input in their first pass.
 
 Questions

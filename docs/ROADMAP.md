@@ -189,8 +189,9 @@ Milestone 2: Platforms
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
-    target architecture). An ARM64 target still stops in `cmake`. Still open: the NEON backend, its algorithm
-    tables, the CI job, Linux AArch64.
+    target architecture). Done (D82, spec FAC-16, BLD-16, CFFT-30): the NEON backend on macOS and its CI job.
+    Still open: the algorithm tables for Apple CPUs (the x86 ones are used), the C interface and the release
+    (R1.15), Linux AArch64.
 
 Notes
 -----

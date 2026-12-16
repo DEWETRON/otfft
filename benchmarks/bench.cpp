@@ -746,6 +746,9 @@ std::vector<std::unique_ptr<Adapter>> makeAdapters(const Options& o)
 #ifdef OTFFT_WITH_AVX2
     a.emplace_back(new OtfftAdapter("OTFFT-avx2", OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2, false, true));
 #endif
+#ifdef OTFFT_WITH_NEON
+    a.emplace_back(new OtfftAdapter("OTFFT-neon", OTFFT::OptimizationType::OPTIMIZED_FFT_NEON, false, true));
+#endif
 #ifdef OTFFT_WITH_AVX512
     // never chosen by OPTIMIZED_FFT_AUTO (D32); the library throws std::domain_error if the CPU cannot run it
     try

@@ -13,7 +13,8 @@ namespace OTFFT
             BACKEND_AVX = 1,
             BACKEND_AVX2 = 2,
             BACKEND_AVX512 = 3,
-            BACKEND_COUNT = 4
+            BACKEND_NEON = 4,
+            BACKEND_COUNT = 5
         };
 
         // The lengths 2^TWOPHASE_MIN_LOG to 2^TWOPHASE_MAX_LOG are the ones the algorithm TwoPhase

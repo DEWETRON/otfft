@@ -42,6 +42,7 @@ namespace OTFFT
             else if (s == "avx") out = Tuning::BACKEND_AVX;
             else if (s == "avx2") out = Tuning::BACKEND_AVX2;
             else if (s == "avx512") out = Tuning::BACKEND_AVX512;
+            else if (s == "neon") out = Tuning::BACKEND_NEON;
             else return false;
             return true;
         }
@@ -136,7 +137,7 @@ namespace OTFFT
             int algorithm = 0;
             if (!parseBackend(w[0], backend))
             {
-                error = lineError(line, "unknown backend '" + w[0] + "' (sse2, avx, avx2 or avx512)");
+                error = lineError(line, "unknown backend '" + w[0] + "' (sse2, avx, avx2, avx512 or neon)");
                 return false;
             }
             if (w[1] != "serial" && w[1] != "threaded")

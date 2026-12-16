@@ -19,6 +19,9 @@
 #ifdef USE_SSE2
 #include "otfft_sse2.h"
 #endif
+#ifdef USE_NEON
+#include "otfft_neon.h"
+#endif
 
 #include <cassert>
 #include <stdint.h>
@@ -67,6 +70,18 @@ namespace OTFFT_NAMESPACE
         return false;
 #endif
     }
+
+#ifdef USE_NEON
+    // with the complex multiply-add instructions of ARMv8.3 (D82)
+    bool compiledWithFcma()
+    {
+#ifdef __ARM_FEATURE_COMPLEX
+        return true;
+#else
+        return false;
+#endif
+    }
+#endif
 
     namespace OTFFT_AVXDIF4 { extern std::unique_ptr<FFT_IF> instance(); }
     namespace OTFFT_AVXDIT4 { extern std::unique_ptr<FFT_IF> instance(); }
@@ -145,6 +160,8 @@ namespace OTFFT_NAMESPACE
             const Tuning::Backend backend = Tuning::BACKEND_AVX2;
 #elif defined(USE_AVX)
             const Tuning::Backend backend = Tuning::BACKEND_AVX;
+#elif defined(USE_NEON)
+            const Tuning::Backend backend = Tuning::BACKEND_NEON;
 #else
             const Tuning::Backend backend = Tuning::BACKEND_SSE2;
 #endif

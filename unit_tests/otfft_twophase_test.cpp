@@ -12,11 +12,13 @@
 #include <random>
 #include <stdexcept>
 #include <string>
-#include <xmmintrin.h>
 
 // the algorithm a new plan of length 2^log_N gets with the current thread count (src/otfft_algo.cpp)
 #ifdef OTFFT_WITH_SSE2
 namespace OTFFT_SSE2 { int selectedAlgorithm(int log_N) noexcept; }
+#endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { int selectedAlgorithm(int log_N) noexcept; }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { int selectedAlgorithm(int log_N) noexcept; }
@@ -28,6 +30,9 @@ namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRe
 // the strip width C a TwoPhase plan of 2^log_n made now gets (src/otfft_algo_twophase.cpp, D56)
 #ifdef OTFFT_WITH_SSE2
 namespace OTFFT_SSE2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
+#endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
@@ -64,6 +69,9 @@ namespace
     {
 #ifdef OTFFT_WITH_SSE2
         checkClassLengths("OTFFT_SSE2 TwoPhase", OTFFT_SSE2::OTFFT_TwoPhase::instance, min_log, max_log);
+#endif
+#ifdef OTFFT_WITH_NEON
+        checkClassLengths("OTFFT_NEON TwoPhase", OTFFT_NEON::OTFFT_TwoPhase::instance, min_log, max_log);
 #endif
 #ifdef OTFFT_WITH_AVX
         checkClassLengths("OTFFT_AVX TwoPhase", OTFFT_AVX::OTFFT_TwoPhase::instance, min_log, max_log);
@@ -137,11 +145,11 @@ namespace
     struct Aligned64
     {
         complex_t* p;
-        explicit Aligned64(int n) : p(static_cast<complex_t*>(_mm_malloc(static_cast<std::size_t>(n) * sizeof(complex_t), 64)))
+        explicit Aligned64(int n) : p(static_cast<complex_t*>(OTFFT::test::aligned64Malloc(static_cast<std::size_t>(n) * sizeof(complex_t))))
         {
             if (!p) throw std::bad_alloc();
         }
-        ~Aligned64() { _mm_free(p); }
+        ~Aligned64() { OTFFT::test::aligned64Free(p); }
         Aligned64(const Aligned64&) = delete;
         Aligned64& operator=(const Aligned64&) = delete;
     };
@@ -282,6 +290,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         compareWholeArrays("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
 #endif
+#ifdef OTFFT_WITH_NEON
+        compareWholeArrays("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
+#endif
 #ifdef OTFFT_WITH_AVX
         compareWholeArrays("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
 #endif
@@ -300,6 +311,9 @@ namespace
     {
 #ifdef OTFFT_WITH_SSE2
         compareWholeArraysAligned("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_NEON
+        compareWholeArraysAligned("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX
         compareWholeArraysAligned("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
@@ -322,6 +336,10 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         if (aligned) compareWholeArraysAligned("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
         else compareWholeArrays("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_NEON
+        if (aligned) compareWholeArraysAligned("OTFFT_NEON FourStep", OTFFT_NEON::OTFFT_FourStep::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
+        else compareWholeArrays("OTFFT_NEON FourStep", OTFFT_NEON::OTFFT_FourStep::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX
         if (aligned) compareWholeArraysAligned("OTFFT_AVX FourStep", OTFFT_AVX::OTFFT_FourStep::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
@@ -469,6 +487,9 @@ TEST_CASE("TestTwoPhaseStripWidth")
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
 #endif
+#ifdef OTFFT_WITH_NEON
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+#endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
 #endif
@@ -499,6 +520,9 @@ TEST_CASE("TestTwoPhaseStreamedStores")
         CAPTURE(c.log_n);
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK_FALSE(OTFFT_NEON::OTFFT_TwoPhase::streamsStores(c.log_n));   // plain stores only (D82)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
@@ -645,6 +669,9 @@ TEST_CASE("TestTwoPhaseFwd0FromSeparateInput")
 #ifdef OTFFT_WITH_SSE2
             checkFwd0From("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
 #endif
+#ifdef OTFFT_WITH_NEON
+            checkFwd0From("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
+#endif
 #ifdef OTFFT_WITH_AVX
             checkFwd0From("OTFFT_AVX", OTFFT_AVX::OTFFT_TwoPhase::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance, log_n);
 #endif
@@ -679,6 +706,10 @@ TEST_CASE("TestTwoPhasePlanSurvivesThreadCountChange")
 #ifdef OTFFT_WITH_SSE2
     planThenChangeThreads("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, 17, 8, 1);
     planThenChangeThreads("OTFFT_SSE2", OTFFT_SSE2::OTFFT_TwoPhase::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, 17, 2, 16);
+#endif
+#ifdef OTFFT_WITH_NEON
+    planThenChangeThreads("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, 17, 8, 1);
+    planThenChangeThreads("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, 17, 2, 16);
 #endif
 }
 
@@ -718,6 +749,10 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 8);
         CHECK(OTFFT_SSE2::selectedAlgorithm(c.log_n) != 9);
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) != 8);
+        CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) != 9);
 #endif
     }
 #endif
@@ -812,6 +847,14 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
         CHECK_THROWS_AS(f->setup(1 << log_n), std::domain_error);
     }
 #endif
+#ifdef OTFFT_WITH_NEON
+    for (int log_n : {1, 12, 15})
+    {
+        CAPTURE(log_n);
+        auto f = OTFFT_NEON::OTFFT_TwoPhase::instance();
+        CHECK_THROWS_AS(f->setup(1 << log_n), std::domain_error);
+    }
+#endif
     TuningGuard guard;
     std::string error;
     CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 threaded 12 TwoPhase\n", error));
@@ -824,6 +867,12 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
 TEST_CASE("TestTwoPhaseSelectedByTuningFileSse2")
 {
     compareFactory(OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2, "sse2");
+}
+#endif
+#ifdef OTFFT_WITH_NEON
+TEST_CASE("TestTwoPhaseSelectedByTuningFileNeon")
+{
+    compareFactory(OTFFT::OptimizationType::OPTIMIZED_FFT_NEON, "neon");
 }
 #endif
 #ifdef OTFFT_WITH_AVX
@@ -848,6 +897,9 @@ TEST_CASE("TestFourStepBins")
     ClassTestThreads threads(1);
 #ifdef OTFFT_WITH_SSE2
     checkClassLengths("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, 16, 20);
+#endif
+#ifdef OTFFT_WITH_NEON
+    checkClassLengths("OTFFT_NEON FourStep", OTFFT_NEON::OTFFT_FourStep::instance, 16, 20);
 #endif
 #ifdef OTFFT_WITH_AVX
     checkClassLengths("OTFFT_AVX FourStep", OTFFT_AVX::OTFFT_FourStep::instance, 16, 20);
@@ -885,6 +937,9 @@ TEST_CASE("TestFourStepFwd0FromSeparateInput")
     {
 #ifdef OTFFT_WITH_SSE2
         checkFwd0From("OTFFT_SSE2 FourStep", OTFFT_SSE2::OTFFT_FourStep::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance, log_n);
+#endif
+#ifdef OTFFT_WITH_NEON
+        checkFwd0From("OTFFT_NEON FourStep", OTFFT_NEON::OTFFT_FourStep::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
 #endif
 #ifdef OTFFT_WITH_AVX2
         checkFwd0From("OTFFT_AVX2 FourStep", OTFFT_AVX2::OTFFT_FourStep::instance, OTFFT_AVX2::OTFFT_AVXDIF8::instance, log_n);

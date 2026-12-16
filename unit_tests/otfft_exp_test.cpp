@@ -28,6 +28,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         OTFFT_RADIX16_LOW_BACKEND(OTFFT_SSE2)
 #endif
+#ifdef OTFFT_WITH_NEON
+        OTFFT_RADIX16_LOW_BACKEND(OTFFT_NEON)
+#endif
 #ifdef OTFFT_WITH_AVX
         OTFFT_RADIX16_LOW_BACKEND(OTFFT_AVX)
 #endif
@@ -46,6 +49,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         OTFFT_RADIX8_LOW_BACKEND(OTFFT_SSE2)
 #endif
+#ifdef OTFFT_WITH_NEON
+        OTFFT_RADIX8_LOW_BACKEND(OTFFT_NEON)
+#endif
 #ifdef OTFFT_WITH_AVX
         OTFFT_RADIX8_LOW_BACKEND(OTFFT_AVX)
 #endif
@@ -61,6 +67,10 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         checkClassLengths("OTFFT_SSE2 DIF16", OTFFT_SSE2::OTFFT_AVXDIF16::instance, 22, 23);
         checkClassLengths("OTFFT_SSE2 DIT16", OTFFT_SSE2::OTFFT_AVXDIT16::instance, 22, 23);
+#endif
+#ifdef OTFFT_WITH_NEON
+        checkClassLengths("OTFFT_NEON DIF16", OTFFT_NEON::OTFFT_AVXDIF16::instance, 22, 23);
+        checkClassLengths("OTFFT_NEON DIT16", OTFFT_NEON::OTFFT_AVXDIT16::instance, 22, 23);
 #endif
     }
 
@@ -97,6 +107,9 @@ namespace
 #ifdef OTFFT_WITH_SSE2
         OTFFT_RADIX8_LARGE_BACKEND(OTFFT_SSE2)
 #endif
+#ifdef OTFFT_WITH_NEON
+        OTFFT_RADIX8_LARGE_BACKEND(OTFFT_NEON)
+#endif
 #ifdef OTFFT_WITH_AVX
         OTFFT_RADIX8_LARGE_BACKEND(OTFFT_AVX)
 #endif
@@ -109,6 +122,9 @@ namespace
     {
 #ifdef OTFFT_WITH_SSE2
         OTFFT_EXP_TEST_BACKEND(OTFFT_SSE2)
+#endif
+#ifdef OTFFT_WITH_NEON
+        OTFFT_EXP_TEST_BACKEND(OTFFT_NEON)
 #endif
 #ifdef OTFFT_WITH_AVX
         OTFFT_EXP_TEST_BACKEND(OTFFT_AVX)

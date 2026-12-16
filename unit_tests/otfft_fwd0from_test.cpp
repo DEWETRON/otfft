@@ -10,7 +10,6 @@
 #include <memory>
 #include <random>
 #include <vector>
-#include <xmmintrin.h>
 
 #define OTFFT_DECLARE_FROM_CLASSES                                                 \
     namespace OTFFT_AVXDIF4    { extern std::unique_ptr<FFT_IF> instance(); }     \
@@ -18,6 +17,9 @@
 
 #ifdef OTFFT_WITH_SSE2
 namespace OTFFT_SSE2 { OTFFT_DECLARE_FROM_CLASSES }
+#endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { OTFFT_DECLARE_FROM_CLASSES }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { OTFFT_DECLARE_FROM_CLASSES }
@@ -44,8 +46,8 @@ namespace
     struct Aligned
     {
         complex_t* p;
-        explicit Aligned(int n) : p(static_cast<complex_t*>(_mm_malloc(sizeof(complex_t) * (n + 1), 64))) {}
-        ~Aligned() { _mm_free(p); }
+        explicit Aligned(int n) : p(static_cast<complex_t*>(OTFFT::test::aligned64Malloc(sizeof(complex_t) * (n + 1)))) {}
+        ~Aligned() { OTFFT::test::aligned64Free(p); }
         Aligned(const Aligned&) = delete;
         Aligned& operator=(const Aligned&) = delete;
     };
@@ -130,6 +132,10 @@ TEST_CASE("TestSerialClassesFwd0FromSeparateInput")
     checkBackend("OTFFT_SSE2", OTFFT_SSE2::OTFFT_AVXDIF4::instance, OTFFT_SSE2::OTFFT_AVXDIF8::instance,
                  OTFFT_SSE2::OTFFT_AVXDIF16::instance, OTFFT_SSE2::OTFFT_MixedRadix::instance, false);
 #endif
+#ifdef OTFFT_WITH_NEON
+    checkBackend("OTFFT_NEON", OTFFT_NEON::OTFFT_AVXDIF4::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance,
+                 OTFFT_NEON::OTFFT_AVXDIF16::instance, OTFFT_NEON::OTFFT_MixedRadix::instance, false);
+#endif
 #ifdef OTFFT_WITH_AVX
     checkBackend("OTFFT_AVX", OTFFT_AVX::OTFFT_AVXDIF4::instance, OTFFT_AVX::OTFFT_AVXDIF8::instance,
                  OTFFT_AVX::OTFFT_AVXDIF16::instance, OTFFT_AVX::OTFFT_MixedRadix::instance, true);
@@ -157,7 +163,7 @@ TEST_CASE("TestRealFftShiftedInputMatchesAligned")
         std::mt19937 gen(5u + static_cast<unsigned>(n));
         std::uniform_real_distribution<double> dist(-1.0, 1.0);
         for (double& v : in) v = dist(gen);
-        double* raw = static_cast<double*>(_mm_malloc(sizeof(double) * (n + 2), 64));
+        double* raw = static_cast<double*>(OTFFT::test::aligned64Malloc(sizeof(double) * (n + 2)));
         Aligned y1(n), y2(n);
         for (int i = 0; i < n; ++i) raw[i] = in[i];
         rfft->fwd0(raw, complex_vector{y1.p});
@@ -166,6 +172,6 @@ TEST_CASE("TestRealFftShiftedInputMatchesAligned")
         bool same = true;
         for (int i = 0; i < n; ++i) same = same && y1.p[i].Re == y2.p[i].Re && y1.p[i].Im == y2.p[i].Im;
         CHECK(same);
-        _mm_free(raw);
+        OTFFT::test::aligned64Free(raw);
     }
 }

@@ -13,10 +13,10 @@ set(LIBNAME otfft)
 project(otfft)
 
 include(${CMAKE_CURRENT_LIST_DIR}/cmake/OtfftTargetArch.cmake)
-if (NOT OTFFT_TARGET_X86)
+if (NOT OTFFT_TARGET_X86 AND NOT (OTFFT_TARGET_ARM64 AND APPLE))
   message(FATAL_ERROR
-    "OTFFT has no backend for this architecture yet: SSE2, AVX and AVX2 need an x86 target. "
-    "The ARM64 (NEON) backend is planned, see R2.2 in docs/ROADMAP.md.")
+    "OTFFT has no backend for this target: SSE2, AVX and AVX2 need x86, and the NEON backend "
+    "is supported on macOS only so far, see R2.2 in docs/ROADMAP.md.")
 endif()
 
 #
@@ -90,7 +90,19 @@ endif()
 
 option(OTFFT_WITH_AVX512 "Build the AVX-512 backend (64 bit only, needs AVX512F, AVX512DQ and AVX512VL; not chosen automatically)" OFF)
 
-if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+set(OTFFT_WITH_NEON FALSE)
+if (OTFFT_TARGET_ARM64)
+  set(OTFFT_WITH_SSE2 FALSE)
+  set(OTFFT_WITH_AVX  FALSE)
+  set(OTFFT_WITH_AVX2 FALSE)
+  set(OTFFT_WITH_NEON TRUE)
+  if (OTFFT_WITH_AVX512)
+    message(FATAL_ERROR "OTFFT_WITH_AVX512 needs an x86 target")
+  endif()
+  if (OTFFT_BUILD_C_API)
+    message(FATAL_ERROR "OTFFT_BUILD_C_API does not know the NEON backend yet, see R1.15 in docs/ROADMAP.md")
+  endif()
+elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
   set(OTFFT_WITH_SSE2 TRUE)
   set(OTFFT_WITH_AVX  TRUE)
   set(OTFFT_WITH_AVX2 TRUE)
@@ -133,6 +145,7 @@ set(OTFFT_HEADER_FILES
   src/otfft_avx2.h
   src/otfft_avx512.h
   src/otfft_sse2.h
+  src/otfft_neon.h
   src/otfft_avxdif4.h
   src/otfft_avxdif4omp.h
   src/otfft_avxdif8.h
@@ -197,8 +210,8 @@ add_library(${LIBNAME}_common STATIC
 )
 set_property(TARGET ${LIBNAME}_common APPEND_STRING PROPERTY COMPILE_PDB_NAME ${LIBNAME}_common)
 
-if (NOT OTFFT_WITH_SSE2 AND NOT OTFFT_WITH_AVX AND NOT OTFFT_WITH_AVX2)
-  message(FATAL_ERROR "Please choose at least one backend [SSE2, AVX, AVX2]")
+if (NOT OTFFT_WITH_SSE2 AND NOT OTFFT_WITH_AVX AND NOT OTFFT_WITH_AVX2 AND NOT OTFFT_WITH_NEON)
+  message(FATAL_ERROR "Please choose at least one backend [SSE2, AVX, AVX2, NEON]")
 endif()
 
 set(OTFFT_BACKENDS "")
@@ -240,6 +253,16 @@ if (OTFFT_WITH_AVX512)
     )
   set_property(TARGET ${LIBNAME}_avx512 APPEND_STRING PROPERTY COMPILE_PDB_NAME ${LIBNAME}_avx512)
   list(APPEND OTFFT_BACKENDS ${LIBNAME}_avx512)
+endif()
+
+if (OTFFT_WITH_NEON)
+  add_library(${LIBNAME}_neon STATIC
+    ${PUBLIC_OTFFT_HEADER_FILES}
+    ${OTFFT_HEADER_FILES}
+    ${OTFFT_SOURCE_FILES_ALGO}
+    )
+  set_property(TARGET ${LIBNAME}_neon APPEND_STRING PROPERTY COMPILE_PDB_NAME ${LIBNAME}_neon)
+  list(APPEND OTFFT_BACKENDS ${LIBNAME}_neon)
 endif()
 
 MESSAGE("Using backends ${OTFFT_BACKENDS}")
@@ -292,6 +315,11 @@ if ((CMAKE_COMPILER_IS_GNUCXX OR ${CMAKE_CXX_COMPILER_ID} MATCHES "Clang") AND N
       " ${OTFFT_BACKENDS_FLAGS} -DUSE_AVX512 "
     )
   endif()
+  if (OTFFT_WITH_NEON)
+    set(OTFFT_BACKENDS_FLAGS
+      " ${OTFFT_BACKENDS_FLAGS} -DUSE_NEON "
+    )
+  endif()
   # -fsignaling-nans exists only in GCC; Clang warns that it ignores it
   set(OTFFT_SNAN_FLAG "")
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -317,6 +345,11 @@ if ((CMAKE_COMPILER_IS_GNUCXX OR ${CMAKE_CXX_COMPILER_ID} MATCHES "Clang") AND N
   # compiler is told to keep 256-bit vectors, D69); it needs AVX512F, AVX512DQ and AVX512VL at run time.
   set(AVX512_FLAGS
     " ${DEFAULT_FLAGS} -mavx2 -mfma -mavx512f -mavx512dq -mavx512vl -mprefer-vector-width=256 -DUSE_AVX512 -DOTFFT_NAMESPACE=OTFFT_AVX512 "
+  )
+  # NEON is part of ARM64. FCMA is used if the compiler's target has it: Apple's compiler builds for the
+  # Apple M1 by default (D82).
+  set(NEON_FLAGS
+    " ${DEFAULT_FLAGS} -DUSE_NEON -DOTFFT_NAMESPACE=OTFFT_NEON "
   )
 # Intel C++ Compiler
 elseif (${CMAKE_CXX_COMPILER_ID} MATCHES "Intel")
@@ -445,6 +478,13 @@ if (OTFFT_WITH_AVX512)
   set_property(TARGET ${LIBNAME}_avx512 APPEND_STRING PROPERTY
     COMPILE_FLAGS
     " ${AVX512_FLAGS} "
+  )
+endif()
+
+if (OTFFT_WITH_NEON)
+  set_property(TARGET ${LIBNAME}_neon APPEND_STRING PROPERTY
+    COMPILE_FLAGS
+    " ${NEON_FLAGS} "
   )
 endif()
 

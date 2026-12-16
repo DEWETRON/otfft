@@ -229,13 +229,29 @@ static inline complex_t expj(const double& theta) NOEXCEPT
 //=============================================================================
 
 #include <new>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#include <stdlib.h>
+#else
 #include <immintrin.h>
+#endif
 
 #ifdef __MINGW32__
 #include <malloc.h>
 #endif
 
 namespace OTFFT {
+
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+static inline void* simd_malloc(const size_t n)
+{
+    void* p = 0;
+    return posix_memalign(&p, 64, n) == 0 ? p : 0;
+}
+
+static inline void simd_free(void* p) { free(p); }
+
+#else
 
 #ifdef __SSE2__
 #ifndef __AVX__
@@ -254,6 +270,8 @@ static inline void* simd_malloc(const size_t n) { return _mm_malloc(n, 32); }
 #endif
 
 static inline void simd_free(void* p) { _mm_free(p); }
+
+#endif // ARM64
 
 template <class T> struct simd_array
 {

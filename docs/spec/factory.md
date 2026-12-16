@@ -15,7 +15,7 @@ Rules
     Lengths up to 2^30 are supported.
 *   **FAC-4** `[done]` `OPTIMIZED_FFT_AUTO` picks the best backend the CPU
     supports at run time. (`otfft_optimization_test`)
-*   **FAC-5** `[done]` A caller may force `SSE2`, `AVX` or `AVX2`. The values
+*   **FAC-5** `[done]` A caller may force `SSE2`, `AVX` or `AVX2`, on ARM64 `NEON`. The values
     exist only if the library was built with that backend.
     (`otfft_optimization_test`)
 *   **FAC-14** `[done]` The AVX-512 backend exists only if the library was built with
@@ -46,13 +46,13 @@ Rules
     (`otfft_tuning_test: TestLoadSetsListedEntriesOnly`, `TestNothingLoadedByDefault`)
 *   **FAC-10** `[done]` File format, one entry per line, `#` starts a comment, empty lines
     are ignored. The first line is the header `otfft-tuning 1`. An entry is
-    `<backend> <table> <log2 N> <algorithm>`: backend `sse2`, `avx`, `avx2` or `avx512`; table
+    `<backend> <table> <log2 N> <algorithm>`: backend `sse2`, `avx`, `avx2`, `avx512` or `neon`; table
     `serial` (one OpenMP thread) or `threaded` (more than one, used from length 2^15,
     see CFFT-8); log2 N from 1 to 24; algorithm `DIF4`, `DIT4`, `DIF8`, `DIT8`, `DIF16`,
     `DIT16`, `SixStep` or `TwoPhase` (only for log2 N from 16 to 24, see CFFT-17; other lengths are an
     error). If a backend, table and length are listed twice the last entry
     wins. A backend that the library was not built with is accepted and has no effect.
-    (`TestAllAlgorithmNames`, `TestLastEntryWins`; for TwoPhase `otfft_twophase_test: TestTwoPhaseOtherLengthsAreRefused`)
+    (`TestAllAlgorithmNames`, `TestLastEntryWins`, `TestLoadAcceptsTheNeonBackend`; for TwoPhase `otfft_twophase_test: TestTwoPhaseOtherLengthsAreRefused`)
 *   **FAC-11** `[done]` A file with any error (cannot be opened, no or wrong header, a
     malformed entry) is rejected as a whole: the call returns `false`, `error` names the line
     and the problem, and the tuning loaded before stays. (`TestBadFilesAreRejectedAndChangeNothing`,
@@ -68,6 +68,11 @@ Rules
     new table). (`TestEveryAlgorithmGivesTheRightSpectrumOneThread`,
     `TestEveryAlgorithmGivesTheRightSpectrumSeveralThreads`,
     `TestPlanKeepsItsAlgorithmWhenTheFileChanges`)
+*   **FAC-16** `[done]` On ARM64 the NEON backend is the only one: `OPTIMIZED_FFT_AUTO` and
+    `OPTIMIZED_FFT_NEON` both give it, for all four kinds of transform. Every ARM64 CPU has NEON, so nothing is
+    detected at run time. `OTFFT::simd_malloc` returns memory aligned to 64 bytes there. (D82.)
+    (`otfft_backend_test: TestNeonBackendOnRequestAndByDefault, TestNeonMemoryIsAligned`; the results are
+    checked by the same tests as those of the other backends)
 
 Seen in upstream
 ----------------
@@ -80,6 +85,7 @@ Decided
 
 *   D2: factory with abstract interfaces. D3: one library per CPU backend.
 *   D22: run-time tuning file for the algorithm tables.
+*   D82: the NEON backend.
 
 Questions
 ---------

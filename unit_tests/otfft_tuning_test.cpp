@@ -21,6 +21,7 @@ namespace
     using OTFFT::Tuning::BACKEND_AVX2;
     using OTFFT::Tuning::BACKEND_AVX512;
     using OTFFT::Tuning::BACKEND_SSE2;
+    using OTFFT::Tuning::BACKEND_NEON;
     using OTFFT::Tuning::lookup;
 
     const char* const kFile = "otfft_tuning_test_file.txt";
@@ -94,7 +95,7 @@ namespace
     std::string everywhere(int log_n, const char* name)
     {
         std::string text = "otfft-tuning 1\n";
-        for (const char* backend : {"sse2", "avx", "avx2", "avx512"})
+        for (const char* backend : {"sse2", "avx", "avx2", "avx512", "neon"})
         {
             for (const char* table : {"serial", "threaded"})
             {
@@ -128,6 +129,17 @@ TEST_CASE("TestLoadAcceptsTheAvx512Backend")
     // the other backends keep their built-in tables
     CHECK(lookup(BACKEND_AVX2, false, 17) == 0);
     CHECK(lookup(BACKEND_AVX, true, 16) == 0);
+}
+
+TEST_CASE("TestLoadAcceptsTheNeonBackend")
+{
+    TuningGuard guard;
+    std::string error;
+    REQUIRE(load("otfft-tuning 1\nneon serial 17 DIT4\nneon threaded 16 TwoPhase\n", error));
+    CHECK(lookup(BACKEND_NEON, false, 17) == 2);
+    CHECK(lookup(BACKEND_NEON, true, 16) == 8);
+    CHECK(lookup(BACKEND_AVX512, false, 17) == 0);
+    CHECK(lookup(BACKEND_SSE2, true, 16) == 0);
 }
 
 TEST_CASE("TestLoadSetsListedEntriesOnly")
@@ -209,7 +221,7 @@ TEST_CASE("TestBadFilesAreRejectedAndChangeNothing")
         "# only a comment\n",                                // no header
         "avx2 serial 14 DIF4\n",                             // entry before the header
         "otfft-tuning 2\n",                                  // unknown version
-        "otfft-tuning 1\nneon serial 14 DIF4\n",             // unknown backend
+        "otfft-tuning 1\nsse4 serial 14 DIF4\n",             // unknown backend
         "otfft-tuning 1\navx2 parallel 14 DIF4\n",           // unknown table
         "otfft-tuning 1\navx2 serial 0 DIF4\n",              // length below 2^1
         "otfft-tuning 1\navx2 serial 25 DIF4\n",             // length above 2^24
