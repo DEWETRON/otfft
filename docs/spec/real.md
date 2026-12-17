@@ -31,7 +31,8 @@ Rules
     thresholds, CFFT-11). The result does not depend on the thread count and matches the complex FFT
     of the same data in a sample of the bins. (D30.) (`otfft_omp_threshold_test: TestRealFftAroundThreshold`)
     Exception (D44): the split of the forward functions also runs on several threads below 2^20 when the
-    complex FFT of length N/2 is TwoPhase with several threads (CFFT-19), or TwoPhaseMixed (CFFT-22, D47).
+    complex FFT of length N/2 is TwoPhase with several threads (CFFT-19), or TwoPhaseMixed (CFFT-22, D47); with the NEON
+    backend from N = 2^16 (CFFT-32, CFFT-33).
 *   **RFFT-8** `[done]` With the AVX2 and AVX-512 backends and more than one thread, the complex FFT of
     length N/2 gets TwoPhase (CFFT-19) from N/2 = 2^18 only: for N/2 = 2^16 and 2^17 it gets the threaded table
     (DIF4) whatever the thread count, also with 8 or more threads, where a complex FFT of the same length gets
@@ -90,17 +91,15 @@ Rules
     for 2^20 (the threaded loops) with 1 and 4 threads (D71). (`otfft_omp_threshold_test:
     TestRealFftInverseSplitPairs`)
 *   **RFFT-16** `[done]` With the NEON backend, a plan for N from 2^14 that is a multiple of 2048 gives the complex FFT
-    inside a work buffer of its own (N/2 values plus 16 KB), placed as in CFFT-16; from 2^20 only if it is made with 1 or 2
-    threads, and for powers of two from 2^16 only if it is made with 1 thread (D92). All forward and inverse functions and the DCT use it. At other lengths and with the other backends the work
-    area is the free half of the spectrum array. The results match the complex FFT on both sides of the rule, with the
+    inside a work buffer of its own (N/2 values plus 16 KB), placed as in CFFT-16, unless that FFT is one of the two-phase classes of
+    this backend (CFFT-32, CFFT-33; D92, D94). That leaves the powers of two, from 2^16 only with one thread at plan time,
+    and lengths without a factor pair. All forward and inverse functions and the DCT use it. At other lengths and with the other
+    backends the work area is the free half of the spectrum array. The results match the complex FFT on both sides of the rule, with the
     spectrum array at any place of a page (D90). (`otfft_placement_test: TestRealOwnWorkRule, TestRealFftAtPageOffsets`)
-*   **RFFT-17** `[done]` With the NEON backend and several OpenMP threads at plan time, the forward functions use the method of
-    RFFT-11 for N a multiple of 32: 2 threads N = 48,000 to 2,000,000; 3 to 5 threads 48,000 to 1,000,000; 6 or more
-    90,000 to 400,000. Multiples of 2048 end at 400,000 with any thread count and start at 150,000 with 6 or more;
-    powers of two are not in the rule (D92): they use the inner complex FFT (CFFT-32) and the split. The inverse
-    functions keep the inner complex FFT. A plan gives the same spectrum if the thread count changes later, also with more
-    threads than it was made for. Every bin of the four forward functions matches the complex FFT of the same data (D91).
-    (`otfft_realdit_test: TestRealDitNeonRule, TestRealDitThreadedWholeSpectrum`)
+*   **RFFT-17** `[done]` With the NEON backend the forward functions use the inner complex FFT and the split at every length
+    and with any number of threads, never the method of RFFT-11 (D94; D91 used it with several threads). Every bin of the four forward functions matches the
+    complex FFT of the same data with 2, 4 and 10 threads, also when the thread count changes after the plan was made.
+    (`otfft_realdit_test: TestRealDitDefaultRule, TestRealThreadedWholeSpectrum`)
 
 Seen in upstream
 ----------------
@@ -115,7 +114,7 @@ Decided
 *   D66: the forward split takes two values of k at once from N = 64.
 *   D67: the inner FFT reads the input itself from N = 32 below 2^15.
 *   D90: a work buffer of its own for the inner FFT with the NEON backend.
-*   D91: the one-pass forward transform with the NEON backend and several threads.
+*   D94: no one-pass forward transform with the NEON backend (replaces D91), and fewer work buffers (D90).
 
 Questions
 ---------

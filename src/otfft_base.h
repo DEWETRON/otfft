@@ -78,12 +78,6 @@ private:
 // (RealDIT::selected). The N real values are read as h = N/2 complex values; these are split into
 // P = 8 sequences of length m = h/P, which are transformed independently, and one pass combines
 // them with the real/complex split into all N outputs.
-//
-// A work area of n values is allocated with workSize(n) values; placeWork gives the place in it whose distance
-// to the data x is the one of decisions D31 and D83 (defined in otfft_algo.cpp).
-int workSize(int n) noexcept;
-complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept;
-
 class RealDIT
 {
 public:
@@ -103,8 +97,6 @@ private:
     simd_array<complex_t> blocks;     // the P sequences, P*ms values
     simd_array<complex_t> twiddles;   // per k1 in [1, m/2): 16 values, see otfft_algo_realdit.cpp
     simd_array<complex_t> edge;       // W_h^(j*k) for the columns k1 = 0 and m/2: 2*P*P values
-    int nareas;                       // NEON: the number of work areas, one per thread of the plan, at most P (D91)
-    simd_array<complex_t> areas;      // the work areas of the sequences, nareas times workSize(m) values
 };
 
 class RFFT : public RealFFT

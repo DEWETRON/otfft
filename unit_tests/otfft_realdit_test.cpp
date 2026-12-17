@@ -1,6 +1,5 @@
-// The forward real FFT by decimation in time (RealDIT, decisions D50, D60 and D91, spec RFFT-11 and RFFT-17): with
-// the AVX2 and AVX-512 backends and one OpenMP thread, N = 2^20 and 2^21 use it; with the NEON backend several
-// threads from N = 48,000. Its whole spectrum (all N bins)
+// The forward real FFT by decimation in time (RealDIT, decisions D50, D60 and D94, spec RFFT-11): with
+// the AVX2 and AVX-512 backends and one OpenMP thread, N = 2^20 and 2^21 use it. Its whole spectrum (all N bins)
 // is compared with the complex FFT of the same data for the four forward functions; the default rule is
 // checked per backend.
 #include "otfft.h"
@@ -104,6 +103,9 @@ TEST_CASE("TestRealDitDefaultRule")
         {1, 3 << 19, false},
         {2, 1 << 20, false},          // several threads: the inner complex FFT and the split
         {12, 1 << 22, false},
+        {2, 48000, false},            // the NEON backend used it there before D94
+        {4, 393216, false},
+        {10, 196608, false},
     };
     for (const Case& c : cases)
     {
@@ -112,6 +114,9 @@ TEST_CASE("TestRealDitDefaultRule")
         CAPTURE(c.n);
 #ifdef OTFFT_WITH_SSE2
         CHECK_FALSE(OTFFT_SSE2::selectedRealDIT(c.n));
+#endif
+#ifdef OTFFT_WITH_NEON
+        CHECK_FALSE(OTFFT_NEON::selectedRealDIT(c.n));   // at no length (D94)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK_FALSE(OTFFT_AVX::selectedRealDIT(c.n));
@@ -127,34 +132,11 @@ TEST_CASE("TestRealDitDefaultRule")
     }
 }
 
-#if defined(OTFFT_WITH_NEON) && defined(_OPENMP)
-TEST_CASE("TestRealDitNeonRule")
+// Several threads: the inner complex FFT (TwoPhase, TwoPhaseMixed or mixed radix) and the split, also with more and
+// fewer threads than the plan was made for. Runs on every backend; with NEON RealDIT was used here before D94.
+TEST_CASE("TestRealThreadedWholeSpectrum")
 {
-    struct Case { int threads; int n; bool dit; };
-    const Case cases[] = {
-        {1, 1 << 17, false}, {1, 1 << 20, false}, {1, 100000, false},     // one thread: slower
-        {2, 1 << 15, false}, {2, 48000, true}, {2, 196608, true}, {2, 1 << 16, false}, {2, 1 << 18, false}, {2, 1 << 19, false},   // powers of two: D92
-        {2, 2000000, true}, {2, 3000000, false}, {2, 786432, false},
-        {4, 1 << 15, false}, {4, 49152, true}, {4, 1 << 16, false}, {4, 1 << 18, false}, {4, 393216, true}, {4, 1 << 19, false},
-        {4, 1000000, true}, {4, 2000000, false},
-        {10, 1 << 16, false}, {10, 96000, true}, {10, 1 << 17, false}, {10, 196608, true}, {10, 1 << 18, false}, {10, 400000, true}, {10, 480000, false},
-        {4, 100016, false},                                               // not a multiple of 32
-    };
-    for (const Case& c : cases)
-    {
-        ThreadCount count(c.threads);
-        CAPTURE(c.threads);
-        CAPTURE(c.n);
-        CHECK(OTFFT_NEON::selectedRealDIT(c.n) == c.dit);
-    }
-}
-#endif
-
-// Lengths on both sides of the NEON rule: buffered output (multiples of 2048), direct output, and a half length
-// with odd factors; with more and fewer threads than the plan was made for. Runs on every backend.
-TEST_CASE("TestRealDitThreadedWholeSpectrum")
-{
-    for (int n : {1 << 15, 48000, 49152, 1 << 16, 96096, 100000, 1 << 17, 196608, 1 << 18, 1000000})
+    for (int n : {1000, 24576, 1 << 15, 32770, 48000, 49152, 1 << 16, 96096, 100000, 1 << 17, 196608, 1 << 18, 1000000})
     {
         const auto input = makeRealSignal(n);
         const auto reference = referenceSpectrum(input);

@@ -141,8 +141,9 @@ namespace OTFFT_NAMESPACE
         // Several threads, used from THREADED_MIN_LOG: the backend's own TwoPhase (D92) was the fastest at every
         // length from 2^15 to 2^24 with 2 to 10 threads.
         const int NEON_THREADED = 8;
-        // "many" threads in the rule for TwoPhaseMixed (useTwoPhaseMixed, D83)
-        const int NEON_MANY_THREADS = 6;
+        // TwoPhaseMixed (D94) from this length, where it passes the mixed radix class; it starts threads from 2^15
+        // (otfft_twophase_neon.h)
+        const int NEON_TWOPHASEMIXED_MIN = 300;
 #endif
 
         // Below this length (log2) the best algorithm with several threads is slower than the
@@ -246,15 +247,9 @@ namespace OTFFT_NAMESPACE
             const bool large = (threads >= 8 && n >= 100000) || (threads >= 4 && n >= 250000) || (threads >= 2 && n >= 500000) ||
                                (threads == 1 && n > (1 << 19) && n <= 2500000);
             return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
-#elif defined(_OPENMP) && defined(USE_NEON)
-            // Apple M4 (D83): the mixed radix class runs on one thread below 2^19 (its OMP_THRESHOLD, D30). From there
-            // it is as fast as TwoPhaseMixed or faster with 2 threads, and with 3 and 4 threads up to 1,000,000.
-            // With one thread TwoPhaseMixed takes 1.2 to 2.1 times as long at every length.
-            const int threads = omp_get_max_threads();
-            const bool large = threads >= NEON_MANY_THREADS ? n >= 49152
-                             : threads >= 3 ? (n >= 30000 && (n < (1 << 19) || n >= 1000000))
-                             : threads == 2 && n >= 60000 && n < (1 << 19);
-            return large && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
+#elif defined(USE_NEON)
+            // the backend's own class (D94), with any number of threads
+            return n >= NEON_TWOPHASEMIXED_MIN && OTFFT_TwoPhaseMixed::chooseM(n) != 0;
 #else
             (void)n;
             return false;
@@ -426,10 +421,11 @@ namespace OTFFT_NAMESPACE
 #endif
     }
 
-    // The place in buffer whose distance to x is WORK_OFFSET_BYTES modulo PAGE_BYTES
-    int workSize(int n) noexcept { return n + static_cast<int>(PAGE_BYTES / sizeof(complex_t)); }
+    // The number of values of a buffer in which placeWork can place n of them
+    static int workSize(int n) noexcept { return n + static_cast<int>(PAGE_BYTES / sizeof(complex_t)); }
 
-    complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept
+    // The place in buffer whose distance to x is WORK_OFFSET_BYTES modulo PAGE_BYTES
+    static complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept
     {
         const std::uintptr_t want = (reinterpret_cast<std::uintptr_t>(x) + WORK_OFFSET_BYTES) & (PAGE_BYTES - 1);
         const std::uintptr_t have = reinterpret_cast<std::uintptr_t>(buffer) & (PAGE_BYTES - 1);
@@ -686,17 +682,17 @@ namespace OTFFT_NAMESPACE
     // Whether a real FFT plan of length n made now gives its inner complex FFT a work buffer of its own (D90);
     // checked by unit_tests/otfft_placement_test.cpp. Without one, data and work area are the two halves of
     // the spectrum array, 8n bytes apart: if that is a multiple of PAGE_BYTES it is the slow distance 0 of
-    // D83. Below 2^14 the old layout wins (less memory in the L1 cache), and at 2^20 with more than 2 threads
-    // (measured with 4, 8 and 10). For a power of two with several threads the inner FFT is the TwoPhase of D92,
-    // which is as fast or faster without it (0.87 to 1.01 of the time with 2, 4 and 10 threads).
+    // D83. Below 2^14 the old layout wins (less memory in the L1 cache). The two-phase classes of the NEON
+    // backend work in tiles and are as fast or faster without the buffer: TwoPhase (D92: 0.87 to 1.01 of the time
+    // with 2, 4 and 10 threads) and TwoPhaseMixed (D94: 0.81 to 1.03). In practice that leaves the powers of two
+    // with one thread.
     bool realOwnWork(int n) noexcept
     {
 #ifdef USE_NEON
         if (n < (1 << 14) || n % static_cast<int>(PAGE_BYTES / 8) != 0) return false;
+        if ((n & (n - 1)) != 0) return !useTwoPhaseMixed(n/2);
 #ifdef _OPENMP
-        const int threads = omp_get_max_threads();
-        if (threads > 1 && n >= (2 << THREADED_MIN_LOG) && (n & (n - 1)) == 0) return false;
-        if (n >= (1 << 20) && threads > 2) return false;
+        if (omp_get_max_threads() > 1 && n >= (2 << THREADED_MIN_LOG)) return false;
 #endif
         return true;
 #else
@@ -735,6 +731,10 @@ namespace OTFFT_NAMESPACE
         // the same for the other lengths when the inner FFT is TwoPhaseMixed (D40, D47)
         if (!parallelSplit && N != (1 << log_N) && N >= 4 && omp_get_max_threads() > 1 && useTwoPhaseMixed(N/2))
             parallelSplit = true;
+#ifdef USE_NEON
+        // whose NEON version runs on one thread below 2^15 (D94)
+        if (N < (2 << THREADED_MIN_LOG)) parallelSplit = false;
+#endif
 #endif
         weight.setup(N+1); U = &weight;
         const double theta0 = 2*M_PI/N;

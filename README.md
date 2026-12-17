@@ -262,7 +262,9 @@ Accelerate and of FFTW 3.3.10 (`FFTW_MEASURE`, built with NEON):
   uses one thread; with 4 threads OTFFT's complex FFT takes 0.19 to 0.32 of its time from 2^15 (powers of two).
 * **FFTW** is faster for the real FFT with one thread at most lengths. With 2, 4 and 10 threads OTFFT is faster for the complex FFT
   of every power of two from 2^15 to 2^22 (0.55 to 0.98 of FFTW's time) and as fast or faster for the real FFT from 2^16 (0.72 to
-  1.02). FFTW is faster for lengths such as 100,000 (1.7x with 4 threads) and for the real FFT of 2^15.
+  1.02). For lengths that are not a power of two the complex FFT is about as fast as FFTW's from 48,000 (0.7 to 1.1 of its time, up to
+  1.3 at 60,000), the real FFT from 2^16 too (0.7 to 1.2). FFTW is faster for lengths with a factor 11 or 13 (up to 2x), and with 2
+  to 4 threads where OTFFT still runs on one: complex below 2^15 (up to 1.8x), real up to 2^16 (up to 1.7x).
 * Details: [docs/benchmarks.md](docs/benchmarks.md#apple-m4-against-accelerate-and-fftw-d89).
 
 To run the benchmarks yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, then `build/Release/otfft_bench` (see

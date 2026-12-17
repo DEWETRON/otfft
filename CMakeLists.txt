@@ -253,9 +253,9 @@ if (OTFFT_WITH_AVX512)
 endif()
 
 if (OTFFT_WITH_NEON)
-  # the NEON backend has a TwoPhase of its own (D92)
+  # the NEON backend has a TwoPhase and a TwoPhaseMixed of its own (D92, D94)
   set(OTFFT_SOURCE_FILES_ALGO_NEON ${OTFFT_SOURCE_FILES_ALGO})
-  list(REMOVE_ITEM OTFFT_SOURCE_FILES_ALGO_NEON src/otfft_algo_twophase.cpp)
+  list(REMOVE_ITEM OTFFT_SOURCE_FILES_ALGO_NEON src/otfft_algo_twophase.cpp src/otfft_algo_twophasemixed.cpp)
   list(APPEND OTFFT_SOURCE_FILES_ALGO_NEON src/otfft_algo_twophase_neon.cpp)
   add_library(${LIBNAME}_neon STATIC
     ${PUBLIC_OTFFT_HEADER_FILES}

@@ -151,9 +151,10 @@ TEST_CASE("TestRealOwnWorkRule")
         CAPTURE(threads);
         // powers of two whose inner FFT runs on several threads: no buffer (D92)
         for (int n : {1 << 16, 1 << 18, 1 << 19, 1 << 20, 1 << 22}) { CAPTURE(n); CHECK(OTFFT_NEON::realOwnWork(n) == (threads == 1)); }
-        CHECK(OTFFT_NEON::realOwnWork(3 << 19) == (threads <= 2));
 #endif
-        for (int n : {1 << 14, 1 << 15, 49152, 196608}) { CAPTURE(n); CHECK(OTFFT_NEON::realOwnWork(n)); }
+        // inner FFT TwoPhaseMixed: no buffer (D94)
+        for (int n : {24576, 49152, 196608, 3 << 19}) { CAPTURE(n); CHECK_FALSE(OTFFT_NEON::realOwnWork(n)); }
+        for (int n : {1 << 14, 1 << 15}) { CAPTURE(n); CHECK(OTFFT_NEON::realOwnWork(n)); }
         for (int n : {2, 4096, 8192, 24000, 100000, 1000000}) { CAPTURE(n); CHECK_FALSE(OTFFT_NEON::realOwnWork(n)); }
 #ifdef _OPENMP
     }
