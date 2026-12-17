@@ -1819,8 +1819,8 @@ D82: a NEON backend from the 128-bit helpers, the only backend on ARM64
 
 D83: the NEON backend has its own algorithm tables and buffer distance
 ----------------------------------------------------------------------
-*   **Superseded in part by D92:** the two tables for several threads; the one for one thread, the TwoPhaseMixed rule and the
-    buffer distance stay.
+*   **Superseded in part by D92 and D93:** the two tables for several threads (D92) and the TwoPhaseMixed rule (D93); the table for
+    one thread and the buffer distance stay.
 *   **What:** with the NEON backend `selectAlgorithm` uses three tables of its own: one thread, 2 to 5 threads, 6 or more.
     `useTwoPhaseMixed` has a NEON rule (2 threads: 60,000 up to 2^19; 3 to 5: from 30,000 without 2^19 to 1,000,000;
     6 or more: from 49,152; never with one thread). The work buffer is 9920 bytes from the input modulo 16384, and the
@@ -1958,7 +1958,8 @@ D89: Accelerate is in the benchmark, in two variants
 
 D90: with the NEON backend the FFT inside the real FFT gets a work buffer of its own
 ------------------------------------------------------------------------------------
-*   **Superseded in part by D92:** powers of two from 2^16 with several threads have no such buffer any more.
+*   **Superseded in part by D92 and D93:** powers of two from 2^16 with several threads (D92) and other lengths with a factor pair
+    (D93) have no such buffer any more.
 *   **What:** for N from 2^14 that are a multiple of 2048, and from 2^20 only with 1 or 2 threads, an `RFFT` plan allocates N/2
     values plus 16 KB as the work area of its complex FFT, 9920 bytes from the data modulo 16 KB (D83). Forward and inverse
     functions use it, and so does the DCT. Other lengths and backends are unchanged. Spec RFFT-16.
@@ -1977,7 +1978,7 @@ D90: with the NEON backend the FFT inside the real FFT gets a work buffer of its
 
 D91: the one-pass real FFT (RealDIT) with the NEON backend and several threads
 ------------------------------------------------------------------------------
-*   **Superseded in part by D92:** powers of two do not use it any more.
+*   **Superseded by D93:** first powers of two left the rule (D92), then all other lengths; the NEON kernel is removed.
 *   **What:** `RealDIT` (D50) has a NEON kernel. The forward real FFT and the DCT use it for multiples of 32 with 2 threads for
     N = 48,000 to 2,000,000, with 3 to 5 up to 1,000,000, with 6 or more from 90,000 to 400,000. Multiples of 2048 (all powers
     of two here) stop at 400,000, and with 6 or more threads start at 150,000. Two things differ from the x86 kernel: each
@@ -2021,3 +2022,23 @@ D92: the NEON backend has a two-phase FFT of its own, for every power of two wit
     power of two still use TwoPhaseMixed (100,000 is far from FFTW). Not tried on x86.
 *   **Revisit when:** another Apple CPU or Linux AArch64 is measured, TwoPhaseMixed gets the same passes, or the one-thread table
     is measured again with this class.
+
+D93: the NEON backend's two-phase FFT also for lengths that are not a power of two, with any number of threads
+--------------------------------------------------------------------------------------------------------------
+*   **What:** with the NEON backend the class TwoPhaseMixed uses the passes of D92 instead of `otfft_twophasemixed.h` (D40), with
+    butterflies for 3, 5 and 7 and a general pass for other primes. It is used from N = 300 for every length that splits into
+    R * M with both from 8 up and at most a factor of 16 apart, also with one thread, where it skips the OpenMP region. Threads
+    start at 2^15 (real FFT: 2^16), at most 4 up to 2^16. Two rules follow: the real FFT never uses `RealDIT` with this backend (D91,
+    whose kernel is removed), and needs no work buffer of its own at these lengths (D90). Spec CFFT-11, CFFT-31, CFFT-33, RFFT-16,
+    RFFT-17. The other backends are unchanged.
+*   **Why:** the complex FFT of 100,000 was 1.7x slower than FFTW with 4 threads. On an Apple M4 these lengths now take 0.54 to 0.80 of the
+    time from 48,000 (geometric means with 1 to 10 threads), the real FFT 0.64 to 0.78, the DCT 0.76 to 0.83, and the complex FFT is about as
+    fast as FFTW's (0.88 to 0.96 on average). Data: `docs/benchmarks.md`, "NEON: lengths that are not a power of two (D93)".
+*   **Rejected:** starting threads below 2^15 (20,000 with 4 threads: 30 instead of 44 us, but CFFT-11 and CAPI-9 promise callers one
+    thread there, and waking sleeping threads was not measured; as in D92); the class below 300 (up to 1.36x slower than the mixed radix
+    class); keeping `RealDIT` for some lengths (it lost at every one); the passes with odd radices first (no better than last).
+*   **Limit:** one CPU. The real FFT of about 48,000 to 2^16 now keeps to one thread, as documented; with 4 threads 60,000 is 1.22x slower than
+    before, when D91 broke that rule. 12,288 is up to 1.03x slower. Factors of 11 and 13 use the general pass: 360,360 takes half the
+    time it did, but is up to 2x slower than FFTW.
+*   **Revisit when:** another Apple CPU or Linux AArch64 is measured, lengths with 11 and 13 matter to a caller, or the thread
+    thresholds of CFFT-11 are reconsidered with sleeping threads.

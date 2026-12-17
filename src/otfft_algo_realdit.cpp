@@ -1,6 +1,5 @@
 // Copyright DEWETRON GmbH 2026
-// RealDIT (decisions D50, D60, D91): the forward real FFT by decimation in time, used with one thread at 2^20 and 2^21
-// (AVX2, AVX-512) and with several threads from 48,000 (NEON).
+// RealDIT (decisions D50, D60): the forward real FFT by decimation in time, used with one thread at 2^20 and 2^21.
 //
 // The N real values x are read as h = N/2 complex values z[n] = x[2n] + i*x[2n+1], and h = P*m.
 //   1. gather:   B_j[t] = z[j + P*t] for j < P, t < m   (P sequences of length m, one array)
@@ -46,11 +45,9 @@
 #include <omp.h>
 #endif
 
-#if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512) || defined(USE_NEON))
+#if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
 #define OTFFT_REALDIT_ENABLED 1
-#ifndef USE_NEON
 #include <immintrin.h>
-#endif
 #endif
 
 namespace OTFFT_NAMESPACE
@@ -64,13 +61,6 @@ namespace OTFFT_NAMESPACE
         // columns per block in the column pass: the outputs of a block are buffered and written as
         // runs of KB values to each of the 4*P output streams
         const int KB = 32;
-
-#ifdef USE_NEON
-        // Whether the column pass buffers its output (D91). The 32 output streams lie n bytes apart: if n is a
-        // multiple of 2048 they meet in the same cache sets, and writing them directly took up to 2.1x as
-        // long; at other lengths the buffer costs up to 1.4x. The other backends always buffer.
-        bool buffered(const int n) noexcept { return n % 2048 == 0; }
-#endif
 
         complex_t unit(const long long e, const long long n)
         {
@@ -86,19 +76,9 @@ namespace OTFFT_NAMESPACE
     // threads it was slower whenever the input had just been written by one thread (perf-loop iteration 21).
     // At 2^22 the inner TwoPhase (with D56 and D58) is now faster: 0.88 to 0.91 of RealDIT's time with
     // scattered pages, 0.68 to 0.73 with contiguous ones (D60).
-    //
-    // With the NEON backend it is used with several threads instead (D91), measured on an Apple M4 against the
-    // inner complex FFT: 0.61 to 0.96 of the time in this range. With one thread it is slower there. Not for powers
-    // of two: with the TwoPhase of this backend (D92) the inner FFT and the split take 0.60 to 0.80 of its time.
     bool RealDIT::selected(int n) noexcept
     {
-#if defined(OTFFT_REALDIT_ENABLED) && defined(USE_NEON)
-        const int threads = omp_get_max_threads();
-        if (threads < 2 || n % (4 * P) != 0 || (n & (n - 1)) == 0) return false;
-        const int from = threads < 6 ? 48000 : buffered(n) ? 150000 : 90000;
-        const int to = threads >= 6 || buffered(n) ? 400000 : threads == 2 ? 2000000 : 1000000;
-        return from <= n && n <= to;
-#elif defined(OTFFT_REALDIT_ENABLED)
+#ifdef OTFFT_REALDIT_ENABLED
         return omp_get_max_threads() == 1 && (n == (1 << 20) || n == (1 << 21));
 #else
         (void)n;
@@ -112,15 +92,11 @@ namespace OTFFT_NAMESPACE
         return RealDIT::selected(n);
     }
 
-    RealDIT::RealDIT(int n) : N(n), h(n / 2), m(n / 2 / P), ms(n / 2 / P + PAD), sub(), blocks(), twiddles(), edge(), nareas(0), areas()
+    RealDIT::RealDIT(int n) : N(n), h(n / 2), m(n / 2 / P), ms(n / 2 / P + PAD), sub(), blocks(), twiddles(), edge()
     {
         if (n < 4 * P || n % (4 * P) != 0) throw std::domain_error("OTFFT RealDIT: the length must be a multiple of 32");
         sub.setup(m, false, true);
         blocks.setup(P * ms);
-#if defined(USE_NEON) && defined(_OPENMP)
-        nareas = omp_get_max_threads() < P ? omp_get_max_threads() : P;
-        areas.setup(nareas * workSize(m));
-#endif
         // per column k1 in [1, m/2), 16 values: for j = 1..P-1 the pair W_h^(j*k1), W_h^(j*(m-k1)),
         // then the pair W_N^k1, W_N^(m-k1)
         const int nk = m / 2;
@@ -147,39 +123,6 @@ namespace OTFFT_NAMESPACE
 #ifdef OTFFT_REALDIT_ENABLED
     namespace
     {
-#ifdef USE_NEON
-        typedef ymm v2;       // two complex values, in two registers
-        typedef xmm v1;       // one complex value
-
-        inline v2 load2(const complex_t* a, const complex_t* b) noexcept { return cmplx2(*a, *b); }
-        inline v2 cnj2(const v2 a) noexcept { return cnjpz2(a); }
-        inline v2 mulmi2(const v2 a) noexcept                              // -i * a
-        {
-            const v2 r = { vextq_f64(a.lo, a.lo, 1), vextq_f64(a.hi, a.hi, 1) };
-            return cnjpz2(r);
-        }
-        inline v2 mul2(const v2 a, const v2 b) noexcept { return mulpz2(a, b); }
-        inline v2 add2(const v2 a, const v2 b) noexcept { return addpz2(a, b); }
-        inline v2 sub2(const v2 a, const v2 b) noexcept { return subpz2(a, b); }
-        inline v2 scale2(const v2 s, const v2 a) noexcept { return mulpd2(s, a); }
-        inline v2 mulw8(const v2 a) noexcept                               // W_8 * a
-        {
-            return scale2(cmplx2(M_SQRT1_2, M_SQRT1_2, M_SQRT1_2, M_SQRT1_2), add2(a, mulmi2(a)));
-        }
-        inline v2 set2(const double a, const double b, const double c, const double d) noexcept { return cmplx2(a, b, c, d); }
-        inline v2 loadpair(const complex_t* p) noexcept { return getpz2(p); }
-        inline v2 dup2(const complex_t* p) noexcept { return duppz3(*p); }
-        inline v2 lolo(const v2 a, const v2 b) noexcept { return catlo(a, b); }
-        inline v2 hihi(const v2 a, const v2 b) noexcept { return cathi(a, b); }
-        inline v1 low(const v2 a) noexcept { return a.lo; }
-        inline v1 high(const v2 a) noexcept { return a.hi; }
-        inline v1 load1(const complex_t* p) noexcept { return getpz(*p); }
-        inline v1 loadu1(const complex_t* p) noexcept { return getpz(*p); }
-        inline void store1(complex_t* p, const v1 v) noexcept { setpz(*p, v); }
-        inline void storeu1(complex_t* p, const v1 v) noexcept { setpz(*p, v); }
-        inline void stream1(complex_t* p, const v1 v) noexcept { setpz(*p, v); }   // no non-temporal store
-        inline void fence() noexcept {}
-#else
         typedef __m256d v2;   // two complex values
 
         inline v2 load2(const complex_t* a, const complex_t* b) noexcept
@@ -217,25 +160,10 @@ namespace OTFFT_NAMESPACE
             return _mm256_mul_pd(_mm256_set1_pd(M_SQRT1_2), _mm256_add_pd(a, mulmi2(a)));
         }
 
-        typedef __m128d v1;   // one complex value
-
-        inline v2 add2(const v2 a, const v2 b) noexcept { return _mm256_add_pd(a, b); }
-        inline v2 sub2(const v2 a, const v2 b) noexcept { return _mm256_sub_pd(a, b); }
-        inline v2 scale2(const v2 s, const v2 a) noexcept { return _mm256_mul_pd(s, a); }
-        inline v2 set2(const double a, const double b, const double c, const double d) noexcept { return _mm256_set_pd(d, c, b, a); }
-        inline v2 loadpair(const complex_t* p) noexcept { return _mm256_load_pd(&p->Re); }
-        inline v2 dup2(const complex_t* p) noexcept { return _mm256_broadcast_pd(reinterpret_cast<const __m128d*>(&p->Re)); }
-        inline v2 lolo(const v2 a, const v2 b) noexcept { return _mm256_permute2f128_pd(a, b, 0x20); }
-        inline v2 hihi(const v2 a, const v2 b) noexcept { return _mm256_permute2f128_pd(a, b, 0x31); }
-        inline v1 low(const v2 a) noexcept { return _mm256_castpd256_pd128(a); }
-        inline v1 high(const v2 a) noexcept { return _mm256_extractf128_pd(a, 1); }
-        inline v1 load1(const complex_t* p) noexcept { return _mm_load_pd(&p->Re); }
-        inline v1 loadu1(const complex_t* p) noexcept { return _mm_loadu_pd(&p->Re); }
-        inline void store1(complex_t* p, const v1 v) noexcept { _mm_store_pd(&p->Re, v); }
-        inline void storeu1(complex_t* p, const v1 v) noexcept { _mm_storeu_pd(&p->Re, v); }
-        inline void stream1(complex_t* p, const v1 v) noexcept { _mm_stream_pd(&p->Re, v); }
-        inline void fence() noexcept { _mm_sfence(); }
-#endif
+        inline void store1(complex_t* p, const __m128d v) noexcept
+        {
+            _mm_storeu_pd(&p->Re, v);
+        }
     }
 
     void RealDIT::fwd(const_double_vector x, complex_vector y, double scale) const noexcept
@@ -249,9 +177,6 @@ namespace OTFFT_NAMESPACE
         const double hs = 0.5 * scale;
         // from 2^20 the N outputs (16 MiB and more) do not fit the L3 of one CCX of the Ryzen 9 3900X
         const bool stream = N >= (1 << 20);
-#ifdef USE_NEON
-        const bool direct = !buffered(N);
-#endif
 
         #pragma omp parallel
         {
@@ -260,27 +185,15 @@ namespace OTFFT_NAMESPACE
             for (int t = 0; t < m; t++) {
                 const complex_t* const src = z + static_cast<size_t>(P) * t;
                 for (int j = 0; j < P; j++) {
-                    storeu1(&B[static_cast<size_t>(j) * ms + t], loadu1(&src[j]));
+                    _mm_storeu_pd(&B[static_cast<size_t>(j) * ms + t].Re, _mm_loadu_pd(&src[j].Re));
                 }
             }
 
             // 2. the P sequences; y + j*m is the work area of sequence j (P*m = h <= N values)
-#ifdef USE_NEON
-            // or an area of the thread, at a good distance from the sequence (D91); more threads than the plan
-            // was made for have none
-            const int thread = omp_get_thread_num();
-            #pragma omp for schedule(static)
-            for (int j = 0; j < P; j++) {
-                complex_t* const seq = B + static_cast<size_t>(j) * ms;
-                sub.fwd0(seq, thread < nareas ? placeWork(&areas + static_cast<size_t>(thread) * workSize(m), seq)
-                                              : y + static_cast<size_t>(j) * m);
-            }
-#else
             #pragma omp for schedule(static)
             for (int j = 0; j < P; j++) {
                 sub.fwd0(B + static_cast<size_t>(j) * ms, y + static_cast<size_t>(j) * m);
             }
-#endif
 
             // 3a. the columns 0 and m/2 (they pair with themselves)
             #pragma omp single nowait
@@ -324,12 +237,12 @@ namespace OTFFT_NAMESPACE
             }
 
             // 3b. the column pairs k1, m-k1 for k1 in [1, m/2), in blocks of KB columns
-            const v2 half = set2(hs, hs, hs, hs);
+            const v2 half = _mm256_set1_pd(hs);
             // W_16^k2 in the low half and W_16^(7-k2) in the high half, k2 < 4
             v2 w16[4];
             for (int k2 = 0; k2 < 4; k2++) {
                 const double a0 = -2 * M_PI * k2 / 16, a1 = -2 * M_PI * (7 - k2) / 16;
-                w16[k2] = set2(std::cos(a0), std::sin(a0), std::cos(a1), std::sin(a1));
+                w16[k2] = _mm256_set_pd(std::sin(a1), std::cos(a1), std::sin(a0), std::cos(a0));
             }
             alignas(32) complex_t bufX[P][KB], bufXc[P][KB], bufYc[P][KB], bufY[P][KB];
 
@@ -345,64 +258,48 @@ namespace OTFFT_NAMESPACE
                     u[0] = load2(B + k1, B + k1b);
                     for (int j = 1; j < P; j++) {
                         const complex_t* const s = B + static_cast<size_t>(j) * ms;
-                        u[j] = mul2(load2(s + k1, s + k1b), loadpair(t + 2 * (j - 1)));
+                        u[j] = mul2(load2(s + k1, s + k1b), _mm256_load_pd(&t[2 * (j - 1)].Re));
                     }
                     // radix-8 DFT of u: Z[k2] for k2 < 8, low half column k1, high half column m-k1
-                    const v2 s04 = add2(u[0], u[4]), d04 = sub2(u[0], u[4]);
-                    const v2 s26 = add2(u[2], u[6]), d26 = mulmi2(sub2(u[2], u[6]));
-                    const v2 s15 = add2(u[1], u[5]), d15 = sub2(u[1], u[5]);
-                    const v2 s37 = add2(u[3], u[7]), d37 = mulmi2(sub2(u[3], u[7]));
-                    const v2 E0 = add2(s04, s26), E2 = sub2(s04, s26);
-                    const v2 E1 = add2(d04, d26), E3 = sub2(d04, d26);
-                    const v2 O0 = add2(s15, s37), O2 = mulmi2(sub2(s15, s37));
-                    const v2 O1 = mulw8(add2(d15, d37));
-                    const v2 O3 = mulmi2(mulw8(sub2(d15, d37)));
+                    const v2 s04 = _mm256_add_pd(u[0], u[4]), d04 = _mm256_sub_pd(u[0], u[4]);
+                    const v2 s26 = _mm256_add_pd(u[2], u[6]), d26 = mulmi2(_mm256_sub_pd(u[2], u[6]));
+                    const v2 s15 = _mm256_add_pd(u[1], u[5]), d15 = _mm256_sub_pd(u[1], u[5]);
+                    const v2 s37 = _mm256_add_pd(u[3], u[7]), d37 = mulmi2(_mm256_sub_pd(u[3], u[7]));
+                    const v2 E0 = _mm256_add_pd(s04, s26), E2 = _mm256_sub_pd(s04, s26);
+                    const v2 E1 = _mm256_add_pd(d04, d26), E3 = _mm256_sub_pd(d04, d26);
+                    const v2 O0 = _mm256_add_pd(s15, s37), O2 = mulmi2(_mm256_sub_pd(s15, s37));
+                    const v2 O1 = mulw8(_mm256_add_pd(d15, d37));
+                    const v2 O3 = mulmi2(mulw8(_mm256_sub_pd(d15, d37)));
                     v2 Z[P];
-                    Z[0] = add2(E0, O0); Z[4] = sub2(E0, O0);
-                    Z[1] = add2(E1, O1); Z[5] = sub2(E1, O1);
-                    Z[2] = add2(E2, O2); Z[6] = sub2(E2, O2);
-                    Z[3] = add2(E3, O3); Z[7] = sub2(E3, O3);
+                    Z[0] = _mm256_add_pd(E0, O0); Z[4] = _mm256_sub_pd(E0, O0);
+                    Z[1] = _mm256_add_pd(E1, O1); Z[5] = _mm256_sub_pd(E1, O1);
+                    Z[2] = _mm256_add_pd(E2, O2); Z[6] = _mm256_sub_pd(E2, O2);
+                    Z[3] = _mm256_add_pd(E3, O3); Z[7] = _mm256_sub_pd(E3, O3);
                     // the split: Z[k1 + m*k2] (low half of Z[k2]) pairs with Z[(m-k1) + m*(7-k2)]
                     // (high half of Z[7-k2]); the low half below is k = k1 + m*k2, the high half
                     // k = k1 + m*(7-k2)
-                    const v2 wn = dup2(t + 14);   // W_N^k1
+                    const v2 wn = _mm256_broadcast_pd(reinterpret_cast<const __m128d*>(&t[14].Re));   // W_N^k1
                     const int r = cnt - 1 - i;
                     for (int k2 = 0; k2 < 4; k2++) {
-                        const v2 A  = lolo(Z[k2], Z[7 - k2]);
-                        const v2 Bc = cnj2(hihi(Z[7 - k2], Z[k2]));
-                        const v2 E  = scale2(half, add2(A, Bc));
-                        const v2 O  = mulmi2(scale2(half, sub2(A, Bc)));
+                        const v2 A  = _mm256_permute2f128_pd(Z[k2], Z[7 - k2], 0x20);
+                        const v2 Bc = cnj2(_mm256_permute2f128_pd(Z[7 - k2], Z[k2], 0x31));
+                        const v2 E  = _mm256_mul_pd(half, _mm256_add_pd(A, Bc));
+                        const v2 O  = mulmi2(_mm256_mul_pd(half, _mm256_sub_pd(A, Bc)));
                         const v2 WO = mul2(mul2(wn, w16[k2]), O);
-                        const v2 X  = add2(E, WO);   // X[k]
-                        const v2 Y  = sub2(E, WO);   // conj X[h-k] = X[h+k]
+                        const v2 X  = _mm256_add_pd(E, WO);   // X[k]
+                        const v2 Y  = _mm256_sub_pd(E, WO);   // conj X[h-k] = X[h+k]
                         const v2 Xc = cnj2(X), Yc = cnj2(Y);
                         const int qa = k2, qb = 7 - k2;
-#ifdef USE_NEON
-                        if (direct) {
-                            complex_t* const ya = y + (k1 + static_cast<size_t>(m) * qa);
-                            complex_t* const yb = y + (k1 + static_cast<size_t>(m) * qb);
-                            complex_t* const ra = y + (h - k1 - static_cast<size_t>(m) * qa);
-                            complex_t* const rb = y + (h - k1 - static_cast<size_t>(m) * qb);
-                            storeu1(ya, low(X));       storeu1(yb, high(X));
-                            storeu1(ya + h, low(Y));   storeu1(yb + h, high(Y));
-                            storeu1(ra + h, low(Xc));  storeu1(rb + h, high(Xc));
-                            storeu1(ra, low(Yc));      storeu1(rb, high(Yc));
-                            continue;
-                        }
-#endif
-                        store1(&bufX[qa][i],  low(X));
-                        store1(&bufX[qb][i],  high(X));
-                        store1(&bufY[qa][i],  low(Y));
-                        store1(&bufY[qb][i],  high(Y));
-                        store1(&bufXc[qa][r], low(Xc));
-                        store1(&bufXc[qb][r], high(Xc));
-                        store1(&bufYc[qa][r], low(Yc));
-                        store1(&bufYc[qb][r], high(Yc));
+                        _mm_store_pd(&bufX[qa][i].Re,  _mm256_castpd256_pd128(X));
+                        _mm_store_pd(&bufX[qb][i].Re,  _mm256_extractf128_pd(X, 1));
+                        _mm_store_pd(&bufY[qa][i].Re,  _mm256_castpd256_pd128(Y));
+                        _mm_store_pd(&bufY[qb][i].Re,  _mm256_extractf128_pd(Y, 1));
+                        _mm_store_pd(&bufXc[qa][r].Re, _mm256_castpd256_pd128(Xc));
+                        _mm_store_pd(&bufXc[qb][r].Re, _mm256_extractf128_pd(Xc, 1));
+                        _mm_store_pd(&bufYc[qa][r].Re, _mm256_castpd256_pd128(Yc));
+                        _mm_store_pd(&bufYc[qb][r].Re, _mm256_extractf128_pd(Yc, 1));
                     }
                 }
-#ifdef USE_NEON
-                if (direct) continue;
-#endif
                 // write the block: k = k1 + m*q for k1 in [k1s, k1s+cnt) to y[k] and y[h+k] (rising),
                 // and to y[N-k] and y[h-k] (falling, buffered in reverse)
                 for (int q = 0; q < P; q++) {
@@ -414,22 +311,22 @@ namespace OTFFT_NAMESPACE
                     if (stream) {
                         // the output is larger than the cache: write past it (no read for ownership)
                         for (int c = 0; c < cnt; c++) {
-                            stream1(&d0[c], load1(&bufX[q][c]));
-                            stream1(&d1[c], load1(&bufY[q][c]));
-                            stream1(&d2[c], load1(&bufXc[q][c]));
-                            stream1(&d3[c], load1(&bufYc[q][c]));
+                            _mm_stream_pd(&d0[c].Re, _mm_load_pd(&bufX[q][c].Re));
+                            _mm_stream_pd(&d1[c].Re, _mm_load_pd(&bufY[q][c].Re));
+                            _mm_stream_pd(&d2[c].Re, _mm_load_pd(&bufXc[q][c].Re));
+                            _mm_stream_pd(&d3[c].Re, _mm_load_pd(&bufYc[q][c].Re));
                         }
                         continue;
                     }
                     for (int c = 0; c < cnt; c++) {
-                        storeu1(d0 + c, load1(&bufX[q][c]));
-                        storeu1(d1 + c, load1(&bufY[q][c]));
-                        storeu1(d2 + c, load1(&bufXc[q][c]));
-                        storeu1(d3 + c, load1(&bufYc[q][c]));
+                        store1(d0 + c, _mm_load_pd(&bufX[q][c].Re));
+                        store1(d1 + c, _mm_load_pd(&bufY[q][c].Re));
+                        store1(d2 + c, _mm_load_pd(&bufXc[q][c].Re));
+                        store1(d3 + c, _mm_load_pd(&bufYc[q][c].Re));
                     }
                 }
             }
-            if (stream) fence();
+            if (stream) _mm_sfence();
         }
     }
 #else
