@@ -1971,3 +1971,24 @@ D90: with the NEON backend the FFT inside the real FFT gets a work buffer of its
     The real FFT is still slower than FFTW's from 2^13 (1.07x to 1.27x).
 *   **Revisit when:** `RealDIT` on NEON is added for several threads (a prototype took 0.64 to 0.75 of the time at 2^16 to
     2^18 with 4), another Apple CPU is measured, or the x86 backends are measured.
+
+D91: the one-pass real FFT (RealDIT) with the NEON backend and several threads
+------------------------------------------------------------------------------
+*   **What:** `RealDIT` (D50) has a NEON kernel. The forward real FFT and the DCT use it for multiples of 32 with 2 threads for
+    N = 48,000 to 2,000,000, with 3 to 5 up to 1,000,000, with 6 or more from 90,000 to 400,000. Multiples of 2048 (all powers
+    of two here) stop at 400,000, and with 6 or more threads start at 150,000. Two things differ from the x86 kernel: each
+    thread has a work area at the distance of D83, and at lengths that are not a multiple of 2048 the output is
+    written directly instead of through a buffer. The x86 kernel compiles to the same machine code as before. Spec RFFT-17.
+*   **Why:** the complex FFT of N/2 and the split each pass over the whole array; here the threads work on sequences that fit their
+    caches. On an Apple M4 the real FFT takes 0.61 to 0.96 of the time at the lengths measured, the DCT 0.75 to 0.97. D50 rejected
+    several threads on a Ryzen 9 3900X because the gather moves data between the CCXs; the performance cores of an M4 share
+    one L2 cache, which is probably why it pays here. Data: `docs/benchmarks.md`, "NEON: the one-pass real FFT with several threads
+    (D91)".
+*   **Rejected:** one thread (1.04 to 1.6x slower almost everywhere); powers of two from 2^19 (mostly slower or equal); 2^17 with 6 or
+    more threads (gains with the input in the cache, up to 1.07x slower if one thread just wrote it); always or never
+    buffering the output; the output array as the work area (up to 1.15x slower).
+*   **Limit:** one CPU; 5, 7 and 9 threads were not measured. A plan of these lengths holds up to about 24N bytes more (sequences and
+    twiddle factors 8N each, the work areas N per thread for at most 8 threads). The inverse functions are unchanged. Still
+    slower than FFTW's real FFT (1.02x to 1.6x).
+*   **Revisit when:** another Apple CPU is measured (the boundary of 6 threads follows the 4 performance cores of this one), or the
+    inverse real FFT gets a one-pass form.

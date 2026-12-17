@@ -7,3 +7,7 @@ inverse/        probe.cpp and times.txt: "variant-threads-process kind threads N
                 from 4096, before the rule was set
 prototypes.txt  ratios to master of other layouts (v1: the one used) and of RealDIT ported to NEON (dit; _p: padding,
                 _yw: work area in the output)
+realdit/        the one-pass real FFT with several threads (D91), docs/benchmarks.md, "NEON: the one-pass real FFT with several
+                threads (D91)": ab-tT.csv: summaries of ab.py, master 3aa2424 (base) against the branch (new), final rule;
+                variants.txt: buf and dir at every length against master, printed by probe.cpp; rule.txt: master against
+                the branch with the first rule (it still had 131,072 with 6 or more threads); fftw/: otfft_bench, first rule

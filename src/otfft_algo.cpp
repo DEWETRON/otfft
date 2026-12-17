@@ -429,7 +429,9 @@ namespace OTFFT_NAMESPACE
     }
 
     // The place in buffer whose distance to x is WORK_OFFSET_BYTES modulo PAGE_BYTES
-    static complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept
+    int workSize(int n) noexcept { return n + static_cast<int>(PAGE_BYTES / sizeof(complex_t)); }
+
+    complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept
     {
         const std::uintptr_t want = (reinterpret_cast<std::uintptr_t>(x) + WORK_OFFSET_BYTES) & (PAGE_BYTES - 1);
         const std::uintptr_t have = reinterpret_cast<std::uintptr_t>(buffer) & (PAGE_BYTES - 1);
@@ -461,7 +463,7 @@ namespace OTFFT_NAMESPACE
         }
         bluestein.reset();
         fft.setup(n);
-        work.setup(n + static_cast<int>(PAGE_BYTES / sizeof(complex_t)));   // room to move the buffer, see workFor
+        work.setup(workSize(n));   // room to move the buffer, see workFor
         y = &work;
     }
 
@@ -715,7 +717,7 @@ namespace OTFFT_NAMESPACE
         for (log_N = 0; n > 1; n >>= 1) log_N++;
         fft.setup(N/2, true);
         ownWork = realOwnWork(N);
-        if (ownWork) work.setup(N/2 + static_cast<int>(PAGE_BYTES / sizeof(complex_t)));
+        if (ownWork) work.setup(workSize(N/2));
         else work.destroy();
         // The forward functions use the decimation in time with one thread at 2^20 to 2^22 (D50); the
         // inverse ones keep the inner FFT and the split below.

@@ -5353,3 +5353,91 @@ NEON (`dit`): with one thread slower at every length except 262,144; with 4 thre
 of two from 65,536 to 262,144, 0.86 at 524,288, and slower below 65,536 and at 2^20 and 2^22. Not in the library yet.
 
 Raw results: `docs/benchmark-data/2026-12-17-apple-m4/`.
+
+NEON: the one-pass real FFT with several threads (D91)
+------------------------------------------------------
+
+`RealDIT` (D50) with its kernel for NEON, against the complex FFT of N/2 and the split. Apple M4, macOS 27.3, Apple clang 21, on
+mains power, 2026-12-17.
+
+**Master `3aa2424` against the branch**, `benchmarks/ab.py`, 5 processes per variant, `--kinds real,dct --sizes pow2all,smooth
+--input fresh,resident`. Time of the branch in us, resident input, and in brackets the ratio branch / master (below 1 is faster).
+Where the rule does not apply the code is the same and the ratio shows the noise.
+
+Real FFT, forward:
+
+| N | 1 thread | 2 | 3 | 4 | 6 | 8 | 10 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 50.32 (1.00) | 50.14 (1.00) | 50.39 (1.00) | 53.92 (0.97) | 53.95 (1.00) | 52.49 (1.00) | 51.55 (1.00) |
+| 65,536 | 115.6 (1.00) | 94.97 (0.90) | 82.19 (0.87) | 72.9 (0.87) | 115.7 (1.00) | 116.7 (1.00) | 116.5 (1.00) |
+| 100,000 | 194.2 (1.00) | 137.7 (0.71) | 113.8 (0.86) | 98.98 (0.88) | 145.7 (0.96) | 134.9 (0.93) | 152 (0.90) |
+| 131,072 | 257.2 (0.98) | 176 (0.85) | 141.5 (0.76) | 125 (0.70) | 188.9 (1.01) | 164.4 (1.01) | 182.5 (1.00) |
+| 262,144 | 540.6 (0.97) | 326.1 (0.86) | 251.2 (0.76) | 217.9 (0.67) | 291 (0.74) | 246.6 (0.71) | 266.3 (0.75) |
+| 524,288 | 1,024 (0.99) | 687.8 (0.99) | 584.1 (0.99) | 582.6 (1.00) | 695.9 (1.01) | 629.4 (1.00) | 697.5 (1.02) |
+| 1,000,000 | 2,344 (1.01) | 1,375 (0.73) | 1,182 (0.86) | 1,057 (0.88) | 1,118 (1.01) | 994.4 (1.00) | 1,001 (1.00) |
+| 1,048,576 | 2,436 (1.01) | 1,508 (1.00) | 1,308 (1.04) | 1,183 (1.00) | 1,390 (0.99) | 1,269 (1.00) | 1,404 (0.99) |
+
+DCT-II:
+
+| N | 1 thread | 2 | 3 | 4 | 6 | 8 | 10 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 67.98 (1.00) | 67.91 (1.00) | 68.01 (1.00) | 75.54 (1.03) | 72.78 (1.00) | 73.02 (1.00) | 72.87 (1.00) |
+| 65,536 | 151.9 (1.00) | 132.9 (0.94) | 118 (0.91) | 111.2 (0.90) | 151.5 (1.00) | 150.7 (1.00) | 151.8 (1.00) |
+| 100,000 | 247.1 (1.00) | 193.6 (0.78) | 167.8 (0.88) | 160.8 (0.93) | 207.6 (0.94) | 199.9 (0.94) | 211.4 (0.89) |
+| 131,072 | 316.1 (1.00) | 245.8 (0.88) | 212.2 (0.83) | 206.3 (0.81) | 276.9 (1.00) | 253.9 (1.01) | 282.7 (1.00) |
+| 262,144 | 676.4 (1.01) | 477.6 (0.92) | 402.1 (0.85) | 397.8 (0.82) | 459.2 (0.83) | 411.5 (0.81) | 433.1 (0.84) |
+| 524,288 | 1,327 (1.00) | 995.9 (1.01) | 888.2 (1.01) | 919.7 (1.02) | 1,036 (1.02) | 969.8 (1.02) | 1,030 (1.00) |
+| 1,000,000 | 3,029 (1.00) | 2,068 (0.82) | 1,870 (0.93) | 1,756 (0.94) | 1,840 (1.00) | 1,672 (1.00) | 1,684 (0.99) |
+| 1,048,576 | 3,590 (1.00) | 2,352 (1.00) | 1,894 (1.00) | 1,811 (0.98) | 2,105 (1.01) | 1,964 (0.98) | 2,119 (1.01) |
+
+**More lengths**, forward real FFT, ratio branch / master (`probe.cpp`, 5 processes; a dash: the rule does not apply):
+
+| N | 2 threads | 3 | 4 | 6 | 8 | 10 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48,000 | 0.80 | 0.74 | 0.69 | – | – | – |
+| 49,152 | 0.90 | 0.84 | 0.72 | – | – | – |
+| 65,536 | 0.90 | 0.87 | 0.80 | – | – | – |
+| 80,000 | 0.78 | 0.85 | 0.84 | – | – | – |
+| 96,000 | 0.77 | 0.88 | 0.89 | 0.84 | 0.81 | 0.92 |
+| 120,000 | 0.82 | 0.88 | 0.88 | 0.90 | 0.84 | 0.80 |
+| 131,072 | 0.85 | 0.77 | 0.69 | – | – | – |
+| 160,000 | 0.80 | 0.85 | 0.87 | 0.93 | 0.90 | 0.89 |
+| 196,608 | 0.77 | 0.83 | 0.84 | 0.90 | 0.87 | 0.84 |
+| 240,000 | 0.80 | 0.86 | 0.88 | 0.91 | 0.88 | 0.83 |
+| 262,144 | 0.87 | 0.76 | 0.67 | 0.74 | 0.70 | 0.74 |
+| 320,000 | 0.75 | 0.83 | 0.83 | 0.85 | 0.86 | 0.83 |
+| 393,216 | 0.75 | 0.81 | 0.81 | 0.91 | 0.87 | 0.93 |
+| 400,000 | 0.76 | 0.83 | 0.84 | 0.87 | 0.86 | 0.89 |
+| 480,000 | 0.79 | 0.86 | 0.90 | – | – | – |
+| 640,000 | 0.61 | 0.74 | 0.79 | – | – | – |
+| 2,000,000 | 0.68 | – | – | – | – | – |
+
+*   Geometric mean of this table with 2 / 3 / 4 / 6 / 8 / 10 threads: 0.78 / 0.82 / 0.81 / 0.87 / 0.84 / 0.85. The DCT: 0.86 / 0.88 / 0.89 / 0.91 / 0.91 / 0.90.
+*   With a fresh input the gain is about the same: real 262,144 with 4 threads 0.72, 1,000,000 with 2 threads 0.75.
+*   `ab.py` called three OTFFT cases slower (1.03 to 1.04: the DCT of 32,768 with 4 threads and of 524,288 with 6); the rule does
+    not apply to them.
+*   **131,072 with 6 or more threads** was in the rule at first: 0.90 to 0.95 with a resident input, but 1.05 to 1.07 with a
+    fresh one and 8 or 10 threads. Multiples of 2048 now start at 150,000 there. The tables above are with the final rule, the raw
+    files `rule.txt` and `fftw/` with the first one.
+
+**How the rule was found** (`variants.txt`, 3 processes, 29 lengths, 1 to 10 threads): `buf` writes the 32 output streams through
+a buffer, `dir` directly. For multiples of 2048 direct writes took up to 2.1x as long as buffered ones (2.3x with one
+thread), at the other lengths the buffer costs up to 1.4x. With one thread both are slower than the split almost
+everywhere (2,000,000 is the exception, 0.90).
+
+**Against FFTW 3.3.10** (`FFTW_MEASURE`, same thread count), resident input, OTFFT time / FFTW time, 3 processes:
+
+| N | real, 2 threads | 4 | 10 | DCT-II, 2 threads | 4 | 10 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 1.36 | 1.49 | 1.08 | 0.81 | 1.07 | 0.57 |
+| 65,536 | 1.35 | 1.47 | 1.48 | 0.82 | 0.84 | 0.85 |
+| 100,000 | 1.30 | 1.23 | 1.41 | 0.60 | 0.55 | 0.57 |
+| 131,072 | 1.28 | 1.14 | 1.49 | 0.81 | 0.84 | 0.92 |
+| 262,144 | 1.22 | 1.02 | 1.24 | 0.79 | 0.80 | 0.81 |
+| 524,288 | 1.26 | 1.36 | 1.56 | 0.66 | 0.80 | 0.80 |
+| 1,000,000 | 1.19 | 1.13 | 1.05 | 0.60 | 0.59 | 0.61 |
+| 1,048,576 | 1.22 | 1.09 | 1.31 | 0.70 | 0.70 | 0.76 |
+
+The real FFT is still slower than FFTW's; the best case is 262,144 with 4 threads (1.02; 1.68 on 2026-12-16).
+
+Raw results: `docs/benchmark-data/2026-12-17-apple-m4/realdit/`.
