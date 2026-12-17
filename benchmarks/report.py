@@ -22,7 +22,7 @@ import csv
 import sys
 from collections import defaultdict
 
-MAIN = ["OTFFT", "FFTW-measure", "FFTW-estimate", "PocketFFT", "KissFFT"]
+MAIN = ["OTFFT", "FFTW-measure", "FFTW-estimate", "Accelerate", "Accelerate-split", "PocketFFT", "KissFFT"]
 BACKENDS = ["OTFFT-sse2", "OTFFT-avx", "OTFFT-avx2", "OTFFT-avx512", "OTFFT"]
 
 
@@ -103,7 +103,7 @@ def table(rows, kind, category, libs, caption):
     return "\n".join(out)
 
 
-SINGLE = ("PocketFFT", "KissFFT")
+SINGLE = ("PocketFFT", "KissFFT", "Accelerate", "Accelerate-split")
 
 
 def main(paths):
@@ -116,7 +116,7 @@ def main(paths):
         if first is None:
             first = rows
         else:
-            # PocketFFT and KissFFT are single-threaded: reuse the first file's numbers
+            # these are single-threaded: reuse the first file's numbers
             def key(r):
                 return (r["library"], r["kind"], r["n"], r.get("input") or "")
 
@@ -134,7 +134,7 @@ def main(paths):
 
 
 def speed_tables(rows):
-    # OTFFT/FFTW use the requested thread count; PocketFFT/KissFFT are single-threaded
+    # OTFFT/FFTW use the requested thread count; the others (SINGLE) are single-threaded
     for kind, title in (("complex", "Complex FFT"), ("real", "Real FFT (real to complex)"),
                         ("dct", "DCT-II")):
         for cats, label in ((["pow2"], "powers of two"), (["smooth"], "smooth lengths"),
@@ -151,7 +151,7 @@ def speed_tables(rows):
 def other_tables(rows):
     # plan time (the same in every input mode: one plan serves both)
     sel = [r for r in rows if r["kind"] == "complex" and r["category"] == "pow2"
-           and r["library"] in ("OTFFT", "FFTW-measure", "FFTW-estimate", "PocketFFT", "KissFFT")]
+           and r["library"] in MAIN]
     by = defaultdict(dict)
     for r in sel:
         by[int(r["n"])][r["library"]] = float(r["plan_us"])

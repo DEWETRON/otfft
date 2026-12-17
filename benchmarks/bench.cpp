@@ -1,4 +1,4 @@
-// OTFFT benchmark: compares OTFFT with FFTW, PocketFFT and KissFFT.
+// OTFFT benchmark: compares OTFFT with FFTW, PocketFFT, KissFFT and, on Apple systems, Accelerate.
 //
 // What is timed (see docs/benchmarks.md):
 //   * one forward, unnormalised transform of a given input, plan already built
@@ -29,6 +29,10 @@
 #include <fftw3.h>
 #endif
 
+#ifdef HAVE_ACCELERATE
+#include <Accelerate/Accelerate.h>
+#endif
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -52,6 +56,9 @@
 
 #if defined(__linux__)
 #include <sys/mman.h>
+#endif
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
 #endif
 
 namespace
@@ -155,6 +162,12 @@ public:
     // The buffer of inputDoubles() values that run() reads. The harness writes the input into
     // it, the same way for every library.
     virtual double* inputBuffer() = 0;
+    // Writes the input into inputBuffer(). Only a library with a data layout of its own replaces
+    // the plain copy; the time of this call is what the column copy_ns reports.
+    virtual void load(const double* src, std::size_t count)
+    {
+        std::memcpy(inputBuffer(), src, count * sizeof(double));
+    }
     // One transform of the data in inputBuffer(). Nothing is copied into that buffer here.
     virtual void run() = 0;
     // True if run() overwrites inputBuffer() (a transform in place).
@@ -638,6 +651,162 @@ private:
 int FftwAdapter::s_threads = 1;
 #endif
 
+// ----- Accelerate (vDSP) ---------------------------------------------------
+
+#ifdef HAVE_ACCELERATE
+// vDSP transforms "split complex" data: real and imaginary parts in two arrays; of real input the
+// even and the odd elements. Two variants:
+//   Accelerate        input and output in the layout of the other libraries (interleaved complex,
+//                     plain real array, N/2 + 1 bins); run() includes the conversions
+//   Accelerate-split  vDSP's own layout on both sides; run() is the transform alone and load()
+//                     splits the input
+// Both transform in place with vDSP_DFT_ExecuteD, which Apple recommends over vDSP_fft_* and which was
+// not slower on an M4 (docs/benchmarks.md). The forward real transform gives twice the DFT; the
+// factor is taken out in result(), outside the timed part. vDSP has no double precision DCT.
+class AccelerateAdapter : public Adapter
+{
+public:
+    explicit AccelerateAdapter(bool split) : m_split(split) {}
+
+    std::string name() const override { return m_split ? "Accelerate-split" : "Accelerate"; }
+    bool supports(Kind k, std::size_t n) const override
+    {
+        if (k == Kind::DCT || n < 4)
+        {
+            return false;
+        }
+        // 2^k, and 3, 5 or 15 times 2^k with k >= 4 (vDSP.h); real lengths likewise
+        std::size_t odd = n;
+        while (odd % 2 == 0)
+        {
+            odd /= 2;
+        }
+        return odd == 1 || ((odd == 3 || odd == 5 || odd == 15) && n / odd >= 16);
+    }
+    void setup(Kind k, std::size_t n) override
+    {
+        m_kind = k;
+        m_n = n;
+        m_half = k == Kind::Real ? n / 2 : n;
+        m_work.reset(2 * m_half + kGap);
+        m_z.realp = m_work.get();
+        m_z.imagp = m_work.get() + m_half + kGap;
+        if (k == Kind::Real)
+        {
+            m_dft = vDSP_DFT_zrop_CreateSetupD(nullptr, n, vDSP_DFT_FORWARD);
+        }
+        else
+        {
+            m_dft = vDSP_DFT_zop_CreateSetupD(nullptr, n, vDSP_DFT_FORWARD);
+            m_idft = vDSP_DFT_zop_CreateSetupD(m_dft, n, vDSP_DFT_INVERSE);
+        }
+        if (!m_dft || (k != Kind::Real && !m_idft))
+        {
+            std::fprintf(stderr, "Accelerate could not plan %s n=%zu\n", kindName(k), n);
+            std::exit(2);
+        }
+        if (!m_split)
+        {
+            m_in.reset(inputDoubles(k, n));
+            m_out.reset(outputDoubles(k, n));
+        }
+    }
+    void teardown() override
+    {
+        if (m_idft)
+        {
+            vDSP_DFT_DestroySetupD(m_idft);
+        }
+        if (m_dft)
+        {
+            vDSP_DFT_DestroySetupD(m_dft);
+        }
+        m_dft = m_idft = nullptr;
+    }
+    double* inputBuffer() override { return m_split ? m_work.get() : m_in.get(); }
+    bool destroysInput() const override { return m_split; }
+    void load(const double* src, std::size_t count) override
+    {
+        if (m_split)
+        {
+            toSplit(src);
+        }
+        else
+        {
+            Adapter::load(src, count);
+        }
+    }
+    void run() override
+    {
+        if (!m_split)
+        {
+            toSplit(m_in.get());
+        }
+        transform(m_dft);
+        if (m_kind == Kind::RoundTrip)
+        {
+            transform(m_idft);
+        }
+        if (!m_split)
+        {
+            fromSplit(m_out.get());
+        }
+    }
+    void result(double* out) override
+    {
+        if (m_split)
+        {
+            fromSplit(out);
+        }
+        else
+        {
+            std::memcpy(out, m_out.get(), outputDoubles(m_kind, m_n) * sizeof(double));
+        }
+        if (m_kind == Kind::Real)
+        {
+            for (std::size_t i = 0; i < outputDoubles(m_kind, m_n); ++i)
+            {
+                out[i] *= 0.5;
+            }
+        }
+    }
+
+private:
+    // Doubles between the real and the imaginary parts. Without a gap they lie a power of two apart and
+    // vDSP was up to 1.46x slower on an M4; 1096 (8 KB + 576 bytes) was the fastest of 0, 72 and 1096.
+    static constexpr std::size_t kGap = 1096;
+
+    void toSplit(const double* src)
+    {
+        vDSP_ctozD(reinterpret_cast<const DSPDoubleComplex*>(src), 2, &m_z, 1, m_half);
+    }
+    void fromSplit(double* out)
+    {
+        vDSP_ztocD(&m_z, 1, reinterpret_cast<DSPDoubleComplex*>(out), 2, m_half);
+        if (m_kind == Kind::Real)
+        {
+            // bin N/2 is stored as the imaginary part of bin 0
+            out[m_n] = out[1];
+            out[m_n + 1] = 0.0;
+            out[1] = 0.0;
+        }
+    }
+    void transform(vDSP_DFT_SetupD plan)
+    {
+        vDSP_DFT_ExecuteD(plan, m_z.realp, m_z.imagp, m_z.realp, m_z.imagp);
+    }
+
+    bool m_split;
+    Kind m_kind = Kind::Complex;
+    std::size_t m_n = 0;
+    std::size_t m_half = 0; // number of split complex elements
+    AlignedBuf<double> m_in, m_out, m_work;
+    DSPDoubleSplitComplex m_z{nullptr, nullptr};
+    vDSP_DFT_SetupD m_dft = nullptr;
+    vDSP_DFT_SetupD m_idft = nullptr;
+};
+#endif
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
@@ -767,6 +936,10 @@ std::vector<std::unique_ptr<Adapter>> makeAdapters(const Options& o)
     a.emplace_back(new FftwAdapter("FFTW-measure", FFTW_MEASURE, true));
     a.emplace_back(new FftwAdapter("FFTW-estimate", FFTW_ESTIMATE, true));
 #endif
+#ifdef HAVE_ACCELERATE
+    a.emplace_back(new AccelerateAdapter(false));
+    a.emplace_back(new AccelerateAdapter(true));
+#endif
     a.emplace_back(new PocketAdapter());
     a.emplace_back(new KissAdapter());
 
@@ -842,6 +1015,14 @@ double compare(const std::vector<double>& got, const std::vector<double>& ref, d
 
 std::string cpuModel()
 {
+#if defined(__APPLE__)
+    char brand[128] = {};
+    std::size_t size = sizeof(brand) - 1;
+    if (sysctlbyname("machdep.cpu.brand_string", brand, &size, nullptr, 0) == 0)
+    {
+        return brand;
+    }
+#endif
     std::ifstream f("/proc/cpuinfo");
     std::string line;
     while (std::getline(f, line))
@@ -1182,7 +1363,7 @@ int main(int argc, char** argv)
 
     for (Kind kind : o.kinds)
     {
-        for (const Size& sz : sizesFor(o))
+        for (const auto& sz : sizesFor(o))
         {
             const std::size_t n = sz.n;
             if (kind != Kind::Complex && (n % 2) != 0)
@@ -1198,7 +1379,7 @@ int main(int argc, char** argv)
             AlignedBuf<double> pristine(input.size());
             const std::size_t inputBytes = input.size() * sizeof(double);
             std::memcpy(pristine.get(), input.data(), inputBytes);
-            auto fill = [&](Adapter& ad) { std::memcpy(ad.inputBuffer(), pristine.get(), inputBytes); };
+            auto fill = [&](Adapter& ad) { ad.load(pristine.get(), input.size()); };
 
             // reference result
             std::vector<double> ref(outputDoubles(kind, n));
