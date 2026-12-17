@@ -5102,3 +5102,149 @@ Real FFT:
 *   Against PocketFFT with one thread the complex FFT takes 0.34 to 0.71 of the time from N = 1,000.
 
 Raw results: `docs/benchmark-data/2026-12-16-apple-m4/` (`README.txt` lists the files).
+
+Apple M4 against Accelerate and FFTW (D89)
+------------------------------------------
+
+`otfft_bench` on an Apple M4 (4 performance and 6 efficiency cores), macOS 27.3, Apple clang 21, on mains power,
+2026-12-16. OTFFT is master `ef1111e` (NEON backend). The macOS release library was not used. FFTW is 3.3.10, built with
+`--enable-neon --enable-openmp --enable-armv8-cntvct-el0 --build=aarch64-apple-darwin`, `-O3 -mcpu=native`, and planned with
+`FFTW_MEASURE` and no time limit. Each value is the median of 3 processes, in microseconds, resident input (lower is
+better).
+
+Accelerate (vDSP) keeps real and imaginary parts in two arrays, so it is listed twice:
+
+*   `Accelerate`: the data layout of the other libraries on both sides. The time includes Apple's conversion
+    functions (`vDSP_ctozD`, `vDSP_ztocD`). This is what a program with `std::complex` data gets.
+*   `Accelerate-split`: vDSP's own layout on both sides, the transform alone.
+
+It has no double precision DCT, and of the lengths here other than powers of two it supports only 480.
+
+**Complex FFT, one thread**
+
+| N | OTFFT | FFTW | Accelerate | Accelerate-split | PocketFFT | KissFFT |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 0.049 | 0.050 | 0.080 | 0.058 | 0.512 | 0.223 |
+| 256 | 0.237 | 0.237 | 0.345 | 0.270 | 1.19 | 0.834 |
+| 480 | 0.707 | 0.555 | 1.18 | 1.04 | 1.81 | 1.82 |
+| 1,000 | 1.84 | 1.41 | – | – | 3.83 | 3.68 |
+| 1,024 | 1.21 | 1.16 | 1.65 | 1.32 | 3.62 | 3.62 |
+| 3,000 | 6.54 | 4.87 | – | – | 12.4 | 12.5 |
+| 4,096 | 6.59 | 6.53 | 8.22 | 6.42 | 16.3 | 17.4 |
+| 10,080 | 25.9 | 20.5 | – | – | 41.5 | 89.7 |
+| 16,384 | 37.9 | 38.7 | 50.5 | 39.9 | 106 | 82.6 |
+| 65,536 | 186 | 177 | 285 | 243 | 445 | 395 |
+| 100,000 | 316 | 280 | – | – | 522 | 604 |
+| 131,072 | 433 | 400 | 627 | 555 | 1,311 | 1,164 |
+| 262,144 | 827 | 839 | 1,301 | 1,151 | 2,798 | 2,139 |
+| 524,288 | 2,017 | 2,288 | 2,796 | 2,485 | 5,001 | 5,180 |
+| 1,000,000 | 4,557 | 5,080 | – | – | 6,498 | 10,533 |
+| 1,048,576 | 4,432 | 6,412 | 5,801 | 5,126 | 11,926 | 12,707 |
+| 2,097,152 | 10,865 | 12,435 | 13,863 | 12,119 | 25,747 | 44,548 |
+| 4,194,304 | 23,950 | 30,788 | 29,106 | 24,748 | 52,134 | 92,660 |
+
+**Real FFT, one thread**
+
+| N | OTFFT | FFTW | Accelerate | Accelerate-split | PocketFFT | KissFFT |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 0.036 | 0.030 | 0.063 | 0.050 | 0.487 | 0.208 |
+| 256 | 0.190 | 0.166 | 0.223 | 0.185 | 0.842 | 0.703 |
+| 480 | 0.407 | 0.328 | 0.652 | 0.583 | 1.36 | 0.961 |
+| 1,000 | 0.985 | 0.842 | – | – | 2.60 | 1.95 |
+| 1,024 | 0.754 | 0.707 | 0.973 | 0.825 | 2.47 | 2.76 |
+| 3,000 | 3.45 | 2.75 | – | – | 7.29 | 6.47 |
+| 4,096 | 3.56 | 3.45 | 4.69 | 3.85 | 9.86 | 12.7 |
+| 10,080 | 14.6 | 11.2 | – | – | 35.9 | 47.0 |
+| 16,384 | 23.1 | 18.4 | 23.7 | 18.8 | 51.4 | 59.2 |
+| 65,536 | 127 | 92.5 | 141 | 123 | 224 | 276 |
+| 100,000 | 194 | 149 | – | – | 344 | 302 |
+| 131,072 | 266 | 198 | 311 | 274 | 542 | 436 |
+| 262,144 | 685 | 427 | 682 | 615 | 1,011 | 1,224 |
+| 524,288 | 1,132 | 906 | 1,430 | 1,262 | 2,380 | 2,301 |
+| 1,000,000 | 2,325 | 1,822 | – | – | 3,797 | 3,995 |
+| 1,048,576 | 2,710 | 1,965 | 3,042 | 2,723 | 4,668 | 5,763 |
+| 2,097,152 | 6,280 | 4,897 | 6,304 | 5,598 | 11,883 | 13,913 |
+| 4,194,304 | 14,230 | 13,152 | 14,936 | 13,096 | 24,143 | 46,865 |
+
+**DCT-II, one thread**
+
+| N | OTFFT | FFTW | PocketFFT |
+| ---: | ---: | ---: | ---: |
+| 64 | 0.062 | 0.078 | 0.683 |
+| 256 | 0.291 | 0.326 | 1.29 |
+| 480 | 0.595 | 0.665 | 2.07 |
+| 1,000 | 1.37 | 1.55 | 3.87 |
+| 1,024 | 1.18 | 1.42 | 3.76 |
+| 3,000 | 5.11 | 5.24 | 11.0 |
+| 4,096 | 5.75 | 6.99 | 13.6 |
+| 10,080 | 20.4 | 24.5 | 51.0 |
+| 16,384 | 31.6 | 42.3 | 65.4 |
+| 65,536 | 160 | 211 | 287 |
+| 100,000 | 247 | 374 | 426 |
+| 131,072 | 408 | 439 | 682 |
+| 262,144 | 778 | 889 | 1,333 |
+| 524,288 | 1,427 | 2,229 | 2,694 |
+| 1,000,000 | 3,055 | 4,957 | 4,611 |
+| 1,048,576 | 3,809 | 4,691 | 5,450 |
+| 2,097,152 | 8,647 | 10,589 | 13,121 |
+| 4,194,304 | 19,038 | 23,548 | 28,865 |
+
+**Complex FFT, several threads**: OTFFT's time, and OTFFT time / time of the other library (below 1: OTFFT is faster).
+FFTW uses the same number of threads, Accelerate always one.
+
+| N | OTFFT, 4 thr. | / FFTW | / Accelerate | OTFFT, 10 thr. | / FFTW | / Accelerate |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 55.0 | 1.28 | 0.43 | 92.3 | 1.13 | 0.72 |
+| 65,536 | 123 | 1.65 | 0.43 | 162 | 1.66 | 0.57 |
+| 100,000 | 173 | 1.71 | – | 232 | 1.86 | – |
+| 131,072 | 199 | 1.41 | 0.32 | 248 | 1.44 | 0.40 |
+| 262,144 | 335 | 1.16 | 0.26 | 453 | 1.49 | 0.35 |
+| 524,288 | 816 | 1.14 | 0.29 | 930 | 1.24 | 0.33 |
+| 1,000,000 | 1,939 | 1.12 | – | 1,580 | 1.20 | – |
+| 1,048,576 | 2,446 | 1.11 | 0.42 | 2,131 | 0.93 | 0.37 |
+| 2,097,152 | 6,132 | 1.46 | 0.44 | 4,524 | 1.06 | 0.33 |
+| 4,194,304 | 15,842 | 1.62 | 0.54 | 9,845 | 0.95 | 0.34 |
+
+**Real FFT and DCT-II, several threads**: OTFFT time / time of the other library.
+
+| N | real, 4 thr.: / FFTW | / Accelerate | real, 10 thr.: / FFTW | / Accelerate | DCT, 4 thr.: / FFTW | DCT, 10 thr.: / FFTW |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 1.33 | 0.93 | 1.00 | 0.93 | 0.96 | 0.52 |
+| 65,536 | 1.58 | 0.63 | 1.52 | 0.88 | 1.02 | 0.89 |
+| 100,000 | 1.41 | – | 1.74 | – | 0.60 | 0.65 |
+| 131,072 | 1.80 | 0.59 | 1.46 | 0.59 | 1.09 | 0.97 |
+| 262,144 | 1.68 | 0.48 | 1.59 | 0.56 | 1.03 | 1.00 |
+| 524,288 | 1.50 | 0.42 | 1.63 | 0.52 | 0.82 | 0.84 |
+| 1,000,000 | 1.31 | – | 1.09 | – | 0.63 | 0.61 |
+| 1,048,576 | 1.17 | 0.38 | 1.30 | 0.46 | 0.69 | 0.78 |
+| 2,097,152 | 1.37 | 0.57 | 0.98 | 0.43 | 0.93 | 0.77 |
+| 4,194,304 | 1.67 | 0.57 | 1.15 | 0.40 | 1.03 | 0.81 |
+
+*   **Accelerate, one thread.** With interleaved complex data OTFFT takes 0.61 to 0.84 of its time (powers of two from 64
+    to 2^22, geometric mean 0.73). Against the transform alone it is 0.72 to 1.16 (mean 0.89); Accelerate is faster there at 4,096
+    and 8,192. Real FFT: 0.58 to 1.00 (mean 0.84), and 0.73 to 1.23 (mean 0.99) against the transform alone, so
+    the two are equally fast on average.
+*   **Accelerate, threads.** vDSP ran on one thread (process CPU time equal to the wall time; checked for the complex FFT
+    at every second power of two from 2^6 to 2^24). OTFFT with 4 threads takes 0.26 to 0.54 of its time for the complex FFT from 2^15.
+*   **FFTW, one thread.** Complex powers of two: 0.69 to 1.11 (mean 0.98); OTFFT is faster from 2^19. **The real FFT is slower
+    than FFTW's**: mean 1.20, and 1.08 to 1.60 from 2^15. The DCT-II is faster at every length (0.64 to 0.93 for
+    powers of two). The smooth lengths from 480 to 100,000 are slower (complex 1.13 to 1.34), complex primes faster (0.81 to 0.93).
+*   **FFTW, 4 and 10 threads.** From 2^15 FFTW is faster at most lengths: complex mean 1.34 with 4 threads and 1.21 with
+    10, real 1.50 and 1.30. The DCT-II is 0.94 and 0.81, OTFFT faster. For short lengths (complex from 256 to 8,192) FFTW's
+    planner chose threaded plans that take 15 us or more with 4 threads and 55 us or more with 10, where one thread needs 0.24 to 16 us;
+    OTFFT stays on one thread there. A caller of FFTW would plan those lengths with one thread.
+*   **PocketFFT and KissFFT.** For the complex FFT from N = 1,000, PocketFFT takes 1.4 to 3.4 times and KissFFT 1.9 to 4.1 times
+    as long as OTFFT (powers of two and smooth lengths).
+*   **Planning.** FFTW took up to 39 s for one plan (DCT of 1,000,000), OTFFT at most 16 ms.
+
+**How Accelerate was called.** In place, with `vDSP_DFT_ExecuteD`, which Apple's header recommends. Compared with
+`vDSP_fft_ziptD` and `vDSP_fft_zriptD` on powers of two from 2^6 it took 0.98 to 1.05 (complex) and 0.94 to 1.02 (real) of the time.
+The distance between the two arrays matters: with none, so that they lie a power of two apart, it was up to 1.46x
+slower than with 8 KB + 576 bytes (the fastest of the three distances tried), which the benchmark uses.
+
+**Limits.** One machine, 3 processes; other programs were running (load average 2 to 5). In 95 of the 2,250 cases
+(both input modes) the slowest process took over 1.1 times as long as the fastest, at most 1.35 (real FFT of
+131,072). FFTW was built by hand, not the Homebrew package. The inverse transforms were checked but not timed. The
+forward real FFT of vDSP gives twice the DFT; the benchmark takes the factor out outside the timed part.
+
+Raw results: `docs/benchmark-data/2026-12-16-apple-m4/libraries/`.

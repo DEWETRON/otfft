@@ -1939,3 +1939,17 @@ D88: the OpenMP runtime is a stated requirement, and the thread thresholds are m
     whether any start.
 *   **Revisit when:** a client needs a library that loads without OpenMP (then a build without OpenMP, which the
     library has no option for today, as a second asset), or the thresholds are tuned for other CPUs.
+
+D89: Accelerate is in the benchmark, in two variants
+----------------------------------------------------
+*   **What:** on Apple systems `otfft_bench` also runs Apple's Accelerate (vDSP): `Accelerate` with the data layout of
+    the other libraries, conversions timed, and `Accelerate-split` with vDSP's own layout, the transform alone. An adapter can
+    now replace the copy of the input (`load()`), which `Accelerate-split` uses to split it. CMake also finds FFTW without
+    pkg-config (`CMAKE_PREFIX_PATH`). Adds to D37; results for the Apple M4 in `docs/benchmarks.md`.
+*   **Why:** every Mac has Accelerate, so it is what OTFFT has to be compared with there. One variant alone would mislead:
+    with the conversions it is the cost for interleaved data, without them the speed of the transform.
+*   **Rejected:** only the interleaved interface of vDSP (`vDSP_DFT_Interleaved_*`): no setup for the powers of two tried from 2^14,
+    and slower than the split one; timing the factor 1/2 of the real transform (callers fold it into
+    their own scale); Accelerate in the library itself (OTFFT is the thing measured).
+*   **Limit:** forward and round trip only, double precision. The array distance was chosen among three on one CPU.
+*   **Revisit when:** vDSP gets a double precision DCT or threads.
