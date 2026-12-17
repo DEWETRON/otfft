@@ -13,13 +13,17 @@
 #else
 #include <xmmintrin.h>
 #endif
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_IX86))
+#include <intrin.h>
+#endif
 
 namespace OTFFT
 {
 namespace test
 {
     // False if the CPU cannot run the AVX-512 backend: tests that call its classes directly (not through
-    // the dispatcher, which checks the CPU) must skip them there. True with a compiler without the builtin.
+    // the dispatcher, which checks the CPU) must skip them there. MSVC has no __builtin_cpu_supports and
+    // asks CPUID and XCR0, as the dispatcher in otfft.cpp does.
     inline bool runsAvx512()
     {
 #if defined(__aarch64__) || defined(_M_ARM64)
@@ -28,8 +32,20 @@ namespace test
         __builtin_cpu_init();
         return __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512dq") &&
                __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+#elif defined(_MSC_VER)
+        int info[4];
+        __cpuid(info, 0);
+        if (info[0] < 7) return false;
+        __cpuid(info, 1);
+        const int fma_xsave_osxsave_avx = 0x1C001000;
+        if ((info[2] & fma_xsave_osxsave_avx) != fma_xsave_osxsave_avx) return false;
+        // the operating system saves the SSE, AVX, opmask and ZMM registers
+        if ((_xgetbv(0) & 0xE6) != 0xE6) return false;
+        __cpuidex(info, 7, 0);
+        const unsigned avx2_f_dq_vl = 0x80030020u;
+        return (static_cast<unsigned>(info[1]) & avx2_f_dq_vl) == avx2_f_dq_vl;
 #else
-        return true;
+        return false;
 #endif
     }
 
