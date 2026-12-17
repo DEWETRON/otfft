@@ -215,7 +215,7 @@ Rules
     `VALGRIND_MEM_LEAK_DETECTION`, which CI does not set.)
 *   **CFFT-30** `[done]` The NEON backend follows the rules of the SSE2 backend wherever this file or `real.md`
     tells the backends apart, except for the choice of the algorithm (CFFT-31) and the distance of the work buffer
-    (CFFT-16): the scalar passes of the mixed radix code (CFFT-14), and no RealDIT (RFFT-11). It has no non-temporal
+    (CFFT-16): the scalar passes of the mixed radix code (CFFT-14), and RealDIT by a rule of its own (RFFT-17). It has no non-temporal
     stores: TwoPhase, TwoPhaseMixed and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28),
     with the same result. (D82, D83.) (`otfft_twophase_test: TestTwoPhaseStreamedStores`; `otfft_twophasemixed_test:
     TestTwoPhaseMixedStreamedWorkRule`; `otfft_realdit_test: TestRealDitDefaultRule`)

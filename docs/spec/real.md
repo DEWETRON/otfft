@@ -93,6 +93,12 @@ Rules
     threads. All forward and inverse functions and the DCT use it. At other lengths and with the other backends the work
     area is the free half of the spectrum array. The results match the complex FFT on both sides of the rule, with the
     spectrum array at any place of a page (D90). (`otfft_placement_test: TestRealOwnWorkRule, TestRealFftAtPageOffsets`)
+*   **RFFT-17** `[done]` With the NEON backend and several OpenMP threads at plan time, the forward functions use the method of
+    RFFT-11 for N a multiple of 32: 2 threads N = 48,000 to 2,000,000; 3 to 5 threads 48,000 to 1,000,000; 6 or more
+    90,000 to 400,000. Multiples of 2048 end at 400,000 with any thread count and start at 150,000 with 6 or more. The inverse
+    functions keep the inner complex FFT. A plan gives the same spectrum if the thread count changes later, also with more
+    threads than it was made for. Every bin of the four forward functions matches the complex FFT of the same data (D91).
+    (`otfft_realdit_test: TestRealDitNeonRule, TestRealDitThreadedWholeSpectrum`)
 
 Seen in upstream
 ----------------
@@ -107,6 +113,7 @@ Decided
 *   D66: the forward split takes two values of k at once from N = 64.
 *   D67: the inner FFT reads the input itself from N = 32 below 2^15.
 *   D90: a work buffer of its own for the inner FFT with the NEON backend.
+*   D91: the one-pass forward transform with the NEON backend and several threads.
 
 Questions
 ---------
