@@ -428,14 +428,17 @@ namespace OTFFT_NAMESPACE
 #endif
     }
 
-    complex_t* FFT::workFor(complex_vector x) const noexcept
+    // The place in buffer whose distance to x is WORK_OFFSET_BYTES modulo PAGE_BYTES
+    static complex_t* placeWork(complex_t* buffer, const complex_t* x) noexcept
     {
         const std::uintptr_t want = (reinterpret_cast<std::uintptr_t>(x) + WORK_OFFSET_BYTES) & (PAGE_BYTES - 1);
-        const std::uintptr_t have = reinterpret_cast<std::uintptr_t>(y) & (PAGE_BYTES - 1);
+        const std::uintptr_t have = reinterpret_cast<std::uintptr_t>(buffer) & (PAGE_BYTES - 1);
         // a multiple of 32 bytes keeps the alignment of the work buffer; at most PAGE_BYTES - 32
         const std::uintptr_t shift = ((want - have) & (PAGE_BYTES - 1)) & ~static_cast<std::uintptr_t>(31);
-        return reinterpret_cast<complex_t*>(reinterpret_cast<char*>(y) + shift);
+        return reinterpret_cast<complex_t*>(reinterpret_cast<char*>(buffer) + shift);
     }
+
+    complex_t* FFT::workFor(complex_vector x) const noexcept { return placeWork(y, x); }
 
     FFT::FFT() noexcept : fft(), work(), y(0), bluestein() {}
 
@@ -514,9 +517,9 @@ namespace OTFFT_NAMESPACE
     *  Real FFT
     ******************************************************************************/
 
-    RFFT::RFFT() noexcept : N(0), parallelSplit(false), fft(), weight(), U(0) {}
+    RFFT::RFFT() noexcept : N(0), parallelSplit(false), fft(), weight(), U(0), work(), ownWork(false) {}
 
-    RFFT::RFFT(int n) : N(0), parallelSplit(false), fft(), weight(), U(0)
+    RFFT::RFFT(int n) : N(0), parallelSplit(false), fft(), weight(), U(0), work(), ownWork(false)
     {
         setup(n);
     }
@@ -524,6 +527,7 @@ namespace OTFFT_NAMESPACE
     RFFT::~RFFT()
     {
         weight.destroy();
+        work.destroy();
     }
 
     namespace
@@ -679,6 +683,30 @@ namespace OTFFT_NAMESPACE
         }
     }
 
+    // Whether a real FFT plan of length n made now gives its inner complex FFT a work buffer of its own (D90);
+    // checked by unit_tests/otfft_placement_test.cpp. Without one, data and work area are the two halves of
+    // the spectrum array, 8n bytes apart: if that is a multiple of PAGE_BYTES it is the slow distance 0 of
+    // D83. Below 2^14 the old layout wins (less memory in the L1 cache), and at 2^20 with more than 2 threads
+    // (measured with 4, 8 and 10).
+    bool realOwnWork(int n) noexcept
+    {
+#ifdef USE_NEON
+        if (n < (1 << 14) || n % static_cast<int>(PAGE_BYTES / 8) != 0) return false;
+#ifdef _OPENMP
+        if (n >= (1 << 20) && omp_get_max_threads() > 2) return false;
+#endif
+        return true;
+#else
+        (void)n;
+        return false;
+#endif
+    }
+
+    complex_t* RFFT::innerWork(complex_vector s) const noexcept
+    {
+        return ownWork ? placeWork(&work, s + N/2) : static_cast<complex_t*>(s);
+    }
+
     void RFFT::setup(int n)
     {
         assert(n <= 1 || (n & 1) == 0);
@@ -686,6 +714,9 @@ namespace OTFFT_NAMESPACE
         N = n;
         for (log_N = 0; n > 1; n >>= 1) log_N++;
         fft.setup(N/2, true);
+        ownWork = realOwnWork(N);
+        if (ownWork) work.setup(N/2 + static_cast<int>(PAGE_BYTES / sizeof(complex_t)));
+        else work.destroy();
         // The forward functions use the decimation in time with one thread at 2^20 to 2^22 (D50); the
         // inverse ones keep the inner FFT and the split below.
         dit.reset();
@@ -805,7 +836,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        inner(x, z, y);
+        inner(x, z, innerWork(y));
         y[0] = (z[0].Re + z[0].Im) / N;
         z[0] = (z[0].Re - z[0].Im) / N;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
@@ -828,7 +859,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        inner(x, z, y);
+        inner(x, z, innerWork(y));
         y[0] = z[0].Re + z[0].Im;
         z[0] = z[0].Re - z[0].Im;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
@@ -853,7 +884,7 @@ namespace OTFFT_NAMESPACE
         const int Nh = N/2;
         const int Nq = N/4;
         complex_vector z = y + Nh;
-        inner(x, z, y);
+        inner(x, z, innerWork(y));
         y[0] = (z[0].Re + z[0].Im) / sN;
         z[0] = (z[0].Re - z[0].Im) / sN;
         // The split writes the mirrored half too (D44): y[N-k] and y[Nh+k] are z[Nh-k] and z[k], which this
@@ -883,18 +914,18 @@ namespace OTFFT_NAMESPACE
             // below 64 the scalar code, as in the forward split (D66, D71)
             if (N < SPLIT_PAIRS_MIN) {
                 invSplitScalar<true>(0, N, x, U, cmplx(2.0, 2.0));
-                fft.inv0(z, x);
+                fft.inv0(z, innerWork(x));
                 copyOutputSmall(z, y, Nh);
             }
             else {
                 splitInverse<true, false>(N, x, U, 2.0);
-                fft.inv0(z, x);
+                fft.inv0(z, innerWork(x));
                 copyOutput<false>(Nh, z, y);
             }
         }
         else {
             splitInverse<true, true>(N, x, U, 2.0);
-            fft.inv0(z, x);
+            fft.inv0(z, innerWork(x));
             copyOutput<true>(Nh, z, y);
         }
     }
@@ -915,18 +946,18 @@ namespace OTFFT_NAMESPACE
             // below 64 the scalar code, as in the forward split (D66, D71)
             if (N < SPLIT_PAIRS_MIN) {
                 invSplitScalar<true>(0, N, x, U, cmplx(s2dsN, s2dsN));
-                fft.inv0(z, x);
+                fft.inv0(z, innerWork(x));
                 copyOutputSmall(z, y, Nh);
             }
             else {
                 splitInverse<true, false>(N, x, U, s2dsN);
-                fft.inv0(z, x);
+                fft.inv0(z, innerWork(x));
                 copyOutput<false>(Nh, z, y);
             }
         }
         else {
             splitInverse<true, true>(N, x, U, s2dsN);
-            fft.inv0(z, x);
+            fft.inv0(z, innerWork(x));
             copyOutput<true>(Nh, z, y);
         }
     }
@@ -941,18 +972,18 @@ namespace OTFFT_NAMESPACE
             // below 64 the scalar code, as in the forward split (D66, D71)
             if (N < SPLIT_PAIRS_MIN) {
                 invSplitScalar<false>(0, N, x, U, cmplx(1.0, 1.0));
-                fft.invn(z, x);
+                fft.invn(z, innerWork(x));
                 copyOutputSmall(z, y, Nh);
             }
             else {
                 splitInverse<false, false>(N, x, U, 1.0);
-                fft.invn(z, x);
+                fft.invn(z, innerWork(x));
                 copyOutput<false>(Nh, z, y);
             }
         }
         else {
             splitInverse<false, true>(N, x, U, 1.0);
-            fft.invn(z, x);
+            fft.invn(z, innerWork(x));
             copyOutput<true>(Nh, z, y);
         }
     }

@@ -88,6 +88,11 @@ Rules
     30 to 34, 62 to 70, 98 and 128 (with and without a k left over), 480, 1,002, 1,024, 10,080 and 2^16, and
     for 2^20 (the threaded loops) with 1 and 4 threads (D71). (`otfft_omp_threshold_test:
     TestRealFftInverseSplitPairs`)
+*   **RFFT-16** `[done]` With the NEON backend, a plan for N from 2^14 that is a multiple of 2048 gives the complex FFT
+    inside a work buffer of its own (N/2 values plus 16 KB), placed as in CFFT-16; from 2^20 only if it is made with 1 or 2
+    threads. All forward and inverse functions and the DCT use it. At other lengths and with the other backends the work
+    area is the free half of the spectrum array. The results match the complex FFT on both sides of the rule, with the
+    spectrum array at any place of a page (D90). (`otfft_placement_test: TestRealOwnWorkRule, TestRealFftAtPageOffsets`)
 
 Seen in upstream
 ----------------
@@ -101,6 +106,7 @@ Decided
 *   D54: N = 2 works.
 *   D66: the forward split takes two values of k at once from N = 64.
 *   D67: the inner FFT reads the input itself from N = 32 below 2^15.
+*   D90: a work buffer of its own for the inner FFT with the NEON backend.
 
 Questions
 ---------

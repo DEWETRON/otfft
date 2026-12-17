@@ -1953,3 +1953,21 @@ D89: Accelerate is in the benchmark, in two variants
     their own scale); Accelerate in the library itself (OTFFT is the thing measured).
 *   **Limit:** forward and round trip only, double precision. The array distance was chosen among three on one CPU.
 *   **Revisit when:** vDSP gets a double precision DCT or threads.
+
+D90: with the NEON backend the FFT inside the real FFT gets a work buffer of its own
+------------------------------------------------------------------------------------
+*   **What:** for N from 2^14 that are a multiple of 2048, and from 2^20 only with 1 or 2 threads, an `RFFT` plan allocates N/2
+    values plus 16 KB as the work area of its complex FFT, 9920 bytes from the data modulo 16 KB (D83). Forward and inverse
+    functions use it, and so does the DCT. Other lengths and backends are unchanged. Spec RFFT-16.
+*   **Why:** the data and the work area were the two halves of the spectrum array, 8N bytes apart, which for these N is the slow
+    distance 0 of D83. On an Apple M4 with one thread the real FFT takes 0.90 of the time on average (0.79 at 2^18), the DCT
+    0.94; with 4 to 10 threads 0.95 to 0.98. Data: `docs/benchmarks.md`, "NEON: a work buffer of its own for the FFT inside
+    the real FFT (D90)".
+*   **Rejected:** the buffer at every length (1.06x slower at 4,096, up to 1.1x at 1,000,000 and 2^20 with 4 or more threads);
+    the data in a buffer too; `RealDIT` (D50) on NEON with one thread (its combining pass costs more than it saves).
+*   **Limit:** one CPU. A plan holds about 8N bytes more. One real FFT plan used by several threads at the same time, which
+    was never allowed, used to give right results with this backend at these lengths and now gives wrong ones. From 2^20 the rule was measured with 1, 2, 4, 8 and 10
+    threads, not 3. The x86 backends have the same distance modulo 4 KB for every N that is a multiple of 512; not measured.
+    The real FFT is still slower than FFTW's from 2^13 (1.07x to 1.27x).
+*   **Revisit when:** `RealDIT` on NEON is added for several threads (a prototype took 0.64 to 0.75 of the time at 2^16 to
+    2^18 with 4), another Apple CPU is measured, or the x86 backends are measured.

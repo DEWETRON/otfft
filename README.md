@@ -242,21 +242,21 @@ data in the cache, equivalent MFLOPS (higher is better):
 On 2026-11-24, before the performance work of 2026-12, the same machine gave OTFFT 42,646, 25,566, 13,639 and 6,280
 MFLOPS at these lengths: up to twice as fast now (2.1x at 2^20).
 
-On an Apple M4 (macOS 27.3, NEON backend, 2026-12-16), one thread, data in the cache, OTFFT time / time of Apple's
+On an Apple M4 (macOS 27.3, NEON backend, 2026-12-16; real FFT and DCT 2026-12-17), one thread, data in the cache, OTFFT time / time of Apple's
 Accelerate and of FFTW 3.3.10 (`FFTW_MEASURE`, built with NEON):
 
 | N | complex / Accelerate | complex / FFTW | real / Accelerate | real / FFTW | DCT-II / FFTW |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,024 | 0.73 | 1.04 | 0.77 | 1.07 | 0.83 |
-| 4,096 | 0.80 | 1.01 | 0.76 | 1.03 | 0.82 |
-| 16,384 | 0.75 | 0.98 | 0.97 | 1.25 | 0.75 |
-| 65,536 | 0.65 | 1.05 | 0.90 | 1.37 | 0.76 |
-| 262,144 | 0.64 | 0.99 | 1.00 | 1.60 | 0.88 |
-| 1,048,576 | 0.76 | 0.69 | 0.89 | 1.38 | 0.81 |
-| 4,194,304 | 0.82 | 0.78 | 0.95 | 1.08 | 0.81 |
+| 1,024 | 0.73 | 1.04 | 0.78 | 1.01 | 0.80 |
+| 4,096 | 0.80 | 1.01 | 0.76 | 0.99 | 0.74 |
+| 16,384 | 0.75 | 0.98 | 0.91 | 1.19 | 0.74 |
+| 65,536 | 0.65 | 1.05 | 0.83 | 1.27 | 0.72 |
+| 262,144 | 0.64 | 0.99 | 0.78 | 1.26 | 0.75 |
+| 1,048,576 | 0.76 | 0.69 | 0.79 | 1.24 | 0.75 |
+| 4,194,304 | 0.82 | 0.78 | 0.95 | 1.07 | 0.79 |
 
 * **Accelerate** is measured with interleaved complex data, as OTFFT takes it, so its time includes the conversion to its own
-  layout. Without the conversion the complex FFT is 0.72 to 1.16 and the real FFT equal on average. Accelerate
+  layout. Without the conversion the complex FFT is 0.72 to 1.16 and the real FFT 0.81 to 1.16. Accelerate
   uses one thread; with 4 threads OTFFT's complex FFT takes 0.26 to 0.54 of its time from 2^15.
 * **FFTW** is faster for the real FFT at most lengths, and with 4 threads for the complex FFT from 2^14 (1.1x to 1.7x).
 * Details: [docs/benchmarks.md](docs/benchmarks.md#apple-m4-against-accelerate-and-fftw-d89).

@@ -122,12 +122,17 @@ private:
     static const int OMP_THRESHOLD_W = 1<<16;
 
     void inner(const_double_vector x, complex_vector z, complex_vector y) const noexcept;
+    // The work area of the inner FFT, whose data is the upper half of the spectrum array s: the lower
+    // half of s, or the plan's own buffer at a fixed distance from the data (D90).
+    complex_t* innerWork(complex_vector s) const noexcept;
 
     int N;
     bool parallelSplit; // the split of the forward functions runs on all threads (D44)
     FFT0 fft;
     simd_array<complex_t> weight;
     complex_t* U;
+    simd_array<complex_t> work;     // the work buffer of the inner FFT if ownWork (D90)
+    bool ownWork;
     std::unique_ptr<RealDIT> dit;   // set: the forward functions use it (D50)
 };
 

@@ -1,0 +1,9 @@
+Real FFT with the NEON backend on an Apple M4, macOS 27.3, Apple clang 21, 2026-12-17 (D90).
+docs/benchmarks.md, "NEON: a work buffer of its own for the FFT inside the real FFT (D90)".
+
+ab/             summaries of benchmarks/ab.py, master 6b2e943 (base) against the branch (new), T threads, 5 processes
+fftw/           otfft_bench of the branch with FFTW 3.3.10 and Accelerate, one thread, 3 processes
+inverse/        probe.cpp and times.txt: "variant-threads-process kind threads N median_us"; new = buffer on at every length
+                from 4096, before the rule was set
+prototypes.txt  ratios to master of other layouts (v1: the one used) and of RealDIT ported to NEON (dit; _p: padding,
+                _yw: work area in the output)

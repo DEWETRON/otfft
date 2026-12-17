@@ -12,6 +12,17 @@
 #include <cstdint>
 #include <vector>
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+#ifdef OTFFT_WITH_SSE2
+namespace OTFFT_SSE2 { bool realOwnWork(int n) noexcept; }
+#endif
+#ifdef OTFFT_WITH_NEON
+namespace OTFFT_NEON { bool realOwnWork(int n) noexcept; }
+#endif
+
 namespace
 {
 #ifdef OTFFT_WITH_NEON
@@ -122,6 +133,103 @@ TEST_CASE("TestRealFftAndDctAtEveryPageOffset")
         for (int i = 0; i < n; ++i) d = std::max(d, std::fabs(x[i] - reference[static_cast<std::size_t>(i)]));
         CHECK(d < 1e-9);
     }
+}
+
+// The complex FFT inside the real FFT has a work buffer of its own with the NEON backend for some lengths
+// (D90, RFFT-16): the rule, per thread count.
+TEST_CASE("TestRealOwnWorkRule")
+{
+#ifdef OTFFT_WITH_SSE2
+    for (int n : {1 << 14, 1 << 18, 1 << 20}) CHECK_FALSE(OTFFT_SSE2::realOwnWork(n));
+#endif
+#ifdef OTFFT_WITH_NEON
+#ifdef _OPENMP
+    const int saved = omp_get_max_threads();
+    for (int threads : {1, 2, 4, 10})
+    {
+        omp_set_num_threads(threads);
+        CAPTURE(threads);
+        CHECK(OTFFT_NEON::realOwnWork(1 << 20) == (threads <= 2));
+        CHECK(OTFFT_NEON::realOwnWork(1 << 22) == (threads <= 2));
+#endif
+        for (int n : {1 << 14, 1 << 18, 1 << 19, 49152, 196608}) { CAPTURE(n); CHECK(OTFFT_NEON::realOwnWork(n)); }
+        for (int n : {2, 4096, 8192, 24000, 100000, 1000000}) { CAPTURE(n); CHECK_FALSE(OTFFT_NEON::realOwnWork(n)); }
+#ifdef _OPENMP
+    }
+    omp_set_num_threads(saved);
+#endif
+#endif
+}
+
+// The four forward and the four inverse functions of the real FFT against the complex FFT, at lengths on both
+// sides of that rule and with the spectrum array at several places of a page.
+TEST_CASE("TestRealFftAtPageOffsets")
+{
+#ifdef _OPENMP
+    const int saved = omp_get_max_threads();
+    for (int threads : {1, 4})
+    {
+        omp_set_num_threads(threads);
+        CAPTURE(threads);
+#endif
+        for (int n : {8192, 16384, 24000, 49152, 65536, 1 << 20})
+        {
+            CAPTURE(n);
+            const std::size_t size = static_cast<std::size_t>(n);
+            std::vector<double> input(size), output(size);
+            std::vector<OTFFT::complex_t> reference(size);
+            for (int i = 0; i < n; ++i)
+            {
+                input[static_cast<std::size_t>(i)] = ((i * 7) % 11) - 5.0 + 0.25 * ((i * 3) % 5);
+                reference[static_cast<std::size_t>(i)] = OTFFT::complex_t(input[static_cast<std::size_t>(i)], 0.0);
+            }
+            OTFFT::Factory::createComplexFFT(n)->fwd0(OTFFT::complex_vector{reference.data()});
+            double largest = 0;
+            for (const auto& z : reference) largest = std::max(largest, std::max(std::fabs(z.Re), std::fabs(z.Im)));
+
+            auto rfft = OTFFT::Factory::createRealFFT(n);
+            Block block(size * sizeof(OTFFT::complex_t));
+            const double root = std::sqrt(static_cast<double>(n));
+            for (std::size_t offset : {std::size_t(0), std::size_t(16), std::size_t(1728), PAGE / 2, PAGE - 32})
+            {
+                CAPTURE(offset);
+                auto* const p = reinterpret_cast<OTFFT::complex_t*>(block.at(offset));
+                OTFFT::complex_vector y{p};
+                for (int function = 0; function < 4; ++function)
+                {
+                    CAPTURE(function);
+                    double scale = 1.0;
+                    switch (function)
+                    {
+                    case 0: rfft->fwd(input.data(), y);  scale = 1.0 / n; break;
+                    case 1: rfft->fwd0(input.data(), y); break;
+                    case 2: rfft->fwdu(input.data(), y); scale = 1.0 / root; break;
+                    default: rfft->fwdn(input.data(), y); scale = 1.0 / n; break;
+                    }
+                    double worst = 0;
+                    for (std::size_t k = 0; k < size; ++k)
+                    {
+                        worst = std::max(worst, std::max(std::fabs(p[k].Re - scale * reference[k].Re),
+                                                         std::fabs(p[k].Im - scale * reference[k].Im)));
+                    }
+                    CHECK(worst < 1e-13 * scale * largest);
+                    switch (function)
+                    {
+                    case 0: rfft->inv(y, output.data()); break;
+                    case 1: rfft->invn(y, output.data()); break;
+                    case 2: rfft->invu(y, output.data()); break;
+                    default: rfft->inv0(y, output.data()); break;
+                    }
+                    double error = 0;
+                    for (std::size_t i = 0; i < size; ++i) error = std::max(error, std::fabs(output[i] - input[i]));
+                    CHECK(error < 1e-11);
+                }
+            }
+        }
+#ifdef _OPENMP
+    }
+    omp_set_num_threads(saved);
+#endif
 }
 
 }

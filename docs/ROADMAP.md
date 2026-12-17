@@ -195,7 +195,8 @@ Milestone 2: Platforms
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
     target architecture). Done (D82, spec FAC-16, BLD-16, CFFT-30): the NEON backend on macOS and its CI job.
     Done (D83, spec CFFT-16, CFFT-31): algorithm tables and buffer distance measured on an Apple M4.
-    Done (D85): the C interface and the macOS release target. Still open: Linux AArch64.
+    Done (D85): the C interface and the macOS release target. Done (D90, spec RFFT-16): a work buffer for the FFT inside the
+    real FFT. Still open: Linux AArch64; `RealDIT` on NEON for several threads.
 
 Notes
 -----
