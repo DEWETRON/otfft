@@ -11,3 +11,12 @@ realdit/        the one-pass real FFT with several threads (D91), docs/benchmark
                 threads (D91)": ab-tT.csv: summaries of ab.py, master 3aa2424 (base) against the branch (new), final rule;
                 variants.txt: buf and dir at every length against master, printed by probe.cpp; rule.txt: master against
                 the branch with the first rule (it still had 131,072 with 6 or more threads); fftw/: otfft_bench, first rule
+threaded-fft/   the TwoPhase of the NEON backend (D92), docs/benchmarks.md, "NEON: a two-phase FFT of its own for several
+                threads (D92)": ab-tT.csv: summaries of ab.py, master b38da1f (base) against the branch (new), T threads, 5
+                processes; first-rule-tT.csv: the same before RealDIT and the work buffer were changed (nodit: without
+                RealDIT); workbuffer-tT.csv: the work buffer of D90 as in D90 (base), at every length (new) and never
+                (nodit), 4 processes; roundtrip-tT.csv: complex FFT and inverse (nodit: with the buffer rule of D90);
+                inverse.txt: real FFT and DCT, "version-threads-process kind threads N median_us" (base, final: buffer rule
+                of D90, fin2: the branch); fftw/: otfft_bench of the branch, T threads, process P; sweep.txt: splits m
+                (log2 M), strips c and thread caps of the prototype (sweep.cpp, proto.h), "log2N threads variant median
+                min" in us, two runs; first-prototype.txt: tw0/tw1 full/split factor table, st/dyn static/dynamic strips

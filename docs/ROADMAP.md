@@ -196,7 +196,8 @@ Milestone 2: Platforms
     target architecture). Done (D82, spec FAC-16, BLD-16, CFFT-30): the NEON backend on macOS and its CI job.
     Done (D83, spec CFFT-16, CFFT-31): algorithm tables and buffer distance measured on an Apple M4.
     Done (D85): the C interface and the macOS release target. Done (D90, spec RFFT-16): a work buffer for the FFT inside the
-    real FFT. Done (D91, spec RFFT-17): `RealDIT` on NEON for several threads. Still open: Linux AArch64.
+    real FFT. Done (D91, spec RFFT-17): `RealDIT` on NEON for several threads. Done (D92, spec CFFT-32): a threaded complex FFT
+    of its own for powers of two. Still open: Linux AArch64.
 
 Notes
 -----

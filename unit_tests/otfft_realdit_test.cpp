@@ -133,11 +133,11 @@ TEST_CASE("TestRealDitNeonRule")
     struct Case { int threads; int n; bool dit; };
     const Case cases[] = {
         {1, 1 << 17, false}, {1, 1 << 20, false}, {1, 100000, false},     // one thread: slower
-        {2, 1 << 15, false}, {2, 48000, true}, {2, 1 << 16, true}, {2, 1 << 18, true}, {2, 1 << 19, false},
+        {2, 1 << 15, false}, {2, 48000, true}, {2, 196608, true}, {2, 1 << 16, false}, {2, 1 << 18, false}, {2, 1 << 19, false},   // powers of two: D92
         {2, 2000000, true}, {2, 3000000, false}, {2, 786432, false},
-        {4, 1 << 15, false}, {4, 49152, true}, {4, 1 << 18, true}, {4, 393216, true}, {4, 1 << 19, false},
+        {4, 1 << 15, false}, {4, 49152, true}, {4, 1 << 16, false}, {4, 1 << 18, false}, {4, 393216, true}, {4, 1 << 19, false},
         {4, 1000000, true}, {4, 2000000, false},
-        {10, 1 << 16, false}, {10, 96000, true}, {10, 1 << 17, false}, {10, 196608, true}, {10, 1 << 18, true}, {10, 400000, true}, {10, 480000, false},
+        {10, 1 << 16, false}, {10, 96000, true}, {10, 1 << 17, false}, {10, 196608, true}, {10, 1 << 18, false}, {10, 400000, true}, {10, 480000, false},
         {4, 100016, false},                                               // not a multiple of 32
     };
     for (const Case& c : cases)
@@ -154,7 +154,7 @@ TEST_CASE("TestRealDitNeonRule")
 // with odd factors; with more and fewer threads than the plan was made for. Runs on every backend.
 TEST_CASE("TestRealDitThreadedWholeSpectrum")
 {
-    for (int n : {1 << 15, 48000, 1 << 16, 96096, 100000, 1 << 17, 196608, 1 << 18, 1000000})
+    for (int n : {1 << 15, 48000, 49152, 1 << 16, 96096, 100000, 1 << 17, 196608, 1 << 18, 1000000})
     {
         const auto input = makeRealSignal(n);
         const auto reference = referenceSpectrum(input);

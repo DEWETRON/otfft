@@ -5441,3 +5441,127 @@ everywhere (2,000,000 is the exception, 0.90).
 The real FFT is still slower than FFTW's; the best case is 262,144 with 4 threads (1.02; 1.68 on 2026-12-16).
 
 Raw results: `docs/benchmark-data/2026-12-17-apple-m4/realdit/`.
+
+NEON: a two-phase FFT of its own for several threads (D92)
+----------------------------------------------------------
+
+The complex FFT of powers of two with several threads, and what is built on it. Apple M4 (4 performance and 6 efficiency cores,
+128-byte cache lines), macOS 27.3, Apple clang 21, 2026-12-17.
+
+**Master `b38da1f` against the branch**, `benchmarks/ab.py`, 5 processes per variant, `--kinds complex,real,dct --sizes
+pow2all,smooth,prime --min-n 8192 --max-n 8388608 --lib OTFFT --input fresh,resident`. Time of the branch in us, resident input,
+and in brackets the ratio branch / master (below 1 is faster). Complex FFT (100,003 is prime: Bluestein with an inner FFT of a
+power of two):
+
+| N | 2 threads | 4 threads | 6 threads | 8 threads | 10 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 53.5 (0.71) | 41.4 (0.74) | 41.3 (0.45) | 41.4 (0.46) | 41.6 (0.45) |
+| 65,536 | 95.8 (0.63) | 71.1 (0.57) | 70.6 (0.44) | 70.8 (0.51) | 70.7 (0.43) |
+| 100,003 | 1,557 (1.00) | 664 (0.81) | 698 (0.64) | 701 (0.73) | 754 (0.67) |
+| 131,072 | 190 (0.70) | 127 (0.63) | 144 (0.52) | 148 (0.63) | 157 (0.63) |
+| 262,144 | 408 (0.84) | 258 (0.77) | 258 (0.58) | 259 (0.67) | 274 (0.61) |
+| 524,288 | 845 (0.78) | 538 (0.66) | 537 (0.56) | 547 (0.62) | 570 (0.59) |
+| 1,048,576 | 2,792 (0.82) | 1,653 (0.67) | 1,425 (0.54) | 1,317 (0.59) | 1,275 (0.60) |
+| 2,097,152 | 5,986 (0.80) | 3,611 (0.59) | 3,151 (0.54) | 2,939 (0.57) | 2,937 (0.63) |
+| 4,194,304 | 12,318 (0.70) | 7,452 (0.47) | 6,519 (0.51) | 6,144 (0.54) | 6,280 (0.62) |
+| 8,388,608 | 24,625 (0.67) | 15,077 (0.46) | 13,227 (0.48) | 13,743 (0.58) | 14,358 (0.65) |
+
+Real FFT:
+
+| N | 2 threads | 4 threads | 6 threads | 8 threads | 10 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 69.8 (0.74) | 55.3 (0.75) | 64.4 (0.55) | 68.0 (0.58) | 69.8 (0.60) |
+| 131,072 | 126 (0.72) | 89.8 (0.72) | 99.5 (0.52) | 98.4 (0.60) | 101 (0.56) |
+| 262,144 | 239 (0.73) | 159 (0.73) | 177 (0.61) | 181 (0.73) | 193 (0.72) |
+| 524,288 | 493 (0.71) | 320 (0.55) | 327 (0.46) | 321 (0.50) | 350 (0.50) |
+| 1,048,576 | 1,338 (0.90) | 957 (0.82) | 875 (0.62) | 887 (0.70) | 926 (0.66) |
+| 2,097,152 | 3,519 (0.80) | 2,419 (0.67) | 2,128 (0.66) | 2,059 (0.71) | 1,998 (0.72) |
+| 4,194,304 | 7,427 (0.78) | 5,095 (0.61) | 4,560 (0.64) | 4,390 (0.65) | 4,378 (0.71) |
+| 8,388,608 | 15,231 (0.68) | 10,460 (0.51) | 9,434 (0.60) | 9,172 (0.64) | 9,299 (0.71) |
+
+DCT-II:
+
+| N | 2 threads | 4 threads | 6 threads | 8 threads | 10 threads |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 65,536 | 103 (0.78) | 97.3 (0.87) | 104 (0.68) | 111 (0.73) | 113 (0.74) |
+| 131,072 | 194 (0.78) | 172 (0.82) | 191 (0.68) | 189 (0.75) | 192 (0.72) |
+| 262,144 | 377 (0.80) | 320 (0.82) | 358 (0.78) | 361 (0.85) | 378 (0.85) |
+| 524,288 | 777 (0.79) | 648 (0.69) | 685 (0.65) | 676 (0.69) | 697 (0.67) |
+| 1,048,576 | 2,080 (0.90) | 1,566 (0.88) | 1,467 (0.71) | 1,526 (0.78) | 1,594 (0.76) |
+| 2,097,152 | 5,251 (0.87) | 3,765 (0.76) | 3,398 (0.77) | 3,408 (0.83) | 3,326 (0.83) |
+| 4,194,304 | 10,959 (0.83) | 7,994 (0.68) | 7,249 (0.73) | 7,110 (0.76) | 7,030 (0.79) |
+| 8,388,608 | 22,103 (0.76) | 16,277 (0.62) | 15,434 (0.74) | 15,140 (0.77) | 15,586 (0.85) |
+
+*   Geometric mean of the ratios with 2 / 4 / 6 / 8 / 10 threads, resident input: complex (2^15 to 2^23) 0.73 / 0.61 / 0.51 / 0.57 /
+    0.57, real (2^16 to 2^23) 0.76 / 0.66 / 0.58 / 0.64 / 0.64, DCT 0.81 / 0.76 / 0.72 / 0.77 / 0.77. With a fresh input 0.00 to
+    0.05 higher.
+*   Lengths whose code did not change are at most 3% slower than master, except one: the DCT of 10,080 with 4 threads and a fresh input,
+    1.07. It runs on one thread and its code did not change. With one thread (3 versions, 5 processes) every length is at most 3% slower.
+*   Complex FFT and inverse together take 0.42 to 0.83 of the time with 2, 4 and 10 threads (3 processes), the inverse real FFT 0.58
+    to 0.90 and the inverse DCT 0.71 to 0.92 for powers of two from 2^16 to 2^22. At other lengths the inverses came out 0.99 to
+    1.04 with unchanged code.
+*   **Threads:** up to 2^19 4 threads are the fastest or within 1% of it. From 2^20 8 or 10 threads are faster than 4 by up
+    to 1.3x.
+
+**Against FFTW** 3.3.10 (built as in "Apple M4 against Accelerate and FFTW", `FFTW_MEASURE`, the same number of threads), median of
+3 processes, us, resident input; ratio = OTFFT / FFTW. Complex FFT:
+
+| N | 2 thr. | FFTW | ratio | 4 thr. | FFTW | ratio | 10 thr. | FFTW | ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 52.5 | 59.4 | 0.88 | 40.7 | 44.4 | 0.92 | 41.5 | 74.9 | 0.55 |
+| 65,536 | 95.7 | 110 | 0.87 | 69.1 | 73.2 | 0.94 | 69.6 | 108 | 0.65 |
+| 131,072 | 190 | 221 | 0.86 | 128 | 146 | 0.88 | 155 | 158 | 0.98 |
+| 262,144 | 409 | 465 | 0.88 | 256 | 291 | 0.88 | 271 | 308 | 0.88 |
+| 524,288 | 849 | 1,216 | 0.70 | 534 | 734 | 0.73 | 572 | 738 | 0.78 |
+| 1,048,576 | 2,835 | 3,630 | 0.78 | 1,667 | 2,175 | 0.77 | 1,256 | 2,291 | 0.55 |
+| 2,097,152 | 5,981 | 7,006 | 0.85 | 3,619 | 4,382 | 0.83 | 2,928 | 4,433 | 0.66 |
+| 4,194,304 | 12,289 | 16,813 | 0.73 | 7,528 | 10,393 | 0.72 | 6,232 | 10,352 | 0.60 |
+
+Real FFT:
+
+| N | 2 thr. | FFTW | ratio | 4 thr. | FFTW | ratio | 10 thr. | FFTW | ratio |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32,768 | 50.2 | 39.0 | 1.28 | 50.2 | 33.7 | 1.49 | 50.3 | 47.9 | 1.05 |
+| 65,536 | 68.7 | 69.4 | 0.99 | 55.1 | 57.6 | 0.96 | 68.4 | 78.0 | 0.88 |
+| 131,072 | 126 | 134 | 0.94 | 89.0 | 103 | 0.86 | 101 | 127 | 0.79 |
+| 262,144 | 239 | 268 | 0.89 | 157 | 200 | 0.79 | 191 | 216 | 0.88 |
+| 524,288 | 498 | 559 | 0.89 | 321 | 404 | 0.80 | 349 | 444 | 0.79 |
+| 1,048,576 | 1,358 | 1,326 | 1.02 | 1,001 | 981 | 1.02 | 918 | 1,079 | 0.85 |
+| 2,097,152 | 3,610 | 3,607 | 1.00 | 2,455 | 2,644 | 0.93 | 1,975 | 2,762 | 0.72 |
+| 4,194,304 | 7,464 | 7,783 | 0.96 | 5,169 | 5,494 | 0.94 | 4,364 | 5,150 | 0.85 |
+
+*   Complex: OTFFT is faster at every length, geometric mean 0.82, 0.83 and 0.69. Before (D89) it was 1.34 with 4 threads and 1.21
+    with 10.
+*   Real: 0.99, 0.95 and 0.85. The real FFT of 32,768 runs on one thread (its inner FFT is 2^14) and is slower. The quick
+    plans of FFTW (`FFTW_ESTIMATE`) were faster than the measured ones once, for the real FFT of 65,536 with 10 threads (0.94).
+*   DCT-II: 0.66, 0.70 and 0.61 (0.51 to 0.91).
+
+**The choices.** The split N = R * M, strips of C values and a limit on the threads, measured with a prototype (`sweep.txt`, two
+runs; us):
+
+| N | threads | M = 2^7 | 2^8 | 2^9 | 2^10 | 2^11 | 2^12 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2^16 | 4 | 68 | **68** | 85 | | | |
+| 2^18 | 4 | | **254** | 282 | 315 | | |
+| 2^19 | 4 | | **562** | 674 | | 664 | |
+| 2^20 | 4 | | | 1,710 | **1,708** | 1,829 | |
+| 2^22 | 4 | | | | 7,537 | **7,478** | 8,205 |
+| 2^22 | 10 | | | | 6,671 | **6,125** | 6,864 |
+
+*   At 2^19 C = 16 with M = 2^10 was as fast with 4 to 8 threads (547 to 567 against 562 to 575) and slower with 2 and 10;
+    elsewhere C = 16 was slower, except by 3% at 2^20 with 2 threads.
+*   Strips of 8 took 0.74 to 0.98 of the time of strips of 4 (1.03 at 2^23 with 10 threads). Static strips took 0.90 to 1.19 of the
+    time of dynamic ones, a table of all N factors 0.94 to 1.15 of that of the split one (`first-prototype.txt`, one run).
+*   Limit of 4 threads, with 10 configured: 2^15 40 instead of 74 us, 2^16 67 instead of 98; at 2^17 and 2^18 no gain.
+
+**`RealDIT` (D91) against the inner complex FFT of D92 and the split**: without `RealDIT` the real FFT of 2^16, 2^17 and 2^18 takes 0.70
+to 0.80 of its time with 2 and 4 threads, 2^18 0.60 to 0.73 with 6 and 10, so powers of two left its rule. At 100,000 and 1,000,000, where the
+complex FFT did not change, it would take 1.00 to 1.40 times as long with 2 to 6 threads, and 0.98 to 1.13 with 10; they keep `RealDIT`.
+
+**The work buffer of D90** for powers of two with 2, 4 and 10 threads: never against always is 0.89 to 0.97 at 2^19, 0.87 to 0.93
+at 2^20, 0.94 to 0.95 at 2^21 and 0.98 to 1.01 elsewhere (real FFT), so they have none any more.
+
+**Limits.** One machine; other programs were running (load average 2 to 5). 3, 5, 7 and 9 threads were timed only with the
+prototype (3) or not at all. The transforms run back to back, so the OpenMP threads are awake.
+
+Raw results: `docs/benchmark-data/2026-12-17-apple-m4/threaded-fft/`.

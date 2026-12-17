@@ -88,13 +88,13 @@ namespace OTFFT_NAMESPACE
     // scattered pages, 0.68 to 0.73 with contiguous ones (D60).
     //
     // With the NEON backend it is used with several threads instead (D91), measured on an Apple M4 against the
-    // inner complex FFT: 0.61 to 0.96 of the time in this range. With one thread it is slower there.
+    // inner complex FFT: 0.61 to 0.96 of the time in this range. With one thread it is slower there. Not for powers
+    // of two: with the TwoPhase of this backend (D92) the inner FFT and the split take 0.60 to 0.80 of its time.
     bool RealDIT::selected(int n) noexcept
     {
 #if defined(OTFFT_REALDIT_ENABLED) && defined(USE_NEON)
         const int threads = omp_get_max_threads();
-        if (threads < 2 || n % (4 * P) != 0) return false;
-        // with 8 and 10 threads 2^17 took up to 1.07x as long if one thread had just written the input
+        if (threads < 2 || n % (4 * P) != 0 || (n & (n - 1)) == 0) return false;
         const int from = threads < 6 ? 48000 : buffered(n) ? 150000 : 90000;
         const int to = threads >= 6 || buffered(n) ? 400000 : threads == 2 ? 2000000 : 1000000;
         return from <= n && n <= to;

@@ -138,14 +138,11 @@ namespace OTFFT_NAMESPACE
         const int ALGORITHM_NEON_SERIAL[25] = {0,
             1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2};
 
-        // Several threads, used from THREADED_MIN_LOG: the fastest algorithm depends on their number. "Few" was
-        // measured with 2, 3 and 4 threads (at most 1.13x from the fastest), "many" with 6, 8 and 10 (1.09x).
-        // DIF4 at 2^15 runs on one thread (its OMP_THRESHOLD).
+        // Several threads, used from THREADED_MIN_LOG: the backend's own TwoPhase (D92) was the fastest at every
+        // length from 2^15 to 2^24 with 2 to 10 threads.
+        const int NEON_THREADED = 8;
+        // "many" threads in the rule for TwoPhaseMixed (useTwoPhaseMixed, D83)
         const int NEON_MANY_THREADS = 6;
-        const int ALGORITHM_NEON_FEW[25] = {0,
-            1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 7, 2, 2, 2, 2, 4, 4, 4, 4, 4};
-        const int ALGORITHM_NEON_MANY[25] = {0,
-            1, 1, 3, 6, 3, 2, 6, 1, 1, 1, 1, 1, 1, 1, 1, 8, 7, 1, 2, 8, 8, 8, 8, 8};
 #endif
 
         // Below this length (log2) the best algorithm with several threads is slower than the
@@ -186,7 +183,7 @@ namespace OTFFT_NAMESPACE
             // a loaded tuning file (loadTuningFile, D22) wins over the built-in tables
             int tuned = Tuning::lookup(backend, threaded, log_N);
             // TwoPhase exists for some lengths only (the tuning file loader refuses it elsewhere)
-            if (tuned == 8 && (log_N < Tuning::TWOPHASE_MIN_LOG || log_N > Tuning::TWOPHASE_MAX_LOG)) tuned = 0;
+            if (tuned == 8 && (log_N < Tuning::twoPhaseMinLog(backend) || log_N > Tuning::TWOPHASE_MAX_LOG)) tuned = 0;
             if (tuned != 0) return tuned;
 #if defined(_OPENMP) && (defined(USE_AVX2) || defined(USE_AVX512))
             // TwoPhase (D35) with the AVX2 and AVX-512 backends, from 2^18 with any number of threads
@@ -220,11 +217,7 @@ namespace OTFFT_NAMESPACE
 #endif
 #ifdef USE_NEON
             (void)realInner;
-            if (!threaded) return ALGORITHM_NEON_SERIAL[log_N];
-#ifdef _OPENMP
-            if (omp_get_max_threads() >= NEON_MANY_THREADS) return ALGORITHM_NEON_MANY[log_N];
-#endif
-            return ALGORITHM_NEON_FEW[log_N];
+            return threaded ? NEON_THREADED : ALGORITHM_NEON_SERIAL[log_N];
 #else
             return threaded ? ALGORITHM_THREADED[log_N] : ALGORITHM_SERIAL[log_N];
 #endif
@@ -689,13 +682,16 @@ namespace OTFFT_NAMESPACE
     // checked by unit_tests/otfft_placement_test.cpp. Without one, data and work area are the two halves of
     // the spectrum array, 8n bytes apart: if that is a multiple of PAGE_BYTES it is the slow distance 0 of
     // D83. Below 2^14 the old layout wins (less memory in the L1 cache), and at 2^20 with more than 2 threads
-    // (measured with 4, 8 and 10).
+    // (measured with 4, 8 and 10). For a power of two with several threads the inner FFT is the TwoPhase of D92,
+    // which is as fast or faster without it (0.87 to 1.01 of the time with 2, 4 and 10 threads).
     bool realOwnWork(int n) noexcept
     {
 #ifdef USE_NEON
         if (n < (1 << 14) || n % static_cast<int>(PAGE_BYTES / 8) != 0) return false;
 #ifdef _OPENMP
-        if (n >= (1 << 20) && omp_get_max_threads() > 2) return false;
+        const int threads = omp_get_max_threads();
+        if (threads > 1 && n >= (2 << THREADED_MIN_LOG) && (n & (n - 1)) == 0) return false;
+        if (n >= (1 << 20) && threads > 2) return false;
 #endif
         return true;
 #else
