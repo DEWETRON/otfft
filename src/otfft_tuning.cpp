@@ -155,9 +155,10 @@ namespace OTFFT
                 error = lineError(line, "unknown algorithm '" + w[3] + "' (DIF4, DIT4, DIF8, DIT8, DIF16, DIT16, SixStep, TwoPhase)");
                 return false;
             }
-            if (algorithm == 8 && (log_N < Tuning::TWOPHASE_MIN_LOG || log_N > Tuning::TWOPHASE_MAX_LOG))
+            if (algorithm == 8 && (log_N < Tuning::twoPhaseMinLog(Tuning::Backend(backend)) || log_N > Tuning::TWOPHASE_MAX_LOG))
             {
-                error = lineError(line, "TwoPhase exists for the lengths 2^16 to 2^24 only");
+                error = lineError(line, "TwoPhase exists for the lengths 2^" +
+                                  std::to_string(Tuning::twoPhaseMinLog(Tuning::Backend(backend))) + " to 2^24 only");
                 return false;
             }
             scratch[backend][w[1] == "threaded" ? 1 : 0][log_N] = algorithm;

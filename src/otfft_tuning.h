@@ -22,6 +22,12 @@ namespace OTFFT
         constexpr int TWOPHASE_MIN_LOG = 16;
         constexpr int TWOPHASE_MAX_LOG = 24;
 
+        // the NEON backend has a TwoPhase of its own (otfft_twophase_neon.h, D92), which starts at 2^15
+        constexpr int twoPhaseMinLog(Backend backend) noexcept
+        {
+            return backend == BACKEND_NEON ? 15 : TWOPHASE_MIN_LOG;
+        }
+
         // Algorithm number (1 to 8, as in otfft_algo.cpp) loaded for this backend, table and
         // length 2^log_N, or 0 if none: then the built-in table applies. Thread safe.
         int lookup(Backend backend, bool threaded, int log_N) noexcept;

@@ -46,7 +46,8 @@ Rules
 *   **RFFT-10** `[done]` From N = 2^20 the forward functions do not copy the input into the output first when
     the complex FFT of length N/2 is TwoPhase: its first phase reads `x`, seen as N/2 complex values, itself (D45).
     `x` is not changed (RFFT-1). The same holds at any length that is not a power of two when the complex FFT of
-    N/2 is TwoPhaseMixed (CFFT-22, CFFT-23, D48). Below 2^20 for powers of two, and for other algorithms, the copy
+    N/2 is TwoPhaseMixed (CFFT-22, CFFT-23, D48), and with the NEON backend from N = 2^16 when it is TwoPhase (CFFT-32).
+    With the other backends, below 2^20 for powers of two, and for other algorithms, the copy
     stays, except as RFFT-14 says. The result is the same as with the copy, bit for bit. (`otfft_twophase_test:
     TestTwoPhaseFwd0FromSeparateInput`; `otfft_twophasemixed_test: TestTwoPhaseMixedFwd0FromSeparateInput`;
     `otfft_omp_threshold_test: TestRealFftWholeSpectrumAllForwardFunctions`)
@@ -90,12 +91,13 @@ Rules
     TestRealFftInverseSplitPairs`)
 *   **RFFT-16** `[done]` With the NEON backend, a plan for N from 2^14 that is a multiple of 2048 gives the complex FFT
     inside a work buffer of its own (N/2 values plus 16 KB), placed as in CFFT-16; from 2^20 only if it is made with 1 or 2
-    threads. All forward and inverse functions and the DCT use it. At other lengths and with the other backends the work
+    threads, and for powers of two from 2^16 only if it is made with 1 thread (D92). All forward and inverse functions and the DCT use it. At other lengths and with the other backends the work
     area is the free half of the spectrum array. The results match the complex FFT on both sides of the rule, with the
     spectrum array at any place of a page (D90). (`otfft_placement_test: TestRealOwnWorkRule, TestRealFftAtPageOffsets`)
 *   **RFFT-17** `[done]` With the NEON backend and several OpenMP threads at plan time, the forward functions use the method of
     RFFT-11 for N a multiple of 32: 2 threads N = 48,000 to 2,000,000; 3 to 5 threads 48,000 to 1,000,000; 6 or more
-    90,000 to 400,000. Multiples of 2048 end at 400,000 with any thread count and start at 150,000 with 6 or more. The inverse
+    90,000 to 400,000. Multiples of 2048 end at 400,000 with any thread count and start at 150,000 with 6 or more;
+    powers of two are not in the rule (D92): they use the inner complex FFT (CFFT-32) and the split. The inverse
     functions keep the inner complex FFT. A plan gives the same spectrum if the thread count changes later, also with more
     threads than it was made for. Every bin of the four forward functions matches the complex FFT of the same data (D91).
     (`otfft_realdit_test: TestRealDitNeonRule, TestRealDitThreadedWholeSpectrum`)

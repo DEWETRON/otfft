@@ -32,7 +32,8 @@ namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; int selectedRe
 namespace OTFFT_SSE2 { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_NEON
-namespace OTFFT_NEON { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
+// its own class (src/otfft_algo_twophase_neon.cpp, D92): threadLimit is the most threads a plan made now uses
+namespace OTFFT_NEON { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; int threadLimit(int log_n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { namespace OTFFT_TwoPhase { int stripWidth(int log_n) noexcept; bool streamsStores(int log_n) noexcept; } }
@@ -488,7 +489,7 @@ TEST_CASE("TestTwoPhaseStripWidth")
         CHECK(OTFFT_SSE2::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
 #endif
 #ifdef OTFFT_WITH_NEON
-        CHECK(OTFFT_NEON::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::stripWidth(c.log_n) == 8);   // at every length (D92)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhase::stripWidth(c.log_n) == c.c);
@@ -520,9 +521,6 @@ TEST_CASE("TestTwoPhaseStreamedStores")
         CAPTURE(c.log_n);
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
-#endif
-#ifdef OTFFT_WITH_NEON
-        CHECK_FALSE(OTFFT_NEON::OTFFT_TwoPhase::streamsStores(c.log_n));   // plain stores only (D82)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhase::streamsStores(c.log_n) == c.stream);
@@ -758,16 +756,15 @@ TEST_CASE("TestTwoPhaseDefaultTable")
 #ifdef OTFFT_WITH_NEON
 TEST_CASE("TestNeonDefaultTables")
 {
-    // The NEON backend has its own built-in tables (D83): one for one thread, one for 2 to 5 threads and one from 6
-    // threads. The threaded ones count from 2^15; below it every thread count gets the one-thread algorithm.
+    // The NEON backend has its own built-in tables: one for one thread (D83); with more threads TwoPhase from 2^15
+    // (D92), and below it the one-thread algorithm.
     TuningGuard guard;
-    const int DIF4 = 1, DIT4 = 2, DIT8 = 4, SIXSTEP = 7, TWOPHASE = 8;
-    struct Case { int log_n; int one; int few; int many; };
+    const int DIF4 = 1, DIT4 = 2, TWOPHASE = 8;
+    struct Case { int log_n; int one; int several; };
     const Case cases[] = {
-        {8, DIF4, DIF4, DIF4},         {12, DIF4, DIF4, DIF4},         {14, DIF4, DIF4, DIF4},
-        {15, DIF4, SIXSTEP, DIF4},     {16, DIF4, DIT4, TWOPHASE},     {17, DIF4, DIT4, SIXSTEP},
-        {18, DIF4, DIT4, DIF4},        {19, DIF4, DIT4, DIT4},         {20, DIF4, DIT8, TWOPHASE},
-        {21, DIF4, DIT8, TWOPHASE},    {22, DIT4, DIT8, TWOPHASE},     {24, DIT4, DIT8, TWOPHASE}};
+        {8, DIF4, DIF4},      {12, DIF4, DIF4},     {14, DIF4, DIF4},     {15, DIF4, TWOPHASE}, {16, DIF4, TWOPHASE},
+        {17, DIF4, TWOPHASE}, {18, DIF4, TWOPHASE}, {19, DIF4, TWOPHASE}, {20, DIF4, TWOPHASE}, {21, DIF4, TWOPHASE},
+        {22, DIT4, TWOPHASE}, {23, DIT4, TWOPHASE}, {24, DIT4, TWOPHASE}};
     for (const Case& c : cases)
     {
         CAPTURE(c.log_n);
@@ -776,7 +773,7 @@ TEST_CASE("TestNeonDefaultTables")
         {
             ClassTestThreads threads(t);
             CAPTURE(t);
-            const int expected = t == 1 ? c.one : (t < 6 ? c.few : c.many);
+            const int expected = t == 1 ? c.one : c.several;
             CHECK(OTFFT_NEON::selectedAlgorithm(c.log_n) == expected);
             CHECK(OTFFT_NEON::selectedRealInnerAlgorithm(c.log_n) == expected);
         }
@@ -791,6 +788,48 @@ TEST_CASE("TestNeonDefaultTables")
     REQUIRE_MESSAGE(loadTuning("otfft-tuning 1\nneon threaded 20 DIF8\n", error), error);
     CHECK(OTFFT_NEON::selectedAlgorithm(20) == 3);
     CHECK(OTFFT_NEON::selectedAlgorithm(21) == TWOPHASE);
+#endif
+}
+
+TEST_CASE("TestNeonTwoPhaseTwoToTheFifteen")
+{
+    // the TwoPhase of the NEON backend starts at 2^15 (D92): the bins, every value against DIF8 with all six
+    // functions, and fwd0From, with fewer, as many and more threads than it uses there
+    for (int t : {1, 2, 3, 4, 8})
+    {
+        ClassTestThreads threads(t);
+        CAPTURE(t);
+        checkClassLengths("OTFFT_NEON TwoPhase", OTFFT_NEON::OTFFT_TwoPhase::instance, 15, 15);
+        compareWholeArrays("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, 15);
+        checkFwd0From("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, 15);
+    }
+}
+
+TEST_CASE("TestNeonTwoPhaseEveryShape")
+{
+    // every length has its own pair of factors (2^18 and 2^20 are in no other whole-array test with several threads)
+    ClassTestThreads threads(4);
+    for (int log_n = 15; log_n <= 21; ++log_n)
+    {
+        compareWholeArrays("OTFFT_NEON", OTFFT_NEON::OTFFT_TwoPhase::instance, OTFFT_NEON::OTFFT_AVXDIF8::instance, log_n);
+    }
+}
+
+TEST_CASE("TestNeonTwoPhaseThreadLimit")
+{
+    // at most 4 threads up to 2^16, all that OpenMP allows above (D92)
+#ifdef _OPENMP
+    for (int t : {1, 3, 4, 6, 10})
+    {
+        ClassTestThreads threads(t);
+        CAPTURE(t);
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::threadLimit(15) == std::min(t, 4));
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::threadLimit(16) == std::min(t, 4));
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::threadLimit(17) == t);
+        CHECK(OTFFT_NEON::OTFFT_TwoPhase::threadLimit(24) == t);
+    }
+#else
+    CHECK(OTFFT_NEON::OTFFT_TwoPhase::threadLimit(17) == 1);
 #endif
 }
 #endif
@@ -874,7 +913,7 @@ TEST_CASE("TestTwoPhaseTuningFileWinsOverDefaultTable")
 
 TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
 {
-    // the class exists for 2^16 to 2^24 only (2^23 and 2^24 since D46); the tuning file loader and the table
+    // the class exists for 2^16 to 2^24 only (2^23 and 2^24 since D46), with the NEON backend from 2^15 (D92); the tuning file loader and the table
     // refuse the rest (the loader refuses lengths above 2^24 for every algorithm)
 #ifdef OTFFT_WITH_AVX2
     for (int log_n : {1, 12, 15})
@@ -885,7 +924,7 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
     }
 #endif
 #ifdef OTFFT_WITH_NEON
-    for (int log_n : {1, 12, 15})
+    for (int log_n : {1, 12, 14})
     {
         CAPTURE(log_n);
         auto f = OTFFT_NEON::OTFFT_TwoPhase::instance();
@@ -897,6 +936,8 @@ TEST_CASE("TestTwoPhaseOtherLengthsAreRefused")
     CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 threaded 12 TwoPhase\n", error));
     CHECK(error.find("TwoPhase") != std::string::npos);
     CHECK_FALSE(loadTuning("otfft-tuning 1\navx2 serial 15 TwoPhase\n", error));
+    CHECK_FALSE(loadTuning("otfft-tuning 1\nneon threaded 14 TwoPhase\n", error));
+    CHECK(loadTuning("otfft-tuning 1\nneon threaded 15 TwoPhase\n", error));
     CHECK(loadTuning("otfft-tuning 1\navx2 threaded 16 TwoPhase\navx2 serial 22 TwoPhase\navx2 serial 24 TwoPhase\n", error));
 }
 

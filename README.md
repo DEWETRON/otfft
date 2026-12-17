@@ -77,7 +77,7 @@ from several threads at once.
 A transform uses the OpenMP thread count that is set when it is created (`OMP_NUM_THREADS` or
 `omp_set_num_threads`), by default one thread per core. On Apple Silicon this includes the efficiency cores. On an
 Apple M4 the complex FFT from 2^15 to 2^19 was fastest with 4 threads, its number of performance cores
-(`sysctl -n hw.perflevel0.physicalcpu`); 10 threads took 1.2 to 1.6 times as long there, and were faster from about 2^20.
+(`sysctl -n hw.perflevel0.physicalcpu`); 10 threads took up to 1.25 times as long there, and were faster from about 2^20.
 
 Buffers must be SIMD aligned: allocate them with `OTFFT::simd_malloc` and
 release them with `OTFFT::simd_free`.
@@ -257,9 +257,10 @@ Accelerate and of FFTW 3.3.10 (`FFTW_MEASURE`, built with NEON):
 
 * **Accelerate** is measured with interleaved complex data, as OTFFT takes it, so its time includes the conversion to its own
   layout. Without the conversion the complex FFT is 0.72 to 1.16 and the real FFT 0.81 to 1.16. Accelerate
-  uses one thread; with 4 threads OTFFT's complex FFT takes 0.26 to 0.54 of its time from 2^15.
-* **FFTW** is faster for the real FFT at most lengths (with 4 threads 1.02x to 1.5x from 2^15), and with 4 threads for the complex
-  FFT from 2^14 (1.1x to 1.7x).
+  uses one thread; with 4 threads OTFFT's complex FFT takes 0.19 to 0.32 of its time from 2^15 (powers of two).
+* **FFTW** is faster for the real FFT with one thread at most lengths. With 2, 4 and 10 threads OTFFT is faster for the complex FFT
+  of every power of two from 2^15 to 2^22 (0.55 to 0.98 of FFTW's time) and as fast or faster for the real FFT from 2^16 (0.72 to
+  1.02). FFTW is faster for lengths such as 100,000 (1.7x with 4 threads) and for the real FFT of 2^15.
 * Details: [docs/benchmarks.md](docs/benchmarks.md#apple-m4-against-accelerate-and-fftw-d89).
 
 To run the benchmarks yourself: `cmake -B build -DOTFFT_BUILD_BENCHMARKS=ON`, then `build/Release/otfft_bench` (see
