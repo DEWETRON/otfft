@@ -20,3 +20,12 @@ threaded-fft/   the TwoPhase of the NEON backend (D92), docs/benchmarks.md, "NEO
                 of D90, fin2: the branch); fftw/: otfft_bench of the branch, T threads, process P; sweep.txt: splits m
                 (log2 M), strips c and thread caps of the prototype (sweep.cpp, proto.h), "log2N threads variant median
                 min" in us, two runs; first-prototype.txt: tw0/tw1 full/split factor table, st/dyn static/dynamic strips
+mixed-fft/      lengths that are not a power of two (D93), docs/benchmarks.md, "NEON: lengths that are not a power of two (D93)":
+                ab-tT.csv: summaries of ab.py, master 354af74 (base) against the branch (new), T threads, 5 processes;
+                unchanged-tT.csv: powers of two, 9 processes (t4: fin before, ev after
+                the constant strides; t1: new is fin); fftw/: otfft_bench of the branch, T threads,
+                process P; sweep-long.txt, sweep-short.txt: every split M and pass order (sw.cpp, kern.inc), "N threads variant
+                median min" in us, with fftw, the mixed radix class (mixed) and the old TwoPhaseMixed (old);
+                first-version.txt: "version kind threads N median_us" printed by probe.cpp: base master, new the first version
+                with RealDIT, nodit without (from N = 64, threads from 2^14); short.txt and workbuffer.txt: n2 without
+                RealDIT and without an OpenMP region for one thread, n2b also without the work buffer of D90
