@@ -1,0 +1,8 @@
+# cpu: unknown
+# governor: 
+# optimised build: NO (results are not meaningful)
+# threads: 4, samples: 11, target batch: 2.0 ms
+# done complex n=65536
+# done complex n=262144
+# done complex n=1048576
+# done complex n=4194304
