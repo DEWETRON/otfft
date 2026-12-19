@@ -5,6 +5,7 @@
 // phase 1 streams into it, D62) and a shifted one; the default rule and the public API are checked too.
 #include "otfft_class_check.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
@@ -19,7 +20,7 @@
 namespace OTFFT_SSE2 { OTFFT_DECLARE_MIXED_CLASSES }
 #endif
 #ifdef OTFFT_WITH_NEON
-namespace OTFFT_NEON { OTFFT_DECLARE_MIXED_CLASSES }
+namespace OTFFT_NEON { OTFFT_DECLARE_MIXED_CLASSES namespace OTFFT_TwoPhaseMixed { int threadLimit(int n) noexcept; } }
 #endif
 #ifdef OTFFT_WITH_AVX
 namespace OTFFT_AVX { OTFFT_DECLARE_MIXED_CLASSES }
@@ -43,8 +44,9 @@ namespace
     using OTFFT::test::ClassTestThreads;
 
     // the lengths of the class checks: smooth, with odd factors (R and M not multiples of the strip
-    // width 4), with factors 11 and 13, and the 1,000,000 of the benchmark
-    const int kLengths[] = {3000, 10080, 19683, 30030, 100000, 1000000};
+    // width 4), with factors 11 and 13, the 1,000,000 of the benchmark, two prime factors, one with every radix of the
+    // NEON passes up to 7, and one with a prime factor above 100 (the real FFT passes such lengths on, RFFT-6)
+    const int kLengths[] = {3000, 10080, 19683, 30030, 100000, 1000000, 37 * 41, 60 * 49, 4 * 3 * 97 * 199};
 
     std::vector<complex_t> makeInput(int n)
     {
@@ -332,24 +334,81 @@ TEST_CASE("TestTwoPhaseMixedDefaultRule")
 #endif
 }
 
-#if defined(OTFFT_WITH_NEON) && defined(_OPENMP)
+#ifdef OTFFT_WITH_NEON
 TEST_CASE("TestTwoPhaseMixedNeonRule")
 {
-    // NEON (D83): never with one thread; from 60,000 to 2^19 with 2 threads; from 30,000 with 3 to 5 threads, but not
-    // from 2^19 to 1,000,000; from 49,152 with 6 or more; never for lengths without a factor pair
-    struct Case { int threads; int n; bool chosen; };
+    // NEON (D94): every length from 300 with a factor pair, with any number of threads
+    struct Case { int n; bool chosen; };
     const Case cases[] = {
-        {1, 100000, false}, {1, 1000000, false}, {1, 3000000, false},
-        {2, 50000, false},  {2, 60000, true},    {2, 500000, true},   {2, 600000, false},  {2, 1000000, false},
-        {3, 24576, false},  {3, 30000, true},    {4, 500000, true},   {4, 600000, false},  {4, 786432, false},
-        {5, 1000000, true}, {5, 40000, true},    {6, 40000, false},   {6, 49152, true},    {8, 600000, true},
-        {10, 100000, true}, {10, 1000000, true}, {10, 2 * 100003 * 3, false}};
-    for (const Case& c : cases)
+        {144, false}, {240, false}, {288, false}, {300, true}, {320, true}, {1000, true}, {12288, true}, {100000, true},
+        {786432, true}, {3000000, true}, {37 * 41, true}, {2 * 100003 * 3, false}, {7 * 100003, false}, {4 * 101, false}};
+    for (int t : {1, 2, 4, 10})
     {
-        ClassTestThreads threads(c.threads);
-        CAPTURE(c.threads);
-        CAPTURE(c.n);
-        CHECK(OTFFT_NEON::selectedTwoPhaseMixed(c.n) == c.chosen);
+        ClassTestThreads threads(t);
+        CAPTURE(t);
+        for (const Case& c : cases)
+        {
+            CAPTURE(c.n);
+            CHECK(OTFFT_NEON::selectedTwoPhaseMixed(c.n) == c.chosen);
+        }
+    }
+}
+
+#ifdef _OPENMP
+TEST_CASE("TestTwoPhaseMixedNeonThreadLimit")
+{
+    // one thread below 2^15 (CFFT-11), at most 4 up to 2^16, all that OpenMP allows above
+    for (int t : {1, 3, 4, 6, 10})
+    {
+        ClassTestThreads threads(t);
+        CAPTURE(t);
+        for (int n : {300, 20000, 32766}) CHECK(OTFFT_NEON::OTFFT_TwoPhaseMixed::threadLimit(n) == 1);
+        for (int n : {32770, 60000}) CHECK(OTFFT_NEON::OTFFT_TwoPhaseMixed::threadLimit(n) == std::min(t, 4));
+        for (int n : {65540, 1000000}) CHECK(OTFFT_NEON::OTFFT_TwoPhaseMixed::threadLimit(n) == t);
+    }
+}
+#endif
+
+TEST_CASE("TestTwoPhaseMixedNeonFactors")
+{
+    // the divisor nearest to 0.7*sqrt(n), a multiple of 8 and with n/M a multiple of 8 if one is near enough
+    using OTFFT_NEON::OTFFT_TwoPhaseMixed::chooseM;
+    CHECK(chooseM(63) == 0);
+    CHECK(chooseM(64) == 8);
+    CHECK(chooseM(2 * 100003) == 0);
+    CHECK(chooseM(12288) == 64);         // 64 * 192
+    CHECK(chooseM(100000) == 200);       // 200 * 500
+    for (int n = 64; n < 20000; ++n)
+    {
+        const int m = chooseM(n);
+        if (m == 0) continue;
+        CAPTURE(n);
+        const bool valid = n % m == 0 && m >= 8 && n / m >= 8 && m <= 16 * (n / m) && n / m <= 16 * m;
+        CHECK(valid);
+    }
+}
+
+TEST_CASE("TestTwoPhaseMixedNeonEveryLength")
+{
+    // every length of the class up to 1,500, so every pair of short factors, strips of every width and all radices,
+    // against the mixed radix class
+    for (int n = 64; n <= 1500; ++n)
+    {
+        if (OTFFT_NEON::OTFFT_TwoPhaseMixed::chooseM(n) == 0) continue;
+        CAPTURE(n);
+        auto a = OTFFT_NEON::OTFFT_TwoPhaseMixed::instance();
+        auto b = OTFFT_NEON::OTFFT_MixedRadix::instance();
+        a->setup(n);
+        b->setup(n);
+        for (int inverse = 0; inverse < 2; ++inverse)
+        {
+            CAPTURE(inverse);
+            auto got = makeInput(n), ref = got;
+            std::vector<complex_t> work(static_cast<std::size_t>(n));
+            if (inverse) { a->inv(complex_vector{got.data()}, complex_vector{work.data()}); b->inv(complex_vector{ref.data()}, complex_vector{work.data()}); }
+            else         { a->fwd0(complex_vector{got.data()}, complex_vector{work.data()}); b->fwd0(complex_vector{ref.data()}, complex_vector{work.data()}); }
+            CHECK(relError(got, ref) < 1e-13);
+        }
     }
 }
 #endif
@@ -370,9 +429,6 @@ TEST_CASE("TestTwoPhaseMixedStreamedWorkRule")
         CAPTURE(c.n);
 #ifdef OTFFT_WITH_SSE2
         CHECK(OTFFT_SSE2::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);
-#endif
-#ifdef OTFFT_WITH_NEON
-        CHECK_FALSE(OTFFT_NEON::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n));   // plain stores only (D82)
 #endif
 #ifdef OTFFT_WITH_AVX
         CHECK(OTFFT_AVX::OTFFT_TwoPhaseMixed::streamsWorkAt(c.n) == c.streams);

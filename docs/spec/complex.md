@@ -76,11 +76,11 @@ Rules
     8 threads; the number of threads used is at most the number of OpenMP threads and the work buffers of the plan
     (CFFT-21). A plan with a thread count of 1 (CAPI-9) starts no worker thread at any length. Results do not depend
     on the thread count. (`otfft_algorithm_table_test` checks the results with 1 and 4 threads;
-    `otfft_c_threadprobe_*` in `ctest`: complex and real of 1,024 start no thread and of 4,194,304 start threads,
+    `otfft_c_threadprobe_*` in `ctest`: complex of 1,024 and 30,000 and real of 1,024 and 60,000 start no thread and of 4,194,304 start threads,
     with `OMP_NUM_THREADS=8`; the other rows are the measurement above, not checked by a test; the speed is in
-    `docs/benchmarks.md`.) The NEON backend starts threads at 2^15 too (CFFT-31), at
-    most 4 up to 2^16 (CFFT-32). Not measured with the probe: the NEON and AVX-512 backends (AVX-512 uses the AVX2 tables, CFFT-8), other
-    CPUs, other lengths than the samples.
+    `docs/benchmarks.md`.) The NEON backend starts threads at 2^15 for complex FFTs of every length with a factor pair (real: 2^16), at
+    most 4 up to 2^16 (CFFT-32, CFFT-33); on macOS `ctest` checks that complex 30,000 and real 60,000 start none. Not measured with the
+    probe: the AVX-512 backend (it uses the AVX2 tables, CFFT-8), other CPUs, other lengths than the samples.
 *   **CFFT-12** `[done]` From length 2^18 the DIF8, DIT8, DIF16 and DIT16 classes of
     every backend (SSE2, AVX, AVX2, NEON) compute the twiddle factors in registers instead of
     reading a weight table (the exp kernels of upstream 11.6e, D19). The result is the
@@ -123,7 +123,8 @@ Rules
     then the M FFTs of size R, both with OTFFT's own plans of the factors, in strips of 4 values. It refuses lengths
     below 1,024, with M below 32 or with R above 16 M (`std::domain_error`). On every backend it gives the result of
     the mixed radix class (relative error below 1e-13 in the 2-norm of the whole array) for all six transform
-    functions, with 1, 3 and 12 threads, at N = 3,000, 10,080, 19,683, 30,030, 100,000 and 1,000,000.
+    functions, with 1, 3 and 12 threads, at N = 1,517, 2,940, 3,000, 10,080, 19,683, 30,030, 100,000, 231,636 and 1,000,000.
+    The NEON backend has a class of its own with this name, which takes more lengths (CFFT-33).
     (`otfft_twophasemixed_test: TestTwoPhaseMixedMatchesMixedRadixOneThread, ...ThreeThreads, ...TwelveThreads,
     TestTwoPhaseMixedFactorChoice`)
 *   **CFFT-21** `[done]` A TwoPhaseMixed plan keeps working when the thread count changes after the plan was made: it
@@ -160,7 +161,7 @@ Rules
     `fwd0From` equal to `fwd0` bit for bit. (`otfft_twophase_test: TestTwoPhaseStreamedStores,
     TestTwoPhaseStreamedStoresWholeArrayOneThread, TestTwoPhaseStreamedStoresOffWithThreeThreads,
     TestTwoPhaseStreamedStoresThreeThreads`; the speed is in `docs/benchmarks.md`, not in a test)
-*   **CFFT-27** `[done]` A TwoPhaseMixed plan made with several OpenMP threads, whose factor R is a multiple of 4,
+*   **CFFT-27** `[done]` (Not NEON, CFFT-33.) A TwoPhaseMixed plan made with several OpenMP threads, whose factor R is a multiple of 4,
     writes phase 1's rows of the work array with non-temporal stores when the work array is 64-byte aligned (D62);
     otherwise, with one thread, and in phase 2 it uses plain stores. The result is the same either way: all six
     functions match the mixed radix class with an aligned and with a shifted work array, with 1, 3 and 12 threads,
@@ -216,10 +217,9 @@ Rules
     `VALGRIND_MEM_LEAK_DETECTION`, which CI does not set.)
 *   **CFFT-30** `[done]` The NEON backend follows the rules of the SSE2 backend wherever this file or `real.md`
     tells the backends apart, except for the choice of the algorithm (CFFT-31) and the distance of the work buffer
-    (CFFT-16): the scalar passes of the mixed radix code (CFFT-14), and RealDIT by a rule of its own (RFFT-17). It has no non-temporal
-    stores: TwoPhase, TwoPhaseMixed and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28),
-    with the same result. (D82, D83.) (`otfft_twophasemixed_test:
-    TestTwoPhaseMixedStreamedWorkRule`; `otfft_realdit_test: TestRealDitDefaultRule`)
+    (CFFT-16): the scalar passes of the mixed radix code (CFFT-14), and no RealDIT (RFFT-11, D94). It has no non-temporal
+    stores: TwoPhase (CFFT-32), TwoPhaseMixed (CFFT-33) and FourStep write with plain stores whatever the alignment (CFFT-26 to CFFT-28),
+    with the same result. (D82, D83.) (`otfft_realdit_test: TestRealDitDefaultRule`)
 *   **CFFT-31** `[done]` The NEON backend chooses the algorithm by rules of its own (D83), measured on one CPU (an
     Apple M4). CFFT-19 and CFFT-22 do not apply to it. A tuning file wins over the tables. The complex FFT inside the
     real FFT and the DCT follows the same rules.
@@ -231,9 +231,8 @@ Rules
     | 2^15 to 2^21 | DIF4 | TwoPhase (CFFT-32, D92) |
     | 2^22 to 2^24 | DIT4 | TwoPhase (CFFT-32, D92) |
 
-    Another length with a factor pair (CFFT-20) gets TwoPhaseMixed with 2 threads for 60,000 <= N < 2^19, with 3 to 5
-    threads for N >= 30,000 except 2^19 <= N < 1,000,000, with 6 or more threads for N >= 49,152, and never with one
-    thread. FourStep is not used. (`otfft_twophase_test: TestNeonDefaultTables`; `otfft_twophasemixed_test:
+    Another length from N = 300 with a factor pair (CFFT-33) gets TwoPhaseMixed with any number of threads (D94); shorter
+    ones and those without a pair get the mixed radix class. FourStep is not used. (`otfft_twophase_test: TestNeonDefaultTables`; `otfft_twophasemixed_test:
     TestTwoPhaseMixedNeonRule`; the results: `otfft_algorithm_table_test`; the speed is in `docs/benchmarks.md`)
 *   **CFFT-32** `[done]` The TwoPhase class of the NEON backend (D92) exists for 2^15 to 2^24 and gives the results of
     CFFT-17, CFFT-18 and CFFT-23's `fwd0From` with passes of its own: strips of 8 values at every length, plain stores,
@@ -241,6 +240,14 @@ Rules
     above. Setup throws `std::domain_error` for other lengths; a tuning file may name it from 2^15 for `neon` only.
     (`otfft_twophase_test: TestNeonTwoPhaseTwoToTheFifteen, TestNeonTwoPhaseEveryShape, TestNeonTwoPhaseThreadLimit,
     TestTwoPhaseStripWidth, TestTwoPhaseOtherLengthsAreRefused`, and the tests of CFFT-17 and CFFT-18; the speed is in
+    `docs/benchmarks.md`, not in a test)
+*   **CFFT-33** `[done]` The TwoPhaseMixed class of the NEON backend (D94) uses the passes of CFFT-32 for lengths that are not a
+    power of two: N = R x M, with M and R from 8 up and at most a factor of 16 apart, M near 0.7 sqrt(N) and both multiples of 8 if
+    such a pair is near enough. Radices 2, 3, 4, 5, 7 and 8 have code of their own, any other prime factor a general pass. Setup throws
+    `std::domain_error` if N has no such pair. It gives the results of CFFT-20, CFFT-21 and CFFT-23, and of the mixed radix
+    class at every length it takes up to 1,500. It runs on one thread below 2^15, without an OpenMP region, on at most 4 up to 2^16, and
+    on as many as OpenMP allows above. (`otfft_twophasemixed_test: TestTwoPhaseMixedNeonEveryLength,
+    TestTwoPhaseMixedNeonFactors, TestTwoPhaseMixedNeonThreadLimit`, and the tests of CFFT-20, CFFT-21 and CFFT-23; the speed is in
     `docs/benchmarks.md`, not in a test)
 
 Seen in upstream
@@ -261,6 +268,7 @@ Decided
 *   D54: N = 1 is the identity, not a crash.
 *   D82: the NEON backend.
 *   D92: a TwoPhase of its own for the NEON backend.
+*   D94: a TwoPhaseMixed of its own for the NEON backend, with any number of threads.
 *   D67: the serial DIF4, DIF8, DIF16 and mixed radix classes read a separate input in their first pass.
 
 Questions
