@@ -183,7 +183,8 @@ Milestone 2: Platforms
     (the AVX2 code compiled for AVX512F, DQ and VL), run-time detection including the operating
     system state, `OPTIMIZED_FFT_AVX512` (explicit only, never `AUTO`), the `avx512` name in tuning
     files, and tests; built and tested with GCC on a CPU **without** AVX-512. Still open: the 512-bit
-    kernels (upstream 11.6e has none, only helper functions in `otfft_misc.h`), the decision whether `AUTO` may choose it (frequency effects on some Intel CPUs), the Clang and
+    kernels (upstream 11.6e has none, only helper functions in `otfft_misc.h`; **corrected by D95:** the radix-8 and
+    radix-16 kernels use those helpers, so they run 512-bit already), the decision whether `AUTO` may choose it (frequency effects on some Intel CPUs), the Clang and
     MSVC builds, and `ffttune` support for the backend.
     Run on the Ryzen 9 9950X (2026-11-26): FAC-15 passes (all 79 test cases). `otfft_bench` has the
     backend (`OTFFT-avx512`): on one thread it is a median 3% faster than AVX2 over 51 cases (up to
@@ -192,10 +193,13 @@ Milestone 2: Platforms
     `docs/benchmarks.md`).
     Run on an Intel Core i7-1165G7 with MSVC (2026-12-19): the MSVC build works and the whole suite passes; on one
     thread AVX-512 is a median 7% faster than AVX2 over 51 cases and 25% to 30% faster at 2^20 and 2^22 in every round,
-    no case reliably slower (section "AVX-512 backend on an Intel CPU (Core i7-1165G7)").
+    no case reliably slower (section "AVX-512 backend on an Intel CPU (Core i7-1165G7)"); a repeat run the same day gave
+    a median 1% and 16% to 21% at those sizes, with some cases 3% to 6% slower (D95).
     Done (D93, spec FAC-10, FAC-14, BLD-7, CAPI-5): `AUTO` chooses the backend on a CPU that can run it, the backend uses
-    `avx2` tuning entries when it has none of its own, and `ffttune --backend avx512`. Still open: the 512-bit kernels,
-    the Clang build, and a CPU with a large AVX-512 clock penalty.
+    `avx2` tuning entries when it has none of its own, and `ffttune --backend avx512`.
+    Done (D95): the radix-8 and radix-16 kernels turned out to use 512-bit vectors already; against a 256-bit build they are
+    2% to 3% faster on the i7-1165G7, so they stay. Still open: 512-bit code in the other kernels (ZMM registers appear
+    only in the radix-8 and radix-16 `exp` kernels), the Clang build, and a CPU with a large AVX-512 clock penalty.
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by

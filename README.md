@@ -87,7 +87,7 @@ The backend is chosen automatically at run time. To force one, pass an
 `createComplexFFT(n, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX)`.
 
 An AVX-512 backend can be built with `-DOTFFT_WITH_AVX512=ON`. It is the AVX2 code compiled for
-AVX-512 (there are no 512-bit kernels yet, roadmap R2.1). `OPTIMIZED_FFT_AUTO` chooses it on a CPU that
+AVX-512; its radix-8 and radix-16 kernels use 512-bit vectors (D95). `OPTIMIZED_FFT_AUTO` chooses it on a CPU that
 can run it (D93); ask for `OPTIMIZED_FFT_AVX2` to keep the AVX2 backend. `OPTIMIZED_FFT_AVX512` throws
 `std::domain_error` on a CPU that cannot run it.
 

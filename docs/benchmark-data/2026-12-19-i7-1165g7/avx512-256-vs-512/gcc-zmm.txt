@@ -1,0 +1,9 @@
+commit 88e4051, g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+otfft_algo_dit16.cpp: zmm lines 57601, ymm lines 62254
+    57601 OTFFT_AVXDIT16exp
+otfft_algo_dif8.cpp: zmm lines 14208, ymm lines 52273
+    14208 OTFFT_AVXDIF8exp
+otfft_algo_dit16.o: 11 weak symbols, 0 outside OTFFT_AVX512
+   shared functions with EVEX or ZMM: 0
+otfft_algo_dif8.o: 10 weak symbols, 0 outside OTFFT_AVX512
+   shared functions with EVEX or ZMM: 0

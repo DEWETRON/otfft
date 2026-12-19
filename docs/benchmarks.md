@@ -3096,7 +3096,8 @@ Repeated run (`avx512-vs-avx2-repeat.txt`, best of 8 rounds):
 What this shows:
 
 *   **The backend is correct on AVX-512 hardware and about as fast as AVX2.** It has no 512-bit kernels; it is the
-    AVX2 code compiled with AVX-512 enabled, so no gain is expected.
+    AVX2 code compiled with AVX-512 enabled, so no gain is expected. (**Corrected by D95:** the radix-8 and radix-16
+    kernels use 512-bit vectors with AVX-512 enabled.)
 *   **N = 100,000 is not reliably slower.** The first run gave 1.21; two later runs of a separate program gave
     0.97 and 0.84. The same length measured 194 to 235 us (AVX-512) and 187 to 224 us (AVX2) in different
     processes. Run to run the ratio of one length can move by 20% or more; this fits the placement effect of
@@ -3156,7 +3157,8 @@ What this shows:
 *   **With 16 threads the gain disappears**: the time there is set by memory and the threading, not by the kernels.
 *   **FFTW is far ahead with 16 threads** (2.3x to 4.3x), as in the comparison of 2026-11-26 with the AVX2 backend.
 
-Limits: one CPU and one compiler (GCC); AVX-512 here is the 256-bit AVX2 code compiled with AVX-512VL; whether the
+Limits: one CPU and one compiler (GCC); AVX-512 here is the 256-bit AVX2 code compiled with AVX-512VL (**corrected by
+D95:** the radix-8 and radix-16 kernels use 512-bit vectors here too); whether the
 gain survives other CPUs (Intel clocks down under 512-bit load, but no 512-bit instructions are used here) is
 unknown; the 16-thread rounds were not pinned and the machine was not idle; the forward transform only. `AUTO` still
 must not choose the backend (D32): a 3% median gain on one CPU is not enough, and a decision needs Intel hardware.
@@ -5620,8 +5622,9 @@ What this shows:
     Ryzen gains more (0.81 against 0.96 for the complex FFT).
 *   **No case is reliably slower.** No sign of the clock penalty that D32 feared; this backend uses no 512-bit vectors
     (the AVX2 code with EVEX encodings), so none was expected. 512-bit kernels would need a new check.
-    **Correction (D93):** that holds for GCC and Clang only. The MSVC build measured here does use 512-bit vectors
-    (`/arch:AVX512` lets the compiler use ZMM registers, also in the kernels), so these gains include them.
+    **Corrected by D95:** the backend does use 512-bit vectors, with every compiler: the radix-8 and radix-16 kernels use
+    the 512-bit helpers of `otfft_misc.h`. These gains include them; see "AVX-512 backend: 512-bit against 256-bit vectors
+    (D95)" for what they are worth, and for a repeat of this comparison with weaker gains.
 *   **MSVC builds and runs the backend**: the whole suite passes on this CPU (147 of 147 test cases, including
     `otfft_avx512_test`, whose checks require the AVX-512 plans to run here).
 *   **On a Windows notebook the power mode decides the multi-threaded times**; measure with "Best performance".
@@ -5796,3 +5799,51 @@ to back, so the OpenMP threads are awake. FFTW ran in 2 processes per thread cou
 and before the strides of the last pass became constants.
 
 Raw results: `docs/benchmark-data/2026-12-17-apple-m4/mixed-fft/`.
+
+AVX-512 backend: 512-bit against 256-bit vectors (D95)
+-----------------------------------------------------
+
+The AVX-512 backend's radix-8 and radix-16 kernels use 512-bit vectors (`__m512d` from the helpers of `otfft_misc.h`) with
+every compiler; neither GCC's `-mprefer-vector-width=256` nor MSVC's `/vlen=256` changes that (D95, `gcc-zmm.txt`). To see
+what the 512 bits are worth, a second build used the helpers' 256-bit emulation, the one the AVX2 backend uses, and
+`/vlen=256`, still with `/arch:AVX512` (`emulate-zmm.diff`; 0 lines with ZMM registers in its `otfft_avx512.lib`, 220,668
+EVEX-encoded ones; the whole suite passes, 148 of 148). Data: `docs/benchmark-data/2026-12-19-i7-1165g7/avx512-256-vs-512/`.
+
+| | |
+|---|---|
+| CPU | Intel Core i7-1165G7 (Tiger Lake-U), notebook on mains power, power mode "Best performance" |
+| Software | Windows 11 Pro, MSVC 2022 (19.44), `Release`, commit 88e4051 (the 256-bit build: the same plus `emulate-zmm.diff`) |
+| Variants | `avx2` and `zmm512` (`OTFFT-avx2` and `OTFFT-avx512` of the normal build), `ymm256` (`OTFFT-avx512` of the 256-bit build) |
+| Method | as in "AVX-512 backend on an Intel CPU (Core i7-1165G7)": one thread pinned, 51 cases, 7 rounds, the order of the three variants rotated every round; then 4 threads; ratios within a round, median over the rounds (`summarize.py`) |
+
+One thread, median of the 51 case ratios (`fresh` / `resident` input):
+
+| | ratio | more than 2% faster / slower |
+|---|---|---|
+| 256-bit over 512-bit | 1.03 / 1.02 | 1 / 34 and 0 / 33 |
+| 512-bit over AVX2 | 0.99 / 0.99 | 22 / 12 and 21 / 14 |
+| 256-bit over AVX2 | 1.03 / 1.01 | 11 / 28 and 14 / 23 |
+
+The largest sizes, `resident` input (time over AVX2):
+
+| Case | 512-bit | 256-bit |
+|---|---|---|
+| complex 1,048,576 | 0.80 | 0.87 |
+| complex 4,194,304 | 0.82 | 0.87 |
+| real 4,194,304 | 0.80 | 0.82 |
+| DCT 4,194,304 | 0.79 | 0.81 |
+| DCT 262,144 | 0.87 | 0.88 |
+
+What this shows:
+
+*   **The 512 bits are worth 2% to 3% on one thread here**, and the 256-bit build is faster in almost no case.
+*   **Most of the gain over AVX2 at large sizes remains with 256 bits**: it comes from the rest of AVX-512 (32 vector
+    registers, EVEX instructions), not only from the width.
+*   **The gain over AVX2 is smaller than in the run of the same morning** (section "AVX-512 backend on an Intel CPU
+    (Core i7-1165G7)"): a median 0.99 instead of 0.93, 0.79 to 0.84 instead of 0.70 to 0.75 at 2^20 and 2^22, and 12 to
+    14 cases more than 2% slower instead of 4 to 5 (for example complex 65,536 and DCT 3,000, 1.03 to 1.06). The largest
+    sizes gain in both runs; the rest varies from session to session on this notebook.
+*   **4 threads** gave single rounds from 0.41 to 2.08; no conclusion.
+
+Limits: one CPU and MSVC only for the timing; whether 256 bits avoid a slowdown on CPUs that lower their clock for
+512-bit work was not measured. The backend keeps its 512-bit vectors (D95).

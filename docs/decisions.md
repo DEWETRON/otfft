@@ -623,6 +623,8 @@ D32: an opt-in AVX-512 backend, built from the AVX2 code, never chosen automatic
     decided), or the 512-bit kernels are written.
 *   **Superseded in part** by D93: `OPTIMIZED_FFT_AUTO` now chooses this backend on a CPU that can run it, and the
     MSVC build does use 512-bit vectors (see the correction there).
+*   **Corrected by D95:** "no 512-bit kernels" is wrong for every compiler. The radix-8 and radix-16 kernels use the 512-bit
+    helpers of `otfft_misc.h`, which are real `__m512d` code as soon as AVX512F and AVX512DQ are enabled.
 
 
 D33: switch off the instruction sets a backend must not use
@@ -1539,6 +1541,8 @@ D69: The AVX-512 backend is compiled with `-mprefer-vector-width=256`
     code with `-mavx512vl` can still use `vmovdqu64` and registers above ymm15 in principle. Not seen; the proper
     fix is internal linkage for the shared template instantiations, or a separate library per backend.
 *   **Revisit when:** a SIGILL on a CPU without AVX-512 shows up again in a non-AVX-512 backend.
+*   **Note (D95):** the flag limits only what the compiler vectorizes itself. The kernels' 512-bit intrinsics stay 512-bit
+    with it.
 
 D70: No 256-bit variable of the function inside the OpenMP loop of the real FFT split
 -------------------------------------------------------------------------------------
@@ -2065,6 +2069,8 @@ D93: OPTIMIZED_FFT_AUTO chooses the AVX-512 backend when the CPU can run it
     `ffttune --backend avx512` was run on the i7-1165G7 only.
 *   **Revisit when:** a CPU with a large AVX-512 clock penalty is measured, the 512-bit kernels are written, or the MSVC
     and GCC builds are made the same (`/vlen=256`, or 512-bit for both).
+*   **Superseded in part** by D95: the correction above is wrong about GCC and Clang (they use 512-bit vectors in the same
+    kernels), there are 512-bit kernels already, and a repeat run gave weaker gains than the numbers under "Why".
 
 D94: the NEON backend's two-phase FFT also for lengths that are not a power of two, with any number of threads
 --------------------------------------------------------------------------------------------------------------
@@ -2085,3 +2091,33 @@ D94: the NEON backend's two-phase FFT also for lengths that are not a power of t
     time it did, but is up to 2x slower than FFTW.
 *   **Revisit when:** another Apple CPU or Linux AArch64 is measured, lengths with 11 and 13 matter to a caller, or the thread
     thresholds of CFFT-11 are reconsidered with sleeping threads.
+
+D95: the AVX-512 backend keeps its 512-bit vectors
+--------------------------------------------------
+*   **What:** the AVX-512 backend stays as it is. Its radix-8 and radix-16 kernels (`OTFFT_AVXDIF8exp`, `OTFFT_AVXDIT8exp`,
+    `OTFFT_AVXDIF16exp`, `OTFFT_AVXDIT16exp`) work on the types `zmm`, `amm` and `bmm` of `src/otfft_misc.h`, which are
+    `__m512d` (and two or four of them) whenever `__AVX512F__` and `__AVX512DQ__` are defined, and two 256-bit halves
+    otherwise. So the backend has run 512-bit kernels from the start, with every compiler. A program that finds the backend
+    slower than AVX2 on its CPU asks for `OPTIMIZED_FFT_AVX2` (`OTFFT_C_AVX2`); `ffttune` and the tuning file choose the
+    algorithm within one backend, not between backends. Spec BLD-10.
+*   **Why:** with 256-bit vectors the backend is slower on the Core i7-1165G7 and gains nothing elsewhere that was measured. The
+    256-bit variant (`docs/benchmark-data/2026-12-19-i7-1165g7/avx512-256-vs-512/emulate-zmm.diff`: the emulated types and
+    `/vlen=256`, still `/arch:AVX512`) against the 512-bit build, one thread, 7 rounds: a median 1.02 to 1.03 of the time
+    over 51 cases, more than 2% slower in 33 to 34 and faster in at most 1. Most of the gain over AVX2 does not need 512
+    bits: at 2^20 and 2^22 the 512-bit build took 0.79 to 0.84 of the time of AVX2 and the 256-bit one 0.81 to 0.88
+    (`docs/benchmarks.md`, "AVX-512 backend: 512-bit against 256-bit vectors (D95)").
+*   **Found on the way:** the 512-bit code does not come from the compiler's own vectorizing. GCC 15.2 with the flags of
+    `CMakeLists.txt`, `-mprefer-vector-width=256` included, puts 57,601 lines with ZMM registers into the radix-16 kernel and
+    14,208 into the radix-8 one; that flag (D69) and MSVC's `/vlen=256` (146,655 lines down to 139,538 in
+    `otfft_avx512.lib`) limit only what the compiler vectorizes itself, not intrinsics. No shared function of another
+    backend gets 512-bit or EVEX code: none outside the namespace `OTFFT_AVX512` in the MSVC library (D93), and in GCC's
+    objects of these two kernels every weak symbol is inside it (`gcc-zmm.txt`).
+*   **Rejected:** the 256-bit variant (2% to 3% slower here; its gain, no clock penalty on CPUs that lower the clock for 512-bit
+    work, was not measured); a build option for it (a fifth variant to test and ship); relying on `ffttune` to avoid a slow
+    AVX-512 backend (it cannot: it measures one backend's algorithms).
+*   **Limit:** one CPU (Tiger Lake), MSVC for the timing, Clang not checked. The repeat of the AVX2 comparison in the same
+    run gave weaker numbers than the one D93 cites: a median 0.99 instead of 0.93, 0.79 to 0.84 instead of 0.70 to 0.75 at
+    2^20 and 2^22, and more than 2% slower than AVX2 in 12 to 14 of 51 cases instead of 4 to 5. On this notebook the gain
+    varies from session to session; it held at the largest sizes in both. With 4 threads single rounds differed by up to 2x.
+*   **Revisit when:** a CPU with a large AVX-512 clock penalty (Skylake-SP, Cascade Lake) is measured, or a user reports the
+    backend slower than AVX2.

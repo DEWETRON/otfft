@@ -1,0 +1,26 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1b4157f..819f044 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -449,7 +449,7 @@ elseif (MSVC OR ${CMAKE_CXX_COMPILER_ID} MATCHES "MSVC")
+     " ${DEFAULT_FLAGS} /arch:AVX2 ${OTFFT_CLANG_CL_FMA} /DUSE_AVX2 /DOTFFT_NAMESPACE=OTFFT_AVX2 "
+   )
+   set(AVX512_FLAGS
+-    " ${DEFAULT_FLAGS} /arch:AVX512 ${OTFFT_CLANG_CL_FMA} /DUSE_AVX512 /DOTFFT_NAMESPACE=OTFFT_AVX512 "
++    " ${DEFAULT_FLAGS} /arch:AVX512 /vlen=256 /DOTFFT_EMULATE_ZMM ${OTFFT_CLANG_CL_FMA} /DUSE_AVX512 /DOTFFT_NAMESPACE=OTFFT_AVX512 "
+   )
+ endif()
+ 
+diff --git a/src/otfft_misc.h b/src/otfft_misc.h
+index c459e04..ebfe357 100644
+--- a/src/otfft_misc.h
++++ b/src/otfft_misc.h
+@@ -1321,7 +1321,7 @@ namespace OTFFT_MISC {
+ 
+ #endif // __AVX__
+ 
+-#if defined(__AVX512F__) && defined(__AVX512DQ__) && defined(USE_INTRINSIC)
++#if defined(__AVX512F__) && defined(__AVX512DQ__) && defined(USE_INTRINSIC) && !defined(OTFFT_EMULATE_ZMM)
+ //=============================================================================
+ // AVX-512
+ //=============================================================================
