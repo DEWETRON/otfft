@@ -190,6 +190,10 @@ Milestone 2: Platforms
     20% at 2^18 and above), with 16 threads there is no difference, and FFTW with 16 threads is 2.3x to
     4.3x faster than both at large powers of two (section "AVX-512 backend against AVX2 and FFTW" of
     `docs/benchmarks.md`).
+    Run on an Intel Core i7-1165G7 with MSVC (2026-12-19): the MSVC build works and the whole suite passes; on one
+    thread AVX-512 is a median 7% faster than AVX2 over 51 cases and 25% to 30% faster at 2^20 and 2^22 in every round,
+    no case reliably slower (section "AVX-512 backend on an Intel CPU (Core i7-1165G7)"). Still open: the 512-bit
+    kernels, the `AUTO` decision, the Clang build and `ffttune`.
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by

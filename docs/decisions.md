@@ -613,6 +613,12 @@ D32: an opt-in AVX-512 backend, built from the AVX2 code, never chosen automatic
     (`docs/benchmarks.md`). FAC-15 is `[done]`. The pinned `otfft_bench` run of the same day (`OTFFT-avx512`) shows
     it a median 3% faster than AVX2 on one thread (up to 20% from 2^18) and equal with 16 threads; that is
     not yet a reason to let `AUTO` choose it. The limits above that concern Clang, MSVC and Intel CPUs stand.
+*   **Update 2026-12-19:** a run on an Intel CPU with AVX-512 exists (Core i7-1165G7, Tiger Lake-U, Windows 11, MSVC 2022):
+    the MSVC branch builds, the whole suite passes (147 of 147 test cases, `otfft_avx512_test` with the AVX-512 plans
+    run). Pinned `otfft_bench`, 7 rounds: on one thread a median 7% faster than AVX2, 25% to 30% faster at 2^20 and 2^22
+    in every round, no case reliably slower, so no sign of a clock penalty (none expected without 512-bit vectors)
+    (`docs/benchmarks.md`, section "AVX-512 backend on an Intel CPU (Core i7-1165G7)"). `AUTO` is still not changed; that
+    is a decision of its own. The limit on Clang stands.
 *   **Revisit when:** a run on AVX-512 hardware exists (then FAC-15 can become `[done]` and `AUTO` can be
     decided), or the 512-bit kernels are written.
 

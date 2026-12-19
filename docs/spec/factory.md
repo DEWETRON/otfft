@@ -29,7 +29,8 @@ Rules
 *   **FAC-15** `[done]` On a CPU that can run it, the AVX-512 backend gives the same results as the
     default backend (complex, Bluestein, real FFT and DCT). (`otfft_avx512_test`, same cases; run on a
     Ryzen 9 9950X with GCC 15.2 on 2026-11-26, 79 of 79 test cases pass, data in
-    `docs/benchmark-data/2026-11-26-ryzen9950x-linux/`. Only that one CPU and compiler.)
+    `docs/benchmark-data/2026-11-26-ryzen9950x-linux/`; run on an Intel Core i7-1165G7 with MSVC 2022 on
+    2026-12-19, `otfft_avx512_test` 4 of 4 and the whole suite 147 of 147 test cases pass. Clang not checked.)
 *   **FAC-6** `[built]` All transform methods are `const noexcept`, but a
     complex, real or DCT object owns an internal work buffer (`FFT::work` in
     `src/otfft_base.h`) that every call uses. **Do not share one object between

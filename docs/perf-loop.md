@@ -620,7 +620,7 @@ Started on request after the summary above, as the "larger design change" named 
     neutral (within the noise, at most 4% slower with MSVC) on Lunar Lake. Noted in D50 ("Limit", "Revisit when").
     Data: `docs/benchmark-data/2026-12-08-coreultra7-268v/`, `docs/benchmarks.md` "Second CPU".
 *   **Pitfalls:** the Windows bench prints "optimised build: NO" with MSVC (it tests GCC's `__OPTIMIZE__`); the
-    build was Release. Windows PowerShell 5.1 writes `Tee-Object` files as UTF-16 and formats numbers in the
+    build was Release. (Fixed 2026-12-19: with MSVC the bench now goes by `NDEBUG` and `_DEBUG`.) Windows PowerShell 5.1 writes `Tee-Object` files as UTF-16 and formats numbers in the
     user's locale; the filed `windows/summary.txt` was recomputed from the CSVs.
 
 ### 24. 2026-12-08, one-thread gap scan; TwoPhase and the physical memory layout (D51)

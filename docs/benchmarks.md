@@ -5565,3 +5565,66 @@ at 2^20, 0.94 to 0.95 at 2^21 and 0.98 to 1.01 elsewhere (real FFT), so they hav
 prototype (3) or not at all. The transforms run back to back, so the OpenMP threads are awake.
 
 Raw results: `docs/benchmark-data/2026-12-17-apple-m4/threaded-fft/`.
+
+
+AVX-512 backend on an Intel CPU (Core i7-1165G7)
+------------------------------------------------
+
+The measurement that D32 and R2.1 asked for: the AVX-512 backend on an Intel CPU, where 512-bit work can lower the
+clock, and built with MSVC. The cases and the method follow the section "AVX-512 backend against AVX2 and FFTW" (Ryzen 9
+9950X), with more rounds. Data: `docs/benchmark-data/2026-12-19-i7-1165g7/avx512-bench/` (`run.ps1`, `summarize.py`,
+`summary.txt`; a first run with the "Balanced" power mode in `balanced/`).
+
+| | |
+|---|---|
+| CPU | Intel Core i7-1165G7 (Tiger Lake-U), 4 cores / 8 threads, 28 W, notebook on mains power |
+| Software | Windows 11 Pro, MSVC (Visual Studio 2022 Build Tools), `Release` (`/O2`), `-DOTFFT_WITH_AVX512=ON` (`/arch:AVX512`), commit 354af74; no FFTW |
+| Power mode | "Best performance" (set by `run.ps1` and set back to "Balanced" at the end); the first run "Balanced" |
+| One thread | `otfft_bench --kinds complex,real,dct --sizes pow2,smooth,prime --lib NAME --threads 1`, pinned to logical CPU 2, 7 rounds with a 30 s pause before each, the order of `OTFFT-avx2` and `OTFFT-avx512` swapped every round |
+| 4 threads | `--kinds complex --sizes pow2 --min-n 65536 --threads 4`, not pinned, in the same 7 rounds |
+
+**Method.** The ratio is AVX-512 time over AVX2 time **within one round**, then the median over the 7 rounds; the table
+gives the lowest and highest round as well. Only the `OTFFT-*` rows count (`otfft_bench` also times PocketFFT, its
+reference), and `fresh` and `resident` input are kept apart. The `summarize.py` of the Ryzen run keys on library, kind
+and N only; the CSV files have had an `input` column since then, so it would mix the two inputs into one median.
+
+One thread, `resident` input (`fresh` gives the same picture, median 0.94):
+
+| Case | AVX2 us | AVX-512 us | AVX-512 over AVX2 | lowest / highest round | rounds AVX-512 faster |
+|---|---|---|---|---|---|
+| complex 16,384 | 47.5 | 39.1 | 0.88 | 0.70 / 1.31 | 6 of 7 |
+| complex 262,144 | 1,752 | 1,570 | 0.96 | 0.74 / 1.36 | 4 of 7 |
+| complex 1,048,576 | 12,812 | 9,695 | 0.70 | 0.64 / 0.88 | 7 of 7 |
+| complex 4,194,304 | 58,399 | 44,825 | 0.74 | 0.71 / 0.87 | 7 of 7 |
+| complex 100,003 (prime) | 3,420 | 3,298 | 0.90 | 0.80 / 1.07 | 4 of 7 |
+| real 4,194,304 | 32,481 | 25,539 | 0.75 | 0.64 / 0.84 | 7 of 7 |
+| DCT 65,536 | 281 | 244 | 0.83 | 0.59 / 0.91 | 7 of 7 |
+| DCT 262,144 | 1,851 | 1,550 | 0.82 | 0.61 / 0.89 | 7 of 7 |
+| DCT 4,194,304 | 46,122 | 35,615 | 0.75 | 0.60 / 0.84 | 7 of 7 |
+
+Over all 51 cases the median ratio is 0.93 (range 0.70 to 1.19); AVX-512 is more than 2% faster in 36 cases and more
+than 2% slower in 4. Below N = 4,096 the rounds of one case differ by up to 50% and show no difference between the
+backends; the non-powers of two from 100,000 up are 0.91 to 1.00.
+
+4 threads, `resident` input: 1.01 at 65,536, 1.20 at 262,144, 0.73 at 1,048,576 and 0.87 at 4,194,304, but a single
+round ranges from 0.56 to 1.76; only the two largest sizes favour AVX-512 in 6 of 7 rounds.
+
+The "Balanced" power mode (3 rounds, `balanced/summary.txt`) gives the same one-thread picture (median 0.98; 0.80 and
+0.81 at 2^20 and 2^22, 3 of 3 rounds) and the same one-thread times. **With 4 threads it is 2.6x to 3.3x slower, for
+both backends**: AVX2 at 65,536 takes 1,112 us against 421 with "Best performance", at 4,194,304 72,305 against 21,662.
+
+What this shows:
+
+*   **On the Intel CPU the AVX-512 backend is faster than AVX2 on one thread too, and by more at the largest sizes:**
+    0.70 to 0.75 at 2^20 and 2^22 for all three kinds, in every round. The Ryzen showed 0.81 to 0.84 there. At 2^18 the
+    Ryzen gains more (0.81 against 0.96 for the complex FFT).
+*   **No case is reliably slower.** No sign of the clock penalty that D32 feared; this backend uses no 512-bit vectors
+    (the AVX2 code with EVEX encodings), so none was expected. 512-bit kernels would need a new check.
+*   **MSVC builds and runs the backend**: the whole suite passes on this CPU (147 of 147 test cases, including
+    `otfft_avx512_test`, whose checks require the AVX-512 plans to run here).
+*   **On a Windows notebook the power mode decides the multi-threaded times**; measure with "Best performance".
+*   With 4 threads N = 65,536 is slower than with one (about 420 against 360 us), for both backends.
+
+Limits: one notebook CPU and one compiler (MSVC); the noise below N = 4,096 hides any small effect; the 4-thread
+rounds were not pinned; the forward transform only. `AUTO` is unchanged (D32): the decision now has data from two CPUs
+(AMD Zen 5 with GCC, Intel Tiger Lake with MSVC), both in favour, but it is not taken here.

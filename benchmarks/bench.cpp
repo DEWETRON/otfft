@@ -1055,8 +1055,12 @@ void printEnvironment(const Options& o)
 #ifdef __VERSION__
     std::fprintf(stderr, "# compiler: %s\n", __VERSION__);
 #endif
-#ifdef __OPTIMIZE__
+#if defined(__OPTIMIZE__)
     std::fprintf(stderr, "# optimised build: yes\n");
+#elif defined(_MSC_VER) && !defined(__clang__) && defined(NDEBUG) && !defined(_DEBUG)
+    // MSVC has no macro for /O1 or /O2 (clang-cl defines __OPTIMIZE__). CMake's Release, RelWithDebInfo and
+    // MinSizeRel add /O2 or /O1 together with /DNDEBUG; Debug has /Od and the debug runtime (_DEBUG).
+    std::fprintf(stderr, "# optimised build: yes (MSVC, assumed from NDEBUG)\n");
 #else
     std::fprintf(stderr, "# optimised build: NO (results are not meaningful)\n");
 #endif
