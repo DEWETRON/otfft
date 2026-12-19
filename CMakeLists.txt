@@ -342,8 +342,10 @@ if ((CMAKE_COMPILER_IS_GNUCXX OR ${CMAKE_CXX_COMPILER_ID} MATCHES "Clang") AND N
   set(AVX2_FLAGS
     " ${DEFAULT_FLAGS} -mno-avx512f -mavx2 -mfma -DUSE_AVX2 -DOTFFT_NAMESPACE=OTFFT_AVX2 "
   )
-  # The AVX-512 backend: the code of the AVX2 backend compiled for AVX-512 (VEX and EVEX encodings, the
-  # compiler is told to keep 256-bit vectors, D69); it needs AVX512F, AVX512DQ and AVX512VL at run time.
+  # The AVX-512 backend: the code of the AVX2 backend compiled for AVX-512 (VEX and EVEX encodings); the
+  # radix-8 and radix-16 kernels use the 512-bit helpers of otfft_misc.h (D95). -mprefer-vector-width=256 keeps
+  # the compiler's own vectorizing at 256 bits, so shared instantiations stay safe for other backends (D69).
+  # It needs AVX512F, AVX512DQ and AVX512VL at run time.
   set(AVX512_FLAGS
     " ${DEFAULT_FLAGS} -mavx2 -mfma -mavx512f -mavx512dq -mavx512vl -mprefer-vector-width=256 -DUSE_AVX512 -DOTFFT_NAMESPACE=OTFFT_AVX512 "
   )

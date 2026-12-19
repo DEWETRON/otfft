@@ -52,9 +52,10 @@ Rules
 *   **BLD-10** `[done]` `-DOTFFT_WITH_AVX512=ON` (default OFF, 64 bit only) builds a fourth backend,
     `otfft_avx512`, from the same sources: GCC and Clang get `-mavx2 -mfma -mavx512f -mavx512dq
     -mavx512vl -mprefer-vector-width=256` (without the last, GCC 15 emitted 512-bit stores in shared
-    `std::vector<complex_t>` instantiations that the linker then used for the other backends, D69), MSVC `/arch:AVX512`,
-    which also uses 512-bit vectors (ZMM registers; MSVC has no such option in this build, D93); the Intel compiler stops with an error. The other backends
-    are not compiled with AVX-512. (D32.) (`otfft_backend_test: TestAvx512BackendUsesAvx512WithAvx2AndFma`
+    `std::vector<complex_t>` instantiations that the linker then used for the other backends, D69), MSVC `/arch:AVX512`;
+    the Intel compiler stops with an error. With either compiler the radix-8 and radix-16 kernels use 512-bit vectors (the
+    helpers of `otfft_misc.h` are `__m512d` code when AVX512F and AVX512DQ are enabled; the GCC flag limits only what the
+    compiler vectorizes itself, D95). The other backends are not compiled with AVX-512. (D32, D95.) (`otfft_backend_test: TestAvx512BackendUsesAvx512WithAvx2AndFma`
     and the `compiledWithAvx512` checks of the other backends; the GCC branch was built and tested, the MSVC
     branch was built and tested on an i7-1165G7 on 2026-12-19, the Clang branch was **not built**.)
 *   **BLD-11** `[done]` With clang-cl (`-T ClangCL` in the Visual Studio generator) the library builds with the MSVC
