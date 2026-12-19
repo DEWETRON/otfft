@@ -15,6 +15,12 @@
 #include <omp.h>
 #endif
 
+#ifdef OTFFT_WITH_AVX512
+// the algorithm a new plan of length 2^log_N gets with the current thread count (src/otfft_algo.cpp)
+namespace OTFFT_AVX2 { int selectedAlgorithm(int log_N) noexcept; }
+namespace OTFFT_AVX512 { int selectedAlgorithm(int log_N) noexcept; }
+#endif
+
 namespace
 {
     using OTFFT::Tuning::BACKEND_AVX;
@@ -300,5 +306,39 @@ TEST_CASE("TestPlanKeepsItsAlgorithmWhenTheFileChanges")
     CHECK_SMALL(x[0].Re - (1 << 12), 1e-9);
     CHECK_SMALL(x[1].Re, 1e-9);
 }
+
+#ifdef OTFFT_WITH_AVX512
+TEST_CASE("TestAvx512UsesTheAvx2EntryWhenItHasNone")
+{
+    // The AVX-512 backend runs the AVX2 code; a file tuned for AVX2 also applies to it when AUTO picks it,
+    // for each length that has no avx512 entry of its own (D93). The choice does not need AVX-512 hardware.
+    TuningGuard guard;
+    ThreadCount threads(1);
+    std::string error;
+    const int builtInAvx2 = OTFFT_AVX2::selectedAlgorithm(10);
+    const int builtInAvx512 = OTFFT_AVX512::selectedAlgorithm(10);
+    const int builtInAvx512At11 = OTFFT_AVX512::selectedAlgorithm(11);
+    CHECK(builtInAvx512 == builtInAvx2);
+
+    // two algorithms that are not the built-in choice at 2^10
+    const int a = builtInAvx2 == 6 ? 1 : 6;    // DIT16 or DIF4
+    const int b = builtInAvx2 == 2 ? 3 : 2;    // DIT4 or DIF8
+    const char* const names[] = {"", "DIF4", "DIT4", "DIF8", "DIT8", "DIF16", "DIT16"};
+
+    REQUIRE(load(std::string("otfft-tuning 1\navx2 serial 10 ") + names[a] + "\n", error));
+    CHECK(OTFFT_AVX2::selectedAlgorithm(10) == a);
+    CHECK(OTFFT_AVX512::selectedAlgorithm(10) == a);
+    CHECK(OTFFT_AVX512::selectedAlgorithm(11) == builtInAvx512At11);   // lengths not listed keep the built-in choice
+
+    // an avx512 entry wins over the avx2 one, and does not change AVX2
+    REQUIRE(load(std::string("otfft-tuning 1\navx2 serial 10 ") + names[a] + "\navx512 serial 10 " + names[b] + "\n", error));
+    CHECK(OTFFT_AVX2::selectedAlgorithm(10) == a);
+    CHECK(OTFFT_AVX512::selectedAlgorithm(10) == b);
+
+    // the threaded table of avx2 is not used for the serial one
+    REQUIRE(load(std::string("otfft-tuning 1\navx2 threaded 10 ") + names[a] + "\n", error));
+    CHECK(OTFFT_AVX512::selectedAlgorithm(10) == builtInAvx512);
+}
+#endif
 
 }

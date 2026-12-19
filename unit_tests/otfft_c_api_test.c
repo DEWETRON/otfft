@@ -253,15 +253,16 @@ static void test_errors(void)
     if (!otfft_c_backend_available(OTFFT_C_AVX512)) {
         st = OTFFT_C_OK; CHECK(otfft_c_complex_create(8, OTFFT_C_AVX512, &st) == NULL && st == OTFFT_C_UNSUPPORTED_BACKEND);
     }
+    /* AUTO picks AVX-512 exactly when it is available (D93) */
     cp = otfft_c_complex_create(8, OTFFT_C_AUTO, &st);
-    CHECK(cp != NULL && otfft_c_complex_isa(cp) != OTFFT_C_AVX512);   /* AUTO never picks AVX-512 */
+    CHECK(cp != NULL && (otfft_c_complex_isa(cp) == OTFFT_C_AVX512) == (otfft_c_backend_available(OTFFT_C_AVX512) == 1));
 
     CHECK(otfft_c_complex_fwd(NULL, buf) == OTFFT_C_INVALID_ARGUMENT);
     CHECK(otfft_c_complex_fwd(cp, NULL) == OTFFT_C_INVALID_ARGUMENT);
     CHECK(otfft_c_complex_length(NULL) == 0);
     CHECK(otfft_c_complex_isa(NULL) == OTFFT_C_AUTO);
     rp = otfft_c_real_create(8, OTFFT_C_AUTO, &st);
-    CHECK(rp != NULL);
+    CHECK(rp != NULL && (otfft_c_real_isa(rp) == OTFFT_C_AVX512) == (otfft_c_backend_available(OTFFT_C_AVX512) == 1));
     CHECK(otfft_c_real_fwd(rp, NULL, buf) == OTFFT_C_INVALID_ARGUMENT);
     CHECK(otfft_c_real_fwd(rp, buf, NULL) == OTFFT_C_INVALID_ARGUMENT);
     CHECK(otfft_c_real_inv(NULL, buf, buf) == OTFFT_C_INVALID_ARGUMENT);

@@ -5620,6 +5620,8 @@ What this shows:
     Ryzen gains more (0.81 against 0.96 for the complex FFT).
 *   **No case is reliably slower.** No sign of the clock penalty that D32 feared; this backend uses no 512-bit vectors
     (the AVX2 code with EVEX encodings), so none was expected. 512-bit kernels would need a new check.
+    **Correction (D93):** that holds for GCC and Clang only. The MSVC build measured here does use 512-bit vectors
+    (`/arch:AVX512` lets the compiler use ZMM registers, also in the kernels), so these gains include them.
 *   **MSVC builds and runs the backend**: the whole suite passes on this CPU (147 of 147 test cases, including
     `otfft_avx512_test`, whose checks require the AVX-512 plans to run here).
 *   **On a Windows notebook the power mode decides the multi-threaded times**; measure with "Best performance".

@@ -8,7 +8,7 @@
 // thread and for the threaded table with more. Changing the built-in tables in
 // src/otfft_algo.cpp is a separate, reviewed change.
 //
-// usage: ffttune [--backend sse2|avx|avx2|neon] [--min-log N] [--max-log N] [--threads T]
+// usage: ffttune [--backend avx512|avx2|avx|sse2|neon] [--min-log N] [--max-log N] [--threads T]
 //                [--repeats R] [--batch-ms MS] [--out FILE]
 #include "ffttune.h"
 #include "otfft.h"
@@ -34,6 +34,9 @@ extern bool ffttune_measure_avx(int, int, double, double[ffttune::kAlgorithms]);
 #ifdef FFTTUNE_HAVE_AVX2
 extern bool ffttune_measure_avx2(int, int, double, double[ffttune::kAlgorithms]);
 #endif
+#ifdef FFTTUNE_HAVE_AVX512
+extern bool ffttune_measure_avx512(int, int, double, double[ffttune::kAlgorithms]);
+#endif
 #ifdef FFTTUNE_HAVE_NEON
 extern bool ffttune_measure_neon(int, int, double, double[ffttune::kAlgorithms]);
 #endif
@@ -54,52 +57,77 @@ namespace
         std::string outPath;
     };
 
-    ffttune::MeasureFn backendFunction(const std::string& name)
+    struct BackendEntry
     {
-#ifdef FFTTUNE_HAVE_SSE2
-        if (name == "sse2") return ffttune_measure_sse2;
-#endif
-#ifdef FFTTUNE_HAVE_AVX
-        if (name == "avx") return ffttune_measure_avx;
+        const char* name;
+        ffttune::MeasureFn measure;
+        OTFFT::OptimizationType type;
+    };
+
+    // Backends built in, best first: the default is the first the CPU can run, the one
+    // OPTIMIZED_FFT_AUTO uses (D93).
+    const std::vector<BackendEntry>& backends()
+    {
+        static const std::vector<BackendEntry> list = {
+#ifdef FFTTUNE_HAVE_AVX512
+            {"avx512", ffttune_measure_avx512, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512},
 #endif
 #ifdef FFTTUNE_HAVE_AVX2
-        if (name == "avx2") return ffttune_measure_avx2;
+            {"avx2", ffttune_measure_avx2, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2},
+#endif
+#ifdef FFTTUNE_HAVE_AVX
+            {"avx", ffttune_measure_avx, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX},
+#endif
+#ifdef FFTTUNE_HAVE_SSE2
+            {"sse2", ffttune_measure_sse2, OTFFT::OptimizationType::OPTIMIZED_FFT_SSE2},
 #endif
 #ifdef FFTTUNE_HAVE_NEON
-        if (name == "neon") return ffttune_measure_neon;
+            {"neon", ffttune_measure_neon, OTFFT::OptimizationType::OPTIMIZED_FFT_NEON},
 #endif
-        (void)name;
+        };
+        return list;
+    }
+
+    const BackendEntry* findBackend(const std::string& name)
+    {
+        for (const BackendEntry& e : backends())
+        {
+            if (name == e.name) return &e;
+        }
         return nullptr;
+    }
+
+    // Can this CPU run the backend? The library's factory throws when it cannot.
+    bool runnable(const BackendEntry& e)
+    {
+        try
+        {
+            OTFFT::Factory::createComplexFFT(0, e.type);
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
     }
 
     std::string defaultBackend()
     {
-#ifdef FFTTUNE_HAVE_AVX2
-        return "avx2";
-#elif defined(FFTTUNE_HAVE_AVX)
-        return "avx";
-#elif defined(FFTTUNE_HAVE_NEON)
-        return "neon";
-#else
-        return "sse2";
-#endif
+        for (const BackendEntry& e : backends())
+        {
+            if (runnable(e)) return e.name;
+        }
+        return backends().empty() ? std::string() : std::string(backends().back().name);
     }
 
     std::string availableBackends()
     {
         std::string s;
-#ifdef FFTTUNE_HAVE_SSE2
-        s += " sse2";
-#endif
-#ifdef FFTTUNE_HAVE_AVX
-        s += " avx";
-#endif
-#ifdef FFTTUNE_HAVE_AVX2
-        s += " avx2";
-#endif
-#ifdef FFTTUNE_HAVE_NEON
-        s += " neon";
-#endif
+        for (const BackendEntry& e : backends())
+        {
+            s += " ";
+            s += e.name;
+        }
         return s;
     }
 
@@ -172,13 +200,19 @@ int main(int argc, char** argv)
     {
         return usage();
     }
-    const ffttune::MeasureFn measure = backendFunction(o.backend);
-    if (!measure)
+    const BackendEntry* backend = findBackend(o.backend);
+    if (!backend)
     {
         std::fprintf(stderr, "ffttune: backend '%s' is not built (available:%s)\n", o.backend.c_str(),
                      availableBackends().c_str());
         return 1;
     }
+    if (!runnable(*backend))
+    {
+        std::fprintf(stderr, "ffttune: this CPU cannot run the backend '%s'\n", o.backend.c_str());
+        return 1;
+    }
+    const ffttune::MeasureFn measure = backend->measure;
 #ifdef _OPENMP
     omp_set_num_threads(o.threads);
 #endif

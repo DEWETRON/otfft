@@ -621,6 +621,8 @@ D32: an opt-in AVX-512 backend, built from the AVX2 code, never chosen automatic
     is a decision of its own. The limit on Clang stands.
 *   **Revisit when:** a run on AVX-512 hardware exists (then FAC-15 can become `[done]` and `AUTO` can be
     decided), or the 512-bit kernels are written.
+*   **Superseded in part** by D93: `OPTIMIZED_FFT_AUTO` now chooses this backend on a CPU that can run it, and the
+    MSVC build does use 512-bit vectors (see the correction there).
 
 
 D33: switch off the instruction sets a backend must not use
@@ -2027,3 +2029,38 @@ D92: the NEON backend has a two-phase FFT of its own, for every power of two wit
     power of two still use TwoPhaseMixed (100,000 is far from FFTW). Not tried on x86.
 *   **Revisit when:** another Apple CPU or Linux AArch64 is measured, TwoPhaseMixed gets the same passes, or the one-thread table
     is measured again with this class.
+
+D93: OPTIMIZED_FFT_AUTO chooses the AVX-512 backend when the CPU can run it
+-------------------------------------------------------------------------
+*   **What:** in a library built with `-DOTFFT_WITH_AVX512=ON`, `OPTIMIZED_FFT_AUTO` and `OTFFT_C_AUTO` take the AVX-512
+    backend first, on a CPU that can run it (the same detection as D32); elsewhere they take AVX2, AVX or SSE2 as
+    before. Explicit requests are unchanged, so a caller that wants the old choice asks for `OPTIMIZED_FFT_AVX2`
+    (`OTFFT_C_AVX2`). Two follow from it: the AVX-512 backend uses the `avx2` entry of a tuning file for a length and table
+    without an `avx512` entry, and `ffttune` has `--backend avx512`, which is its default on such a CPU (the default is now
+    the first backend the CPU can run, as for `AUTO`, and a backend the CPU cannot run is refused). The build option stays
+    OFF by default; the release libraries are built with it (D86), so their `AUTO` changes on AVX-512 CPUs.
+    Spec FAC-10, FAC-14, BLD-7, BLD-10, CAPI-5.
+*   **Why:** pinned `otfft_bench` runs on two CPUs found it faster than AVX2 on one thread and never reliably slower:
+    Ryzen 9 9950X with GCC 15.2, a median 0.97 of the time over 51 cases (0.81 to 0.84 from 2^18); Core i7-1165G7
+    (Tiger Lake-U) with MSVC 2022, 0.93 (0.70 to 0.75 at 2^20 and 2^22, in all 7 rounds). With several threads there was
+    no difference on the Ryzen and a gain at the two largest sizes on the notebook (`docs/benchmarks.md`, sections
+    "AVX-512 backend against AVX2 and FFTW" and "AVX-512 backend on an Intel CPU (Core i7-1165G7)"). The fallback keeps
+    files tuned with `ffttune` for AVX2 working: the backend runs the same algorithm classes, and `ffttune` could not
+    write `avx512` entries before.
+*   **Rejected:** keeping `AUTO` off AVX-512 (D32: the gain is measured now); a switch to turn it off at run time
+    (callers can name a backend already); copying the whole `avx2` table when there is no `avx512` table, rather than
+    entry by entry (a file with both would mix them in the same way, and per entry is simpler); limiting the MSVC build
+    to 256-bit vectors with `/vlen=256` (not measured, and the Tiger Lake gain was measured with the 512-bit code).
+*   **Correction to D32 and to the section on the i7-1165G7:** they say the backend has no 512-bit code. That holds for
+    GCC and Clang, which are told to prefer 256-bit vectors (D69). MSVC (`/arch:AVX512`) has no such limit: in
+    `otfft_avx512.lib` about 147,000 lines of the disassembly use ZMM registers, many in the kernels
+    (`OTFFT_AVXDIT16exp::fwdcore`). None of it leaks into the other backends: the functions outside the namespace
+    `OTFFT_AVX512` that use ZMM are `static inline` helpers of `otfft_misc.h`, and no shared (external) function outside
+    it has any EVEX-encoded instruction (checked with `dumpbin`, 2026-12-19).
+*   **Limit:** two CPUs, two compilers, the forward transform. On CPUs that lower their clock for 512-bit work
+    (Skylake-SP and Cascade Lake Xeons more than Tiger Lake) the MSVC build may be slower than AVX2, and slow other code
+    on the same core for a moment; not measured. Results can differ from those of AVX2 in the last bits (FAC-15 compares
+    them with a tolerance), so a program that compares its output bit for bit with an older run may see a change.
+    `ffttune --backend avx512` was run on the i7-1165G7 only.
+*   **Revisit when:** a CPU with a large AVX-512 clock penalty is measured, the 512-bit kernels are written, or the MSVC
+    and GCC builds are made the same (`/vlen=256`, or 512-bit for both).

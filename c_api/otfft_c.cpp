@@ -66,8 +66,11 @@ namespace
         OTFFT::OptimizationType type;
     };
 
-    // Backends compiled in, best first (AUTO takes the first the CPU can run; AVX-512 never).
+    // Backends compiled in, best first (AUTO takes the first the CPU can run, D93).
     const BackendEntry kBackends[] = {
+#ifdef OTFFT_WITH_AVX512
+        {OTFFT_C_AVX512, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512},
+#endif
 #ifdef OTFFT_WITH_AVX2
         {OTFFT_C_AVX2, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX2},
 #endif
@@ -83,19 +86,12 @@ namespace
         {OTFFT_C_AUTO, OTFFT::OptimizationType::OPTIMIZED_FFT_AUTO}  // end marker, never used as a backend
     };
 
-#ifdef OTFFT_WITH_AVX512
-    const BackendEntry kAvx512 = {OTFFT_C_AVX512, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX512};
-#endif
-
     const BackendEntry* find(otfft_c_backend id)
     {
         for (const BackendEntry* e = kBackends; e->id != OTFFT_C_AUTO; ++e)
         {
             if (e->id == id) return e;
         }
-#ifdef OTFFT_WITH_AVX512
-        if (id == OTFFT_C_AVX512) return &kAvx512;
-#endif
         return nullptr;
     }
 

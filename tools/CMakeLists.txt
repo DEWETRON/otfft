@@ -25,6 +25,10 @@ endif()
 if(OTFFT_WITH_AVX2)
   fft_tune_backend(avx2 AVX2 "${AVX2_FLAGS}")
 endif()
+if(OTFFT_WITH_AVX512)
+  # D93: ffttune --backend avx512; the default on a CPU that can run it, as for OPTIMIZED_FFT_AUTO
+  fft_tune_backend(avx512 AVX512 "${AVX512_FLAGS}")
+endif()
 
 if(OTFFT_WITH_NEON)
   fft_tune_backend(neon NEON "${NEON_FLAGS}")

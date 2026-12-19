@@ -50,7 +50,7 @@ namespace OTFFT
         OPTIMIZED_FFT_NEON,
 #endif
 #ifdef OTFFT_WITH_AVX512
-        /// Only used when asked for, never chosen by OPTIMIZED_FFT_AUTO (decision D32)
+        /// Chosen first by OPTIMIZED_FFT_AUTO on a CPU that can run it (decisions D32, D93)
         OPTIMIZED_FFT_AVX512
 #endif
     };
@@ -212,7 +212,8 @@ namespace OTFFT
      * @brief Replace the built-in per-length algorithm choice of the complex FFT by a tuning file.
      *
      * The file lists, for a backend (sse2, avx, avx2, avx512), a table (serial or threaded) and a length
-     * 2^N, the algorithm to use. Lengths it does not list keep the built-in choice. The file
+     * 2^N, the algorithm to use. Lengths it does not list keep the built-in choice; the avx512
+     * backend uses an avx2 entry for a length without an avx512 entry. The file
      * replaces any file loaded before. If it cannot be read or has an error nothing changes,
      * false is returned and `error` says why. Only transform objects created or set up after
      * the call use it. Call it before creating transforms; it is safe to call while other

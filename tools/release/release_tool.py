@@ -190,7 +190,7 @@ def cmd_package(a):
         "git_commit": a.commit,
     }
     if "avx512" in common["backends"]:
-        # what a client checks before it asks for the AVX-512 backend (docs/spec/factory.md FAC-14)
+        # what a CPU needs for the AVX-512 backend, which AUTO then chooses (docs/spec/factory.md FAC-14, D93)
         common["avx512_cpu_flags"] = list(AVX512_CPU_FLAGS)
     entries = []
 

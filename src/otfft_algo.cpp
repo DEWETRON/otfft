@@ -182,6 +182,11 @@ namespace OTFFT_NAMESPACE
 #endif
             // a loaded tuning file (loadTuningFile, D22) wins over the built-in tables
             int tuned = Tuning::lookup(backend, threaded, log_N);
+#if defined(USE_AVX512)
+            // the AVX-512 backend runs the code of the AVX2 backend (D32): for a length without an avx512 entry
+            // an avx2 entry applies, so a file tuned for AVX2 keeps working when AUTO picks AVX-512 (D93)
+            if (tuned == 0) tuned = Tuning::lookup(Tuning::BACKEND_AVX2, threaded, log_N);
+#endif
             // TwoPhase exists for some lengths only (the tuning file loader refuses it elsewhere)
             if (tuned == 8 && (log_N < Tuning::twoPhaseMinLog(backend) || log_N > Tuning::TWOPHASE_MAX_LOG)) tuned = 0;
             if (tuned != 0) return tuned;
