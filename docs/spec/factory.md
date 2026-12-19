@@ -19,13 +19,14 @@ Rules
     exist only if the library was built with that backend.
     (`otfft_optimization_test`)
 *   **FAC-14** `[done]` The AVX-512 backend exists only if the library was built with
-    `-DOTFFT_WITH_AVX512=ON`. `OPTIMIZED_FFT_AUTO` never picks it; a caller gets it with
-    `OPTIMIZED_FFT_AVX512`. If the CPU cannot run it (it needs AVX512F, AVX512DQ, AVX512VL, AVX2 and
-    FMA, and an operating system that saves the AVX-512 registers) the request throws
-    `std::domain_error`, as a request for any other backend that the CPU lacks, and `AUTO` plans
-    still work. (D32.) (`otfft_avx512_test: TestAutoStillWorks, TestComplexFftOnRequest,
+    `-DOTFFT_WITH_AVX512=ON`. `OPTIMIZED_FFT_AUTO` picks it first on a CPU that can run it (D93), for the
+    complex, real, DCT and Bluestein plans; a caller can also ask for it with `OPTIMIZED_FFT_AVX512`, and a
+    caller who names another backend gets that one. If the CPU cannot run it (it needs AVX512F, AVX512DQ,
+    AVX512VL, AVX2 and FMA, and an operating system that saves the AVX-512 registers) the request throws
+    `std::domain_error`, as a request for any other backend that the CPU lacks, and `AUTO` picks the next
+    backend. (D32, D93.) (`otfft_avx512_test: TestAutoPicksAvx512WhenTheCpuRunsIt, TestComplexFftOnRequest,
     TestBluesteinOnRequest, TestRealFftAndDctOnRequest`; the throwing half runs on a CPU without
-    AVX-512 and was run on a Ryzen 9 3900X)
+    AVX-512 and was run on a Ryzen 9 3900X, the `AUTO` half on an i7-1165G7 with MSVC on 2026-12-19)
 *   **FAC-15** `[done]` On a CPU that can run it, the AVX-512 backend gives the same results as the
     default backend (complex, Bluestein, real FFT and DCT). (`otfft_avx512_test`, same cases; run on a
     Ryzen 9 9950X with GCC 15.2 on 2026-11-26, 79 of 79 test cases pass, data in
@@ -52,7 +53,9 @@ Rules
     see CFFT-8); log2 N from 1 to 24; algorithm `DIF4`, `DIT4`, `DIF8`, `DIT8`, `DIF16`,
     `DIT16`, `SixStep` or `TwoPhase` (only for log2 N from 16 to 24, with `neon` from 15, see CFFT-17 and CFFT-32; other lengths are an
     error). If a backend, table and length are listed twice the last entry
-    wins. A backend that the library was not built with is accepted and has no effect.
+    wins. A backend that the library was not built with is accepted and has no effect. The `avx512`
+    backend uses the `avx2` entry for a table and length that has no `avx512` entry (D93;
+    `TestAvx512UsesTheAvx2EntryWhenItHasNone`).
     (`TestAllAlgorithmNames`, `TestLastEntryWins`, `TestLoadAcceptsTheNeonBackend`; for TwoPhase `otfft_twophase_test: TestTwoPhaseOtherLengthsAreRefused`)
 *   **FAC-11** `[done]` A file with any error (cannot be opened, no or wrong header, a
     malformed entry) is rejected as a whole: the call returns `false`, `error` names the line

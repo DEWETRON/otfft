@@ -1,4 +1,4 @@
-// Part of the ffttune tool. This file is compiled once per CPU backend (SSE2, AVX, AVX2)
+// Part of the ffttune tool. This file is compiled once per CPU backend (SSE2, AVX, AVX2, AVX-512, NEON)
 // with the same flags as the library's algorithm sources; FFTTUNE_MEASURE names the
 // function it exports (for example ffttune_measure_avx2).
 #include "otfft_types.h"
@@ -8,6 +8,9 @@
 
 #ifdef USE_AVX2
 #include "otfft_avx2.h"
+#endif
+#ifdef USE_AVX512
+#include "otfft_avx512.h"
 #endif
 #ifdef USE_AVX
 #include "otfft_avx.h"

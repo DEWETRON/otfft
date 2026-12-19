@@ -87,8 +87,9 @@ The backend is chosen automatically at run time. To force one, pass an
 `createComplexFFT(n, OTFFT::OptimizationType::OPTIMIZED_FFT_AVX)`.
 
 An AVX-512 backend can be built with `-DOTFFT_WITH_AVX512=ON`. It is the AVX2 code compiled for
-AVX-512 (there are no 512-bit kernels yet, roadmap R2.1), it is never chosen automatically, and
-`OPTIMIZED_FFT_AVX512` throws `std::domain_error` on a CPU that cannot run it.
+AVX-512 (there are no 512-bit kernels yet, roadmap R2.1). `OPTIMIZED_FFT_AUTO` chooses it on a CPU that
+can run it (D93); ask for `OPTIMIZED_FFT_AVX2` to keep the AVX2 backend. `OPTIMIZED_FFT_AVX512` throws
+`std::domain_error` on a CPU that cannot run it.
 
 ## Complex-to-complex FFT
 ``` c++
@@ -158,8 +159,9 @@ returns wrong results for some ([#16](https://github.com/DEWETRON/otfft/issues/1
 (`otfft_c.dll`, `libotfft_c.so`, and `libotfft_c.dylib` for Apple Silicon) with a `manifest.json`; `tools/release/otfft_fetch.py --tag TAG --out DIR` downloads
 and verifies the one for your machine. On macOS (15 or newer) it comes with the OpenMP runtime `libomp.dylib`, which must
 stay in the same directory. If your program loads an LLVM OpenMP runtime of its own, replace that file with a link to it.
-The x86-64 libraries contain the AVX-512 backend; it is used only when asked for (`OTFFT_C_AVX512`, never by `AUTO`) and needs AVX2, FMA,
-AVX512F, AVX512DQ and AVX512VL (listed in the manifest as `avx512_cpu_flags`); on other CPUs the request fails with `UNSUPPORTED_BACKEND`.
+The x86-64 libraries contain the AVX-512 backend; `AUTO` chooses it on a CPU with AVX2, FMA, AVX512F, AVX512DQ and AVX512VL
+(listed in the manifest as `avx512_cpu_flags`), and `OTFFT_C_AVX2` keeps the AVX2 backend. On other CPUs a request for
+`OTFFT_C_AVX512` fails with `UNSUPPORTED_BACKEND`.
 
 # Benchmarks
 Measured on 2026-12-14 against FFTW 3.3.10 (planned with `FFTW_MEASURE`) and PocketFFT, on an AMD Ryzen 9 3900X

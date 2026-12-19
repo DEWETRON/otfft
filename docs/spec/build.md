@@ -21,8 +21,9 @@ Rules
     `otfft_fwd.h`, `otfft_types.h`, plus the generated `otfft_config.h`.
 *   **BLD-7** `[done]` `-DOTFFT_BUILD_TOOLS=ON` (default OFF) builds `ffttune`.
     For each power-of-two length from 2^1 to 2^24 it times the seven
-    algorithms of one backend (`--backend sse2|avx|avx2|neon`, default the widest
-    built), checks each result against DIF4, and prints the fastest one per
+    algorithms of one backend (`--backend avx512|avx2|avx|sse2|neon`, default the first
+    built one that the CPU can run, the one `OPTIMIZED_FFT_AUTO` uses; a backend the CPU cannot run is
+    refused with a message, D93), checks each result against DIF4, and prints the fastest one per
     length and the matching `case` lines for the switch in
     `src/otfft_algo.cpp`. It changes no library file. With `--out FILE` it writes
     a tuning file (format: FAC-10): the `serial` table for one thread
@@ -51,7 +52,8 @@ Rules
 *   **BLD-10** `[done]` `-DOTFFT_WITH_AVX512=ON` (default OFF, 64 bit only) builds a fourth backend,
     `otfft_avx512`, from the same sources: GCC and Clang get `-mavx2 -mfma -mavx512f -mavx512dq
     -mavx512vl -mprefer-vector-width=256` (without the last, GCC 15 emitted 512-bit stores in shared
-    `std::vector<complex_t>` instantiations that the linker then used for the other backends, D69), MSVC `/arch:AVX512`; the Intel compiler stops with an error. The other backends
+    `std::vector<complex_t>` instantiations that the linker then used for the other backends, D69), MSVC `/arch:AVX512`,
+    which also uses 512-bit vectors (ZMM registers; MSVC has no such option in this build, D93); the Intel compiler stops with an error. The other backends
     are not compiled with AVX-512. (D32.) (`otfft_backend_test: TestAvx512BackendUsesAvx512WithAvx2AndFma`
     and the `compiledWithAvx512` checks of the other backends; the GCC branch was built and tested, the MSVC
     branch was built and tested on an i7-1165G7 on 2026-12-19, the Clang branch was **not built**.)
@@ -88,9 +90,9 @@ Rules
     (`requires`), and the release page says what to install (`release_tool.py manifest --notes`, the text "Runtime
     needed"; `selftest.py` checks that it names the target). There is no load-time check: a missing runtime is
     the system's own "library not found" error from the loader.
-    The x86-64 libraries are built with `-DOTFFT_WITH_AVX512=ON` (D86): the AVX-512 backend is in the file, is
-    never chosen by `OTFFT_C_AUTO`, and is used only when a caller asks for `OTFFT_C_AVX512` (FAC-14, CAPI-5).
-    A client checks the CPU first: the backend needs `avx512_cpu_flags` = AVX2, FMA, AVX512F, AVX512DQ and
+    The x86-64 libraries are built with `-DOTFFT_WITH_AVX512=ON` (D86): the AVX-512 backend is in the file, and
+    `OTFFT_C_AUTO` chooses it on a CPU that can run it (D93; before D93 it was used only when a caller asked for
+    `OTFFT_C_AVX512`) (FAC-14, CAPI-5). A client that names it checks the CPU first: the backend needs `avx512_cpu_flags` = AVX2, FMA, AVX512F, AVX512DQ and
     AVX512VL, and an operating system that saves the ZMM and opmask registers (not AVX512BW or AVX512CD, which
     every CPU with these three also has; MSVC and clang-cl may use them). On a CPU without them the library
     loads, `AUTO` works, `otfft_c_backend_available(OTFFT_C_AVX512)` returns 0 and a request fails with

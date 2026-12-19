@@ -32,7 +32,7 @@ Rules
     test_real`)
 *   **CAPI-5** `[done]` A plan is made for `OTFFT_C_AUTO` or a named backend (SSE2, AVX, AVX2, AVX-512, NEON). NEON
     is the only backend on ARM64 and exists on no other target (FAC-16). AUTO
-    picks the best the CPU supports and never AVX-512 (FAC-14). A named backend that is not built in, or
+    picks the best the CPU supports, AVX-512 first when it is built in (FAC-14, D93). A named backend that is not built in, or
     that the CPU cannot run, fails with `UNSUPPORTED_BACKEND`. `otfft_c_complex_isa` and
     `otfft_c_real_isa` return the backend the plan really uses, never AUTO; `otfft_c_backend_available`
     says whether a backend can be requested. (`otfft_c_api_test: test_complex, test_real, test_errors`;

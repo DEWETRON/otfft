@@ -347,9 +347,10 @@ namespace OTFFT
         ComplexFFTPtr createComplexFFT(int n, OptimizationType t)
         {
 #ifdef OTFFT_WITH_AVX512
-            // only on request (D32): OPTIMIZED_FFT_AUTO does not choose it
+            // the first choice of OPTIMIZED_FFT_AUTO when the CPU can run it (D93)
             if (sysinfo::instance()->CPU_FEATURE_AVX512 &&
-                t == OptimizationType::OPTIMIZED_FFT_AVX512)
+                (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                 t == OptimizationType::OPTIMIZED_FFT_AVX512))
             {
                 return ComplexFFTPtr(OTFFT_AVX512::Factory::createComplexFFT(n));
             }
@@ -395,9 +396,10 @@ namespace OTFFT
         RealFFTPtr createRealFFT(int n, OptimizationType t)
         {
 #ifdef OTFFT_WITH_AVX512
-            // only on request (D32): OPTIMIZED_FFT_AUTO does not choose it
+            // the first choice of OPTIMIZED_FFT_AUTO when the CPU can run it (D93)
             if (sysinfo::instance()->CPU_FEATURE_AVX512 &&
-                t == OptimizationType::OPTIMIZED_FFT_AVX512)
+                (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                 t == OptimizationType::OPTIMIZED_FFT_AVX512))
             {
                 return RealFFTPtr(OTFFT_AVX512::Factory::createRealFFT(n));
             }
@@ -443,9 +445,10 @@ namespace OTFFT
         RealDCTPtr createDCT(int n, OptimizationType t)
         {
 #ifdef OTFFT_WITH_AVX512
-            // only on request (D32): OPTIMIZED_FFT_AUTO does not choose it
+            // the first choice of OPTIMIZED_FFT_AUTO when the CPU can run it (D93)
             if (sysinfo::instance()->CPU_FEATURE_AVX512 &&
-                t == OptimizationType::OPTIMIZED_FFT_AVX512)
+                (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                 t == OptimizationType::OPTIMIZED_FFT_AVX512))
             {
                 return RealDCTPtr(OTFFT_AVX512::Factory::createDCT(n));
             }
@@ -492,9 +495,10 @@ namespace OTFFT
         ComplexFFTPtr createBluesteinFFT(int n, OptimizationType t)
         {
 #ifdef OTFFT_WITH_AVX512
-            // only on request (D32): OPTIMIZED_FFT_AUTO does not choose it
+            // the first choice of OPTIMIZED_FFT_AUTO when the CPU can run it (D93)
             if (sysinfo::instance()->CPU_FEATURE_AVX512 &&
-                t == OptimizationType::OPTIMIZED_FFT_AVX512)
+                (t == OptimizationType::OPTIMIZED_FFT_AUTO ||
+                 t == OptimizationType::OPTIMIZED_FFT_AVX512))
             {
                 return ComplexFFTPtr(OTFFT_AVX512::Factory::createBluesteinFFT(n));
             }

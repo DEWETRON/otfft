@@ -57,15 +57,15 @@ typedef enum otfft_c_status
 } otfft_c_status;
 
 /* Instruction set of a plan. OTFFT_C_AUTO is only a request: it picks the best backend the
-   CPU supports, never AVX-512. A plan reports the backend it really uses. New values may be
-   added without an ABI change. */
+   CPU supports, AVX-512 first if the library has it. A plan reports the backend it really uses.
+   New values may be added without an ABI change. */
 typedef enum otfft_c_backend
 {
     OTFFT_C_AUTO = 0,
     OTFFT_C_SSE2 = 1,
     OTFFT_C_AVX = 2,
     OTFFT_C_AVX2 = 3,
-    OTFFT_C_AVX512 = 4,             /* only if the library was built with it, and only on request */
+    OTFFT_C_AVX512 = 4,             /* only if the library was built with it */
     OTFFT_C_NEON = 5                /* ARM64, the only backend there */
 } otfft_c_backend;
 

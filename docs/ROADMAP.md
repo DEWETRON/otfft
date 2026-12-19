@@ -192,8 +192,10 @@ Milestone 2: Platforms
     `docs/benchmarks.md`).
     Run on an Intel Core i7-1165G7 with MSVC (2026-12-19): the MSVC build works and the whole suite passes; on one
     thread AVX-512 is a median 7% faster than AVX2 over 51 cases and 25% to 30% faster at 2^20 and 2^22 in every round,
-    no case reliably slower (section "AVX-512 backend on an Intel CPU (Core i7-1165G7)"). Still open: the 512-bit
-    kernels, the `AUTO` decision, the Clang build and `ffttune`.
+    no case reliably slower (section "AVX-512 backend on an Intel CPU (Core i7-1165G7)").
+    Done (D93, spec FAC-10, FAC-14, BLD-7, CAPI-5): `AUTO` chooses the backend on a CPU that can run it, the backend uses
+    `avx2` tuning entries when it has none of its own, and `ffttune --backend avx512`. Still open: the 512-bit kernels,
+    the Clang build, and a CPU with a large AVX-512 clock penalty.
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
