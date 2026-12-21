@@ -2121,3 +2121,37 @@ D95: the AVX-512 backend keeps its 512-bit vectors
     varies from session to session; it held at the largest sizes in both. With 4 threads single rounds differed by up to 2x.
 *   **Revisit when:** a CPU with a large AVX-512 clock penalty (Skylake-SP, Cascade Lake) is measured, or a user reports the
     backend slower than AVX2.
+
+D96: a radix-32 pass for the AVX-512 DIT16 exp kernel
+----------------------------------------------------
+*   **What:** with `-DOTFFT_WITH_AVX512=ON` and AVX512F and DQ enabled (and `USE_INTRINSIC`), the DIT16 exp stages
+    (`otfft_avxdit16exp.h`, lengths 2^18 to 2^24) run as radix-32 passes while the remaining length is at least 64
+    (`fwdfft32`, `invfft32`, `core32_rt`, `core32_s1`); the tail (n = 32, 16, 8, 4, 2) is the radix-16 code as before. A pass
+    takes 32 inputs of four columns each in `__m512d`, multiplies them by the powers w^0 .. w^31 of one twiddle factor
+    (products of w, computed in registers, no table, as in the radix-16 pass) and applies a 32-point DFT; the first stage
+    (s = 1) takes four values of p at a time. The DFT and the loads, twiddle products and stores are straight-line code made by
+    `tools/gen_dft32.py` into `src/otfft_avx512dft32.h` (radix-2 decimation in time, the trivial and eighth-root twiddle
+    factors with the helpers of `otfft_misc.h`, 20 general complex multiplications); the script checks its own output
+    against a direct DFT (`--selftest`). The pass takes n and s at run time, one copy per direction (D75). Public API, the
+    algorithm tables, tuning files and the other backends are unchanged. Spec CFFT-34.
+*   **Why:** the 512-bit radix-16 code is built on `bmm`, 16 columns as eight `zmm`, so one butterfly holds 128 vectors and
+    spills heavily (D95: 57,601 ZMM lines in one kernel); a radix-32 butterfly on single `zmm` columns is 32 vectors and is
+    one pass less over memory for every five stages (3 passes for 2^15, 4 for 2^20, against 4 and 5), which is the point at
+    these lengths where the time is memory bound.
+*   **Checked:** the 32-point DFT in both directions against a direct DFT (error 3e-15); the pass indexing, the
+    ping-pong buffers and the tails by a Python model of the whole chain against `numpy.fft` for 2^10 to 2^13 (error 5e-12,
+    N = 2^13) in both directions; MSVC 2022 `/arch:AVX512` and GCC 15.2 compile `otfft_algo_dit16.cpp`; the whole suite
+    passes on a CPU without AVX-512, where the new tests skip themselves.
+*   **Not checked:** **no AVX-512 code of this change has run.** The development PC (Core Ultra 7 268V) has no AVX-512.
+    The class tests `TestAvx512Radix32OneThread` and `TestAvx512Radix32FourThreads` (`OTFFT_AVXDIT16` of the AVX-512 backend
+    for 2^18 to 2^24, all six transform functions, three bins against the direct sum) are written and have to run on an AVX-512
+    CPU. There is **no speed measurement**: whether it is faster than the radix-16 code, which spills less than the count above
+    suggests on 32 registers, is unknown. The register allocation of the compilers for the 32 + 32 live vectors was not
+    inspected; a slower result is possible.
+*   **Rejected:** a new algorithm class `DIT32` with its own id (tuning files, tables, tests and spec would all change for
+    code that is not measured yet); a hand-written butterfly in the style of the radix-16 file (64 lines of names per
+    direction, more error-prone than generated code); loops over arrays of vectors (GCC and Clang may not unroll them,
+    MSVC has no pragma for it, and the arrays would stay in memory); a compile-time (n, s) kernel (more code to compile
+    for nothing, D75).
+*   **Revisit when:** the test has run and `otfft_bench` has numbers on an AVX-512 CPU (keep, drop, or lower the threshold below
+    2^18), the DIF16 class gets the same pass, or the compilers' code for the pass is inspected.

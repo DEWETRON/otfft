@@ -19,6 +19,13 @@
 #define OTFFT_DIT16_RT_EXP
 #endif
 
+// AVX-512 (real __m512d, not the emulation): from 2^18 the stages are radix-32 passes (D96) where the length
+// allows, see core32 below. The tail (n < 64) and every other backend keep the radix-16 code.
+#if defined(__AVX512F__) && defined(__AVX512DQ__) && defined(USE_INTRINSIC)
+#define OTFFT_DIT32_EXP
+#include "otfft_avx512dft32.h"
+#endif
+
 namespace OTFFT_NAMESPACE {
 
 namespace OTFFT_AVXDIT16exp { /////////////////////////////////////////////////
@@ -1754,6 +1761,126 @@ template <int s, bool eo, int mode> struct invfft<2,s,eo,mode>
     }
 };
 
+#ifdef OTFFT_DIT32_EXP
+///////////////////////////////////////////////////////////////////////////////
+// Radix-32 pass, AVX-512 (D96)
+///////////////////////////////////////////////////////////////////////////////
+// One Stockham DIT pass of radix 32: x[q+sp+N/32*k] = sum_j (w^j y[q+32sp+s*j]) exp(+-2 pi i jk/32) with
+// w = exp(+-2 pi i sp/N), as the radix-16 pass above with 16 replaced by 32. A zmm holds four consecutive columns q.
+// The 32 inputs of a butterfly are 32 zmm registers, so the compiler spills some of them; the twiddle factors
+// w^2 .. w^31 are products of w, as in the radix-16 pass. inv selects the sign of the exponent. The helpers are
+// generated flat (tools/gen_dft32.py), so that the arrays of vectors become registers without relying on the
+// compiler to unroll loops.
+
+template <bool inv> static inline void dft32(zmm (&v)[32]) noexcept force_inline3;
+template <bool inv> static inline void dft32(zmm (&v)[32]) noexcept
+{
+    if (inv) OTFFT_DFT32::dft32_inv(v); else OTFFT_DFT32::dft32_fwd(v);
+}
+
+// Stages with s >= 32 (a multiple of 4, so that every zmm lies in one row of the stage); n and s at run time, one copy
+// per direction (D75).
+template <bool inv> struct core32_rt
+{
+    const int n;
+    const int s;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N  = n*s;
+        const int N1 = N/32;
+        const int Ni = N1/4;
+        const int h  = s/4;
+        const double theta = (inv ? 2 : -2)*M_PI/N;
+        #pragma omp for schedule(static)
+        for (int i = 0; i < Ni; i++) {
+            const int p = i / h;
+            const int q = i % h * 4;
+            const int sp   = s*p;
+            const int s32p = 32*sp;
+            complex_vector xq_sp   = x + q + sp;
+            complex_vector yq_s32p = y + q + s32p;
+
+            zmm w[32], v[32];
+            OTFFT_DFT32::tw32_powers(w, duppz5(expj(theta*sp)));
+            OTFFT_DFT32::tw32_load(v, w, yq_s32p, s);
+            dft32<inv>(v);
+            OTFFT_DFT32::tw32_store(xq_sp, N1, v);
+        }
+    }
+};
+
+// The first stage, s == 1: four values of p at a time, the inputs 32 complex numbers apart.
+template <bool inv> struct core32_s1
+{
+    const int N;
+
+    void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        const int N1 = N/32;
+        const double theta = (inv ? 2 : -2)*M_PI/N;
+        #pragma omp for schedule(static) nowait
+        for (int p = 0; p < N1; p += 4) {
+            complex_vector x_p   = x + p;
+            complex_vector y_32p = y + 32*p;
+
+            const ymm w01 = cmplx2(expj(theta*p),       expj(theta*(p+1)));
+            const ymm w23 = cmplx2(expj(theta*(p+2)),   expj(theta*(p+3)));
+            zmm w[32], v[32];
+            OTFFT_DFT32::tw32_powers(w, _mm512_insertf64x4(_mm512_castpd256_pd512(w01), w23, 1));
+            OTFFT_DFT32::tw32_load1(v, w, y_32p);
+            dft32<inv>(v);
+            OTFFT_DFT32::tw32_store(x_p, N1, v);
+        }
+    }
+};
+
+template <bool inv, int n, int s> struct core32_sel
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { core32_rt<inv>{n,s}(x, y); }
+};
+template <bool inv, int n> struct core32_sel<inv,n,1>
+{
+    void operator()(complex_vector x, complex_vector y) const noexcept { core32_s1<inv>{n}(x, y); }
+};
+
+// n >= 64: a radix-32 pass, then the rest. Below that the radix-16 chain finishes (n = 32 is one radix-16 pass and a
+// radix-2 end, as before).
+template <int n, int s, bool eo, int mode> struct fwdfft32
+{
+    inline void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        fwdfft32<n/32,32*s,!eo,mode>()(y, x);
+        core32_sel<false,n,s>()(x, y);
+    }
+};
+template <int s, bool eo, int mode> struct fwdfft32<32,s,eo,mode> { void operator()(complex_vector x, complex_vector y) const noexcept { fwdfft<32,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct fwdfft32<16,s,eo,mode> { void operator()(complex_vector x, complex_vector y) const noexcept { fwdfft<16,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct fwdfft32<8,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { fwdfft<8,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct fwdfft32<4,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { fwdfft<4,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct fwdfft32<2,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { fwdfft<2,s,eo,mode>()(x, y); } };
+
+template <int n, int s, bool eo, int mode> struct invfft32
+{
+    inline void operator()(complex_vector x, complex_vector y) const noexcept
+    {
+        invfft32<n/32,32*s,!eo,mode>()(y, x);
+        core32_sel<true,n,s>()(x, y);
+    }
+};
+template <int s, bool eo, int mode> struct invfft32<32,s,eo,mode> { void operator()(complex_vector x, complex_vector y) const noexcept { invfft<32,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct invfft32<16,s,eo,mode> { void operator()(complex_vector x, complex_vector y) const noexcept { invfft<16,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct invfft32<8,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { invfft<8,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct invfft32<4,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { invfft<4,s,eo,mode>()(x, y); } };
+template <int s, bool eo, int mode> struct invfft32<2,s,eo,mode>  { void operator()(complex_vector x, complex_vector y) const noexcept { invfft<2,s,eo,mode>()(x, y); } };
+
+#define OTFFT_DIT16_FWDFFT fwdfft32
+#define OTFFT_DIT16_INVFFT invfft32
+#else
+#define OTFFT_DIT16_FWDFFT fwdfft
+#define OTFFT_DIT16_INVFFT invfft
+#endif // OTFFT_DIT32_EXP
+
 ///////////////////////////////////////////////////////////////////////////////
 // Power of 2 FFT Routine
 ///////////////////////////////////////////////////////////////////////////////
@@ -1766,13 +1893,13 @@ inline void fwd(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: fwdfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: fwdfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: fwdfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: fwdfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_FWDFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_FWDFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_FWDFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_FWDFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_FWDFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_FWDFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_FWDFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
@@ -1782,13 +1909,13 @@ inline void fwd0(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: fwdfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: fwdfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: fwdfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: fwdfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_FWDFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_FWDFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_FWDFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_FWDFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_FWDFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_FWDFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_FWDFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
@@ -1798,13 +1925,13 @@ inline void fwdu(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: fwdfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: fwdfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: fwdfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: fwdfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: fwdfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: fwdfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: fwdfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_FWDFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_FWDFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_FWDFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_FWDFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_FWDFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_FWDFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_FWDFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
@@ -1821,13 +1948,13 @@ inline void inv(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: invfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: invfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: invfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: invfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_INVFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_INVFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_INVFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_INVFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_INVFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_INVFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_INVFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
@@ -1842,13 +1969,13 @@ inline void invu(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: invfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: invfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: invfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: invfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_INVFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_INVFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_INVFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_INVFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_INVFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_INVFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_INVFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
@@ -1858,18 +1985,21 @@ inline void invn(const int log_N, complex_vector x, complex_vector y) noexcept
     #pragma omp parallel
     switch (log_N) {
         case  0: break;
-        case 18: invfft<(1<<18),1,0,mode>()(x, y); break;
-        case 19: invfft<(1<<19),1,0,mode>()(x, y); break;
-        case 20: invfft<(1<<20),1,0,mode>()(x, y); break;
-        case 21: invfft<(1<<21),1,0,mode>()(x, y); break;
-        case 22: invfft<(1<<22),1,0,mode>()(x, y); break;
-        case 23: invfft<(1<<23),1,0,mode>()(x, y); break;
-        case 24: invfft<(1<<24),1,0,mode>()(x, y); break;
+        case 18: OTFFT_DIT16_INVFFT<(1<<18),1,0,mode>()(x, y); break;
+        case 19: OTFFT_DIT16_INVFFT<(1<<19),1,0,mode>()(x, y); break;
+        case 20: OTFFT_DIT16_INVFFT<(1<<20),1,0,mode>()(x, y); break;
+        case 21: OTFFT_DIT16_INVFFT<(1<<21),1,0,mode>()(x, y); break;
+        case 22: OTFFT_DIT16_INVFFT<(1<<22),1,0,mode>()(x, y); break;
+        case 23: OTFFT_DIT16_INVFFT<(1<<23),1,0,mode>()(x, y); break;
+        case 24: OTFFT_DIT16_INVFFT<(1<<24),1,0,mode>()(x, y); break;
     }
 }
 
 } /////////////////////////////////////////////////////////////////////////////
 
 }
+
+#undef OTFFT_DIT16_FWDFFT
+#undef OTFFT_DIT16_INVFFT
 
 #endif // otfft_avxdit16exp_h

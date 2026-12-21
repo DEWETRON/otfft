@@ -159,6 +159,7 @@ set(OTFFT_HEADER_FILES
   src/otfft_avxdit16.h
   src/otfft_avxdit16omp.h
   src/otfft_avxdit16exp.h
+  src/otfft_avx512dft32.h
   src/otfft_base.h
   src/otfft_eightstep.h
   src/otfft_factory.h

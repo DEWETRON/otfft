@@ -200,6 +200,8 @@ Milestone 2: Platforms
     Done (D95): the radix-8 and radix-16 kernels turned out to use 512-bit vectors already; against a 256-bit build they are
     2% to 3% faster on the i7-1165G7, so they stay. Still open: 512-bit code in the other kernels (ZMM registers appear
     only in the radix-8 and radix-16 `exp` kernels), the Clang build, and a CPU with a large AVX-512 clock penalty.
+    Written (D96, spec CFFT-34), **not run on AVX-512 hardware**: a radix-32 pass in the DIT16 exp kernel (2^18 and up), built
+    with MSVC and GCC 15.2. Still to do: run `otfft_exp_test` and `otfft_bench` on an AVX-512 CPU and keep or drop it by the numbers.
 *   [ ] **R2.2** Support ARM64 (NEON), including a CI job and the same
     run-time backend choice.
     Done (D81, spec BLD-14, BLD-15): the macOS build (OpenMP from Homebrew, linker options, compiler flags by
