@@ -6,6 +6,16 @@
 // remainders of log2(N) modulo 3 and 4), with one thread and with four.
 #include "otfft_class_check.h"
 
+// The AVX-512 backend's class is declared here, not in otfft_class_check.h: the other tests that include that
+// header declare the namespace themselves (otfft_if.h must not be included twice in one namespace).
+#ifdef OTFFT_WITH_AVX512
+namespace OTFFT_AVX512
+{
+#include "otfft_if.h"
+    namespace OTFFT_AVXDIT16 { extern std::unique_ptr<FFT_IF> instance(); }
+}
+#endif
+
 namespace
 {
     using OTFFT::test::checkClassLengths;
@@ -118,6 +128,20 @@ namespace
 #endif
     }
 
+    // The AVX-512 backend runs the DIT16 exp stages as radix-32 passes with 512-bit vectors (D96): the first stage
+    // (s = 1) with four values of p at a time, the others through one kernel with run-time n and s, and a radix-16,
+    // -8, -4 or -2 tail. 2^18 to 2^24 have every tail (log2(N) modulo 5 is 3, 4, 0, 1, 2, 3, 4 and the chain ends in
+    // n = 8, 16, 32 (radix 16 then 2), 2, 4, 8, 16). Needs a CPU with AVX-512: the classes are called directly.
+    void checkAvx512Dit16()
+    {
+#ifdef OTFFT_WITH_AVX512
+        if (OTFFT::test::runsAvx512())
+        {
+            checkClassLengths("OTFFT_AVX512 DIT16", OTFFT_AVX512::OTFFT_AVXDIT16::instance, 18, 24);
+        }
+#endif
+    }
+
     void checkAllBackends()
     {
 #ifdef OTFFT_WITH_SSE2
@@ -148,6 +172,18 @@ TEST_CASE("TestExpKernelsFourThreads")
 {
     ClassTestThreads threads(4);
     checkAllBackends();
+}
+
+TEST_CASE("TestAvx512Radix32OneThread")
+{
+    ClassTestThreads threads(1);
+    checkAvx512Dit16();
+}
+
+TEST_CASE("TestAvx512Radix32FourThreads")
+{
+    ClassTestThreads threads(4);
+    checkAvx512Dit16();
 }
 
 TEST_CASE("TestRadix16LowLengthsOneThread")

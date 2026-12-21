@@ -86,7 +86,8 @@ Rules
     reading a weight table (the exp kernels of upstream 11.6e, D19). The result is the
     same as for the table path: all six transform functions (`fwd`, `fwd0`, `fwdu`, `inv`,
     `invu`, `invn`) match the direct sum for lengths 2^18 to 2^21 with one and with four
-    threads. (`otfft_exp_test: TestExpKernelsOneThread, TestExpKernelsFourThreads`)
+    threads. (`otfft_exp_test: TestExpKernelsOneThread, TestExpKernelsFourThreads`) The AVX-512 backend's DIT16 class
+    does it with radix-32 passes, CFFT-34.
 *   **CFFT-13** `[done]` The SixStep class (six-step code for even log2 N, eight-step code
     for odd) gives the same result with any thread count, for every length from 2^12 to 2^22,
     on every backend and for all six transform functions, in all of its OpenMP variants: one
@@ -250,6 +251,15 @@ Rules
     TestTwoPhaseMixedNeonFactors, TestTwoPhaseMixedNeonThreadLimit`, and the tests of CFFT-20, CFFT-21 and CFFT-23; the speed is in
     `docs/benchmarks.md`, not in a test)
 
+*   **CFFT-34** `[built]` In a library built with `-DOTFFT_WITH_AVX512=ON` the DIT16 class of the AVX-512 backend computes the
+    stages of the exp kernels (from 2^18, CFFT-12) as radix-32 passes on 512-bit vectors while the remaining length is at least
+    64, and finishes with the radix-16, -8, -4 or -2 code of CFFT-12. All six transform functions give the same result as
+    before, up to rounding, for every length 2^18 to 2^24, with one and with four threads. Other backends, other classes and
+    other lengths are unchanged. The test needs a CPU with AVX512F, DQ and VL and skips itself on any other; it was
+    **not run** on AVX-512 hardware (the development PC has none): the status stays `[built]` until it has been. What was
+    run: the 32-point butterfly and the pass indexing against a direct DFT in Python (`tools/gen_dft32.py --selftest`), the
+    build with MSVC and with GCC 15.2. (`otfft_exp_test: TestAvx512Radix32OneThread, TestAvx512Radix32FourThreads`; D96)
+
 Seen in upstream
 ----------------
 
@@ -269,6 +279,7 @@ Decided
 *   D82: the NEON backend.
 *   D92: a TwoPhase of its own for the NEON backend.
 *   D94: a TwoPhaseMixed of its own for the NEON backend, with any number of threads.
+*   D96: radix-32 passes in the AVX-512 backend's DIT16 exp kernel.
 *   D67: the serial DIF4, DIF8, DIF16 and mixed radix classes read a separate input in their first pass.
 
 Questions
